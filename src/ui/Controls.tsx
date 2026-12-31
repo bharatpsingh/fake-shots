@@ -2,7 +2,7 @@ import {Lifecycle} from "@opendaw/lib-std"
 import {Html} from "@opendaw/lib-dom"
 import {createElement} from "@opendaw/lib-jsx"
 import {Capture} from "@/capture"
-import {Advanced, Defaults, lookOnly, NumberKey, OverlayCount, SliderDef, SliderGroups, Values} from "@/params"
+import {Advanced, Defaults, lookOnly, NumberKey, OverlayCount, SliderGroups, Values} from "@/params"
 import {Placement, RevealDirection} from "@/renderer"
 import {LayerMove, LayerMoves, Studio} from "@/studio"
 import {DefaultText, TextFont, TextFonts, TextSpec, TextWeights} from "@/text"
@@ -575,30 +575,6 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
     )
     updateLayers()
 
-    // the settings most shots never touch, folded away; the fold remembers if it was open
-    const advancedFold = (name: string, defs: ReadonlyArray<SliderDef>): HTMLElement | false => {
-        if (defs.length === 0) {return false}
-        const storage = `shotmeshAdvanced:${name}`
-        const summaryNote: HTMLElement = <span className="advanced-note"/>
-        const fold: HTMLDetailsElement = (
-            <details className="advanced" ontoggle={() => {
-                try {localStorage.setItem(storage, fold.open ? "1" : "0")} catch (_) {/* optional */}
-            }}>
-                <summary>Advanced{summaryNote}</summary>
-                <div className="sliders">{defs.map(def => <Slider lifecycle={lifecycle} studio={studio} def={def}/>)}</div>
-            </details>
-        )
-        try {fold.open = localStorage.getItem(storage) === "1"} catch (_) {/* optional */}
-        // keyed settings inside a closed fold should not go unnoticed
-        const update = () => {
-            const animated = defs.filter(({key}) => studio.animation.isAnimated(key)).length
-            summaryNote.textContent = animated > 0 ? ` · ${animated} animated` : ""
-        }
-        lifecycle.own(studio.animation.subscribeChanges(update))
-        update()
-        return fold
-    }
-
     const groupBody = (groupName: string) => {
         const {name, sliders} = SliderGroups.find(group => group.name === groupName)!
         return [
@@ -614,8 +590,9 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
             ),
             name === "Camera" && <Pad lifecycle={lifecycle} studio={studio} label="Position" xKey="x" yKey="y"/>,
             name === "Lens" && <Pad lifecycle={lifecycle} studio={studio} label="Focus point" xKey="fx" yKey="fy"/>,
-            <div className="sliders">{sliders.filter(({key}) => !Advanced.has(key)).map(def => <Slider lifecycle={lifecycle} studio={studio} def={def}/>)}</div>,
-            advancedFold(name, sliders.filter(({key}) => Advanced.has(key))),
+            // every setting in view: the ones that shape a shot first, the finer ones under them
+            <div className="sliders">{[...sliders.filter(({key}) => !Advanced.has(key)), ...sliders.filter(({key}) => Advanced.has(key))]
+                .map(def => <Slider lifecycle={lifecycle} studio={studio} def={def}/>)}</div>,
             name === "Camera" && <label className="switch">Always fill the frame{fill}</label>,
             name === "Background" && <p className="hint">Shows around the picture when “Always fill the frame” is off.</p>
         ].filter(part => part !== false)

@@ -44,8 +44,7 @@ The original makes still shots. Shotmesh turns them into finished, animated clip
   the scale (**1×** is Full HD on the short side, **2×** 4K, **4×** 8K; a custom size is its own 1×)
   and cycles the guides: thirds, then safe areas. The Render bar on the picture shows the size you will get
 - **Device** in the Picture panel shows your picture as the screen of an unbranded display or laptop
-- Each panel opens with the settings that shape a shot; the rest wait in its **Advanced** fold,
-  which says when something inside it is animated
+- Every setting of a panel is in view, the ones that shape a shot first
 - **Position** and **Focus point** are pads: drag the dot, Shift locks an axis, double-click resets
 - The lock next to a setting keeps it out of **Reset** and **Randomise** (the shuffle button beside Reset)
 - Drop an image or video on the page, or choose **Open image or video**. Dropping music loads it as the audio,
