@@ -45,6 +45,7 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
     const element: HTMLElement = (
         <div className="start">
             <div className="start-card" role="dialog" aria-label="Welcome to Shotmesh">
+                <img className="start-hero" src="./welcome.jpg" alt="Shotmesh's own sliders and keyframes, shot through its lens"/>
                 <div className="start-intro">
                     <h1>Shotmesh</h1>
                     <p className="start-lede">Tilted macro shots of your interface, with real lens blur and light,
