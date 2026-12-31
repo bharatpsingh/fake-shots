@@ -2,6 +2,7 @@ import {Lifecycle} from "@opendaw/lib-std"
 import {createElement} from "@opendaw/lib-jsx"
 import {FrameRates} from "@/animation"
 import {Studio, VideoFormat} from "@/studio"
+import {GifLongSide} from "@/gif"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
 
@@ -105,8 +106,12 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
             update: () => buttons.forEach(({button, value}) => button.classList.toggle("on", value === get()))
         }
     }
-    const format = segmented<VideoFormat>([["MP4", "mp4", "H.264 with AAC, opens everywhere"], ["WebM", "webm", "VP9 with Opus"],
-        ["PNG sequence", "png", "Numbered frames in a folder, for editors"]], () => settings.format, value => settings.format = value)
+    const format = segmented<VideoFormat>([
+        ["MP4", "mp4", "H.264 with AAC, opens everywhere"],
+        ["MOV", "mov", "H.264 with AAC in QuickTime, for Final Cut and Premiere"],
+        ["WebM", "webm", "VP9 with Opus"],
+        ["GIF", "gif", "Plays inline on Discord, forums and KVR. No sound, up to 960 px"],
+        ["PNG zip", "png", "Numbered frames and the music in one zip, for editors"]], () => settings.format, value => settings.format = value)
     const quality = segmented<number>(Qualities, () => settings.passes, value => settings.passes = value)
     const samples = number("Samples", 1, 256, 1, () => settings.passes, value => settings.passes = Math.round(value))
     const shutter = segmented<number>(Shutters, () => settings.shutter, value => settings.shutter = value)
@@ -182,22 +187,25 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
         ;[format, quality, shutter, width, height, samples, angle, bitrate].forEach(control => control.update())
         fps.value = String(studio.animation.fps)
         if (document.activeElement !== name) {name.value = studio.projectName}
-        dialog.querySelector(".ext")!.textContent = settings.format === "png" ? "-00000.png" : `.${settings.format}`
+        dialog.querySelector(".ext")!.textContent = settings.format === "png" ? "-frames.zip" : `.${settings.format}`
         const {animation} = studio
         const [ratioSetting, longSide] = frame()
         const ratio = ratioSetting === 0 ? (studio.renderer?.width ?? 16) / (studio.renderer?.height ?? 9) : ratioSetting
-        const w = ratio >= 1 ? longSide : even(longSide * ratio)
-        const h = ratio >= 1 ? even(longSide / ratio) : longSide
+        const side = settings.format === "gif" ? Math.min(longSide, GifLongSide) : longSide
+        const w = ratio >= 1 ? side : even(side * ratio)
+        const h = ratio >= 1 ? even(side / ratio) : side
         const frames = animation.frameCount
         const seconds = frames / animation.fps
         const audio = studio.audio !== null && !studio.audioSettings.muted
         const rate = settings.bitrate > 0 ? `${settings.bitrate} Mbit/s` : "auto bitrate"
         summary.replaceChildren(
             ...[`${w} × ${h}`, `${frames} frames`, `${seconds.toFixed(2)} s at ${animation.fps} fps`, `${settings.passes} samples`,
-                settings.format === "png" ? "PNG + WAV" : settings.format === "mp4" ? `H.264${audio ? " + AAC" : ""}, ${rate}` : `VP9${audio ? " + Opus" : ""}, ${rate}`,
+                settings.format === "png" ? `PNG zip${audio ? " + WAV" : ""}`
+                    : settings.format === "gif" ? "GIF, no sound"
+                        : settings.format === "webm" ? `VP9${audio ? " + Opus" : ""}, ${rate}` : `H.264${audio ? " + AAC" : ""}, ${rate}`,
                 settings.shutter > 0 ? `${settings.shutter}° shutter` : "No motion blur"]
                 .map(text => <span>{text}</span>))
-        render.querySelector("span")!.textContent = studio.isExporting ? "Cancel render" : settings.format === "png" ? "Render frames" : "Render video"
+        render.querySelector("span")!.textContent = studio.isExporting ? "Cancel render" : settings.format === "png" ? "Render frames" : settings.format === "gif" ? "Render GIF" : "Render video"
         render.classList.toggle("cancel", studio.isExporting)
         still.disabled = studio.isBusy
         close.disabled = studio.isExporting

@@ -5,13 +5,14 @@ import {Capture, Recording} from "@/capture"
 import {History} from "@/history"
 import {Looks} from "@/looks"
 import {DefaultTiming, LayerTiming, Media, sanitizeTiming} from "@/media"
-import {AudioTrackConfig, Mp4Writer} from "@/mp4"
-import {WebmWriter} from "@/webm"
+import {AudioTrackConfig, Container, MediaWriter} from "@/writer"
+import {FrameArchive} from "@/archive"
+import {GifLongSide, GifWriter} from "@/gif"
 import {Defaults, NumberKey, NumberKeys, OverlayCount, overlayKey, Params, sanitize, Values} from "@/params"
 import {MediaStore, StoredFile} from "@/storage"
 import {Placement, Renderer, Slot} from "@/renderer"
 
-export type VideoFormat = "mp4" | "webm" | "png"
+export type VideoFormat = "mp4" | "mov" | "webm" | "gif" | "png"
 
 export type OverlayState = { placement: Placement, visible: boolean, timing: LayerTiming }
 const DefaultOverlay: Readonly<OverlayState> = {placement: "surface", visible: true, timing: {...DefaultTiming}}
@@ -35,10 +36,6 @@ export const Motions: ReadonlyArray<readonly [Motion, string]> = [
 
 const ProjectType = "fake-shots-project"
 
-type DirectoryPicker = (options?: { mode?: "read" | "readwrite" }) => Promise<FileSystemDirectoryHandle>
-type WritableHandle = FileSystemFileHandle & {
-    createWritable(): Promise<{ write(data: Blob): Promise<void>, close(): Promise<void> }>
-}
 
 /** What the stage and the controls share: the look, the layers, the timeline and what is going on. */
 export class Studio {
@@ -929,7 +926,7 @@ export class Studio {
     cancelExport(): void {this.#cancelled = true}
 
     /**
-     * Renders the play range frame by frame, as an H.264 MP4 or as numbered PNG files in a folder.
+     * Renders the play range frame by frame: an MP4, MOV or WebM video, an animated GIF, or numbered PNGs in one zip.
      * The lens passes of a frame spread over the shutter time, which blurs what moves, like a film camera.
      */
     async exportVideo(longSide: int, format: VideoFormat, passes: int, shutter: number = 0, bitrate: number = 0, ratio: number = 0): Promise<void> {
@@ -939,19 +936,11 @@ export class Studio {
             this.showMessage("Stop the recording first, then export.")
             return
         }
-        let folder: Nullable<FileSystemDirectoryHandle> = null
+        // the zip file must be asked for first, while the click still counts as a user gesture
+        let archive: Nullable<FrameArchive> = null
         if (format === "png") {
-            // the folder must be asked for first, while the click still counts as a user gesture
-            const picker = (window as unknown as { showDirectoryPicker?: DirectoryPicker }).showDirectoryPicker
-            if (picker === undefined) {
-                this.showMessage("Saving a PNG sequence needs Chrome or Edge on a desktop.")
-                return
-            }
-            try {
-                folder = await picker({mode: "readwrite"})
-            } catch (_) {
-                return
-            }
+            archive = await FrameArchive.create(`${this.fileStem}-${Studio.#stamp()}-frames.zip`)
+            if (archive === null) {return}
         }
         const {animation} = this
         this.setSpeed(0)
@@ -961,48 +950,44 @@ export class Studio {
         this.#setBusy(true)
         const started = performance.now()
         let encoder: Nullable<VideoEncoder> = null
+        let writer: Nullable<MediaWriter> = null
+        let gif: Nullable<GifWriter> = null
         try {
-            const [width, height] = this.#resizeForOutput(renderer, longSide, true, ratio)
+            const side = format === "gif" ? Math.min(longSide, GifLongSide) : longSide
+            const [width, height] = this.#resizeForOutput(renderer, side, format !== "gif" && format !== "png", ratio)
             const {fps, frameCount, start} = animation
-            let writer: Nullable<Mp4Writer | WebmWriter> = null
             let failure: Nullable<Error> = null
-            // the music of exactly the rendered frames
-            const track = this.#audioSettings.muted ? null : this.#audio
+            // the music of exactly the rendered frames, a GIF has no sound
+            const track = this.#audioSettings.muted || format === "gif" ? null : this.#audio
             const sound = track === null ? null
                 : await track.render(this.#audioSettings, start, start + frameCount / fps, 48000, time => this.audioLevel(time))
-            if (sound !== null && folder !== null) {
-                const handle = await folder.getFileHandle("fake-shot-audio.wav", {create: true}) as WritableHandle
-                const writable = await handle.createWritable()
-                await writable.write(toWav(sound))
-                await writable.close()
-            }
-            let extension = "mp4"
-            let note = ""
-            if (format !== "png") {
-                // H.264 in MP4 opens everywhere, WebM with VP9 is the fallback that every Chromium browser can encode
-                let config = format === "mp4" ? await Studio.#encoderConfig(width, height, fps, bitrate) : null
-                let container: "mp4" | "webm" = "mp4"
+            if (sound !== null && archive !== null) {await archive.add("fake-shot-audio.wav", toWav(sound))}
+            let extension: string = format
+            let note = side < longSide ? ` GIFs stop at ${GifLongSide} px, larger ones get huge.` : ""
+            if (format === "gif") {
+                gif = new GifWriter(width, height, fps)
+            } else if (format !== "png") {
+                // H.264 for MP4 and MOV opens everywhere, WebM with VP9 is the fallback that every Chromium browser can encode
+                let config = format === "webm" ? null : await Studio.#encoderConfig(width, height, fps, bitrate)
+                let container: Container = format === "mov" ? "mov" : "mp4"
                 if (config === null) {
                     config = await Studio.#webmConfig(width, height, fps, bitrate)
-                    container = "webm"
-                    if (format === "mp4" && config !== null) {
-                        note = " This browser cannot encode H.264, so it is a WebM video (VP9). For Premiere or Final Cut use Chrome or Edge, or a PNG sequence."
+                    if (format !== "webm" && config !== null) {
+                        note += " This browser cannot encode H.264, so it is a WebM video (VP9). For Premiere or Final Cut use Chrome or Edge, or a PNG sequence."
                     }
+                    container = "webm"
                 }
                 if (config === null) {
                     this.showMessage("This browser cannot encode video at this size. Try a smaller size, Chrome or Edge, or a PNG sequence.")
                     return
                 }
                 const audioConfig: Nullable<AudioTrackConfig> = sound === null ? null
-                    : container === "mp4" ? await Studio.#audioConfig() : await Studio.#opusConfig()
+                    : container === "webm" ? await Studio.#opusConfig() : await Studio.#audioConfig()
                 if (sound !== null && audioConfig === null) {
                     Studio.download(toWav(sound), "fake-shot-audio.wav")
                     note += " This browser cannot encode audio, the music is saved as a separate WAV file."
                 }
-                const target = writer = container === "mp4"
-                    ? new Mp4Writer(width, height, fps, audioConfig)
-                    : new WebmWriter(width, height, fps, config.codec.startsWith("vp8") ? "V_VP8" : "V_VP9",
-                        audioConfig === null ? null : {sampleRate: audioConfig.sampleRate, channels: audioConfig.channels})
+                const target = writer = await MediaWriter.create(container, config.codec, fps, audioConfig)
                 extension = container
                 if (sound !== null && audioConfig !== null) {
                     this.showMessage("Encoding the audio")
@@ -1040,6 +1025,8 @@ export class Studio {
                             })
                             encoder.encode(frame, {keyFrame: index % (fps * 2) === 0})
                             frame.close()
+                        } else if (gif !== null) {
+                            gif.capture(this.canvas)
                         } else {
                             png = new Promise<Nullable<Blob>>(resolve => this.canvas.toBlob(resolve, "image/png"))
                         }
@@ -1047,19 +1034,16 @@ export class Studio {
                         await new Promise(resolve => setTimeout(resolve))
                     }
                 }
-                if (png !== null && folder !== null) {
+                if (png !== null && archive !== null) {
                     const blob = await png
                     if (blob === null) {throw new Error("The canvas is too large")}
-                    const handle = await folder.getFileHandle(
-                        `fake-shot-${String(index).padStart(5, "0")}.png`, {create: true}) as WritableHandle
-                    const writable = await handle.createWritable()
-                    await writable.write(blob)
-                    await writable.close()
+                    await archive.add(`fake-shot-${String(index).padStart(5, "0")}.png`, blob)
                 }
                 while (encoder !== null && encoder.encodeQueueSize > 2) {
                     await new Promise(resolve => setTimeout(resolve, 5))
                 }
                 if (failure !== null) {throw failure}
+                if (writer !== null && writer.failure !== null) {throw writer.failure}
                 const elapsed = (performance.now() - started) / 1000
                 const left = Math.round(elapsed / (index + 1) * (frameCount - index - 1))
                 this.showMessage(`Exporting frame ${index + 1} of ${frameCount} · about ${Studio.#clock(left)} left`)
@@ -1067,17 +1051,29 @@ export class Studio {
             }
             if (this.#cancelled) {
                 this.showMessage("Export cancelled.")
+                await writer?.cancel()
+                await archive?.cancel()
                 return
             }
+            const fileName = `${this.fileStem}-${Studio.#stamp()}.${extension}`
             if (encoder !== null && writer !== null) {
                 this.showMessage("Finishing the video")
                 await encoder.flush()
                 if (failure !== null) {throw failure}
-                Studio.download(writer.finish(), `${this.fileStem}-${Studio.#stamp()}.${extension}`)
+                Studio.download(await writer.finish(), fileName)
+            } else if (gif !== null) {
+                this.showMessage("Finishing the GIF")
+                Studio.download(gif.finish(), fileName)
+            } else if (archive !== null) {
+                this.showMessage("Finishing the zip")
+                const blob = await archive.finish()
+                if (blob !== null) {Studio.download(blob, archive.name)}
             }
             this.showMessage(`Exported ${frameCount} frames in ${Studio.#clock(Math.round((performance.now() - started) / 1000))}.${note}`)
         } catch (reason) {
             console.warn(reason)
+            await writer?.cancel()
+            await archive?.cancel()
             this.showMessage(`The export failed${reason instanceof Error ? `: ${reason.message}` : "."}`)
         } finally {
             if (encoder !== null && encoder.state !== "closed") {encoder.close()}
@@ -1169,7 +1165,7 @@ export class Studio {
         return null
     }
 
-    static async #encodeAudio(sound: AudioBuffer, writer: Mp4Writer | WebmWriter, config: AudioTrackConfig): Promise<void> {
+    static async #encodeAudio(sound: AudioBuffer, writer: MediaWriter, config: AudioTrackConfig): Promise<void> {
         let failure: Nullable<Error> = null
         const encoder = new AudioEncoder({output: (chunk, metadata) => writer.addAudio(chunk, metadata), error: error => failure = error})
         encoder.configure({
