@@ -16,6 +16,8 @@ const Ratios: ReadonlyArray<readonly [string, number]> = [["Fit", 0], ["16:9", 1
 type Guides = "off" | "thirds" | "safe"
 const GuideStorage = "guimeshGuides"
 const RatioStorage = "guimeshRatio"
+// shared with the render dialog, which reads it every time it opens
+const RenderStorage = "guimeshRender"
 
 export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) => {
     const {canvas, params, renderer} = studio
@@ -39,11 +41,75 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
     )
     const ratioButtons = Ratios.map(([label, value]) => {
         const button: HTMLButtonElement = <button className="chip-button" onclick={() => {
+            customMode = false
             studio.ratio = value
+            try {
+                // the render dialog then picks the destination that has this frame
+                const saved = JSON.parse(localStorage.getItem(RenderStorage) ?? "{}")
+                if (saved.target === "custom") {localStorage.setItem(RenderStorage, JSON.stringify({...saved, target: "auto"}))}
+            } catch (_) {/* optional */}
+            updateFrameChips()
             try {localStorage.setItem(RatioStorage, String(value))} catch (_) {/* optional */}
         }}>{label}</button>
         return {button, value}
     })
+    // any width and height, right on the page: sets the frame here and the size the render dialog uses
+    let custom = {width: 1920, height: 1080}
+    // Custom stays chosen even when its size happens to match a chip, until a chip is clicked
+    let customMode = false
+    try {
+        const saved = JSON.parse(localStorage.getItem(RenderStorage) ?? "{}")
+        if (saved.width > 0 && saved.height > 0) {custom = {width: saved.width, height: saved.height}}
+        customMode = saved.target === "custom"
+    } catch (_) {/* optional */}
+    const even = (value: number) => Math.max(16, Math.min(7680, Math.round(value / 2) * 2))
+    const applyCustom = () => {
+        customMode = true
+        const ratio = custom.width / custom.height
+        // saved first: updating the chips reads the size back from storage
+        try {
+            localStorage.setItem(RatioStorage, String(ratio))
+            const saved = JSON.parse(localStorage.getItem(RenderStorage) ?? "{}")
+            localStorage.setItem(RenderStorage, JSON.stringify({...saved, target: "custom", width: custom.width, height: custom.height}))
+        } catch (_) {/* optional */}
+        studio.ratio = ratio
+        updateFrameChips()
+        updateOutput()
+    }
+    const sizeField = (label: string, axis: "width" | "height") => {
+        const field: HTMLInputElement = (
+            <input type="number" className="size-field" aria-label={label} title={`${label} in pixels`}
+                   min="16" max="7680" step="2"
+                   onchange={() => {
+                       if (!Number.isFinite(field.valueAsNumber)) {return}
+                       custom[axis] = even(field.valueAsNumber)
+                       field.value = String(custom[axis])
+                       applyCustom()
+                   }}
+                   onkeydown={(event: KeyboardEvent) => {
+                       event.stopPropagation()
+                       if (event.key === "Enter") {field.blur()}
+                   }}/>
+        )
+        field.value = String(custom[axis])
+        return field
+    }
+    const widthField = sizeField("Width", "width")
+    const heightField = sizeField("Height", "height")
+    const customButton: HTMLButtonElement = (
+        <button className="chip-button" title="Any width and height" onclick={applyCustom}>Custom</button>
+    )
+    const customSize: HTMLElement = (
+        <div className="custom-frame">
+            {widthField}<span className="times">×</span>{heightField}
+            <button className="chip-button icon-chip" title="Swap width and height" onclick={() => {
+                custom = {width: custom.height, height: custom.width}
+                widthField.value = String(custom.width)
+                heightField.value = String(custom.height)
+                applyCustom()
+            }}>⇄</button>
+        </div>
+    )
     let guideMode: Guides = "off"
     try {guideMode = (localStorage.getItem(GuideStorage) as Guides) ?? "off"} catch (_) {/* optional */}
     const guideButton: HTMLButtonElement = (
@@ -60,7 +126,8 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
     )
     const toolbar: HTMLElement = (
         <div className="viewport-bar">
-            <div className="chip-group">{ratioButtons.map(({button}) => button)}</div>
+            <div className="chip-group">{ratioButtons.map(({button}) => button)}{customButton}</div>
+            {customSize}
             <span className="sep"/>
             {guideButton}
             {focusButton}
@@ -82,7 +149,9 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
     )
     const updateOutput = () => {
         const {animation} = studio
-        outputSize.textContent = renderer === null ? "" : `${renderer.width} × ${renderer.height}`
+        // the size the render makes when it is set here, else what the preview shows
+        outputSize.textContent = customMode ? `${custom.width} × ${custom.height}`
+            : renderer === null ? "" : `${renderer.width} × ${renderer.height}`
         const markers = studio.markers.length
         outputTime.textContent = `${animation.fps} fps · ${animation.duration.toFixed(1)} s`
             + (markers > 0 ? ` · ${markers} marker${markers === 1 ? "" : "s"}` : "")
@@ -122,7 +191,25 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
         guides.style.top = `${canvas.offsetTop}px`
         guides.style.width = `${canvas.offsetWidth}px`
         guides.style.height = `${canvas.offsetHeight}px`
-        ratioButtons.forEach(({button, value}) => button.classList.toggle("on", Math.abs(value - studio.ratio) < 1e-6))
+        updateFrameChips()
+    }
+    function updateFrameChips() {
+        // the render dialog may have picked a destination since
+        try {
+            const saved = JSON.parse(localStorage.getItem(RenderStorage) ?? "{}")
+            customMode = saved.target === "custom"
+            if (saved.width > 0 && saved.height > 0) {custom = {width: saved.width, height: saved.height}}
+        } catch (_) {/* optional */}
+        if (customMode) {
+            widthField.value = String(custom.width)
+            heightField.value = String(custom.height)
+        }
+        const preset = customMode ? undefined : ratioButtons.find(({value}) => Math.abs(value - studio.ratio) < 1e-6)
+        ratioButtons.forEach(({button}) => button.classList.toggle("on", button === preset?.button))
+        // a frame no chip has is the custom one
+        const isCustom = preset === undefined
+        customButton.classList.toggle("on", isCustom)
+        customSize.hidden = !isCustom
     }
     updateGuides()
     try {

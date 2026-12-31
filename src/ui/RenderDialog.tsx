@@ -225,6 +225,8 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
 
     const open = () => {
         if (dialog.open) {return}
+        // the custom size may have been set in the viewport bar since
+        try {settings = {...settings, ...JSON.parse(localStorage.getItem(Storage) ?? "{}")}} catch (_) {/* optional */}
         // follow the frame chosen in the viewport: keep the destination if it matches, else pick the one that does
         if (Math.abs(frame()[0] - studio.ratio) > 1e-6 && studio.ratio > 0) {
             const match = Targets.find(entry => Math.abs(entry.ratio - studio.ratio) < 1e-6)
