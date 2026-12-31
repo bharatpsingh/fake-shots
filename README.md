@@ -134,7 +134,7 @@ Every number of the look is its own channel, like in Blender: animate as many as
 
 ### Looks
 
-- **Save look** under My looks keeps the current look in the browser, **Export** and **Import** share them as a file
+- **Save current look**, at the bottom of the Finish panel, keeps the current look in the browser, **Export** and **Import** share them as a file
 
 ### Video export
 
