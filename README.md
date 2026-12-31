@@ -6,6 +6,23 @@ Built with [Vite](https://vite.dev) and [@opendaw/lib-jsx](https://www.npmjs.com
 This is a modified version of [Fake Shots by André Michelle](https://github.com/andremichelle/fake-shots),
 extended by Bharat Singh ([GUIMESH](https://www.guimesh.com)) with layers, keyframe animation and video export.
 
+**Try it:** [bharatpsingh.github.io/fake-shots](https://bharatpsingh.github.io/fake-shots/)
+
+## What this fork adds
+
+The original makes still shots. This version turns them into short animated clips:
+
+- **Layers** – the tilted picture and a new background can each be an image, an animated GIF or WebP, or a video,
+  with offset, speed, trim and loop for anything that moves
+- **Background** – its own blur, brightness, zoom and parallax, plus rounded corners and a soft shadow for the picture
+- **Animation** – every slider, the position and the focus point animate as separate channels, keyed from a ◆ next to
+  each control, with auto-key and one-click motion presets
+- **Dope sheet and graph editor** – move, scale, copy and paste keys, shape bezier curves and handles,
+  twelve interpolation presets from linear to elastic and bounce
+- **Timeline** – play range, loop, J/K/L shuttle, frames or timecode, undo and redo
+- **Video export** – H.264 MP4 or PNG sequence, encoded in the browser, with motion blur
+- **Looks and projects** – save looks of your own and share them as files, save and open whole projects
+
 ![openDAW timeline in perspective with shallow depth of field](docs/example.jpg)
 
 ## Use
