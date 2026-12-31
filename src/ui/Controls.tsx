@@ -100,7 +100,7 @@ const AudioSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studi
     const update = () => {
         const track = studio.audio
         const values = studio.audioSettings
-        info.textContent = track?.label ?? "No audio. The music plays with the timeline and goes into the MP4."
+        info.textContent = track?.label ?? "No audio. The music plays with the timeline and goes into the video."
         remove.hidden = track === null
         settings.hidden = track === null
         bars.disabled = track?.beats == null

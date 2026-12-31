@@ -6,14 +6,14 @@ https://github.com/andremichelle/fake-shots
 Modified work: Copyright (C) 2026-2027 Bharat Singh (GUIMESH)
 https://github.com/bharatpsingh/fake-shots
 
-Modified from the original starting 31 December 2026: animation and video export, audio,
-layers, colour and effects, the GUIMESH workspace, command palette and render dialog.
-
-Fonts: Geist and Geist Mono, Copyright 2026 The Geist Project Authors, SIL Open Font License 1.1
-Libraries: Mediabunny (MPL-2.0, video files), gifenc (MIT, GIF), fflate (MIT, zip), DialKit (MIT, development only)
-Icons: Lucide, Copyright 2026 Lucide Icons and Contributors, ISC License (LICENSE-lucide.txt); corners squared for this build
-(src/fonts/OFL.txt).
+Modified from the original starting 31 December 2026: animation and video export, audio, layers and text,
+colour and effects, motion (speed ramp, wiggle, music-driven settings), the Shotmesh workspace,
+command palette and render dialog. Renamed Shotmesh on 1 January 2027.
 The commit history records every change.
+
+Fonts: Geist and Geist Mono, Copyright 2026 The Geist Project Authors, SIL Open Font License 1.1 (src/fonts/OFL.txt)
+Icons: Lucide, Copyright 2026 Lucide Icons and Contributors, ISC License (LICENSE-lucide.txt); corners squared for Shotmesh
+Libraries: Mediabunny (MPL-2.0, video files), gifenc (MIT, GIF), fflate (MIT, zip), DialKit (MIT, development only)
 
 This program is free software: you can redistribute it and/or modify it under the terms of
 the GNU Affero General Public License as published by the Free Software Foundation, either

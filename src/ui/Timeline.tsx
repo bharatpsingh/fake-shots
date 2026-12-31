@@ -131,7 +131,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         </select>
     )
     const motion: HTMLSelectElement = (
-        <select className="moves" aria-label="Motion preset" title="Keys a camera move from the playhead to the end of the range" onchange={() => {
+        <select className="moves" aria-label="Moves" title="Camera moves from the playhead to the end of the range, transitions at the playhead" onchange={() => {
             if (motion.value !== "") {studio.applyMotion(motion.value as Motion)}
             motion.value = ""
         }}>

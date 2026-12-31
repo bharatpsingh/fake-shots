@@ -1193,12 +1193,12 @@ export class Studio {
                 if (config === null) {
                     config = await Studio.#webmConfig(width, height, fps, bitrate)
                     if (format !== "webm" && config !== null) {
-                        note += " This browser cannot encode H.264, so it is a WebM video (VP9). For Premiere or Final Cut use Chrome or Edge, or a PNG sequence."
+                        note += " This browser cannot encode H.264, so it is a WebM video (VP9). For Premiere or Final Cut use Chrome or Edge, or the PNG zip."
                     }
                     container = "webm"
                 }
                 if (config === null) {
-                    this.showMessage("This browser cannot encode video at this size. Try a smaller size, Chrome or Edge, or a PNG sequence.")
+                    this.showMessage("This browser cannot encode video at this size. Try a smaller size, Chrome or Edge, or the PNG zip.")
                     return
                 }
                 const audioConfig: Nullable<AudioTrackConfig> = sound === null ? null
