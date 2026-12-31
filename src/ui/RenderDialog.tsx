@@ -5,11 +5,13 @@ import {Studio, VideoFormat} from "@/studio"
 import {GifLongSide} from "@/gif"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
+import {PageFrame} from "@/ui/frame"
 
 /** Where the clip is going, with the frame and size that place wants. The custom one takes any width and height. */
 type Target = Readonly<{ id: string, name: string, detail: string, ratio: number, longSide: number }>
 
 export const Targets: ReadonlyArray<Target> = [
+    {id: "page", name: "As set on the page", detail: "The frame and scale from the viewport bar", ratio: -2, longSide: -2},
     {id: "reels", name: "Reels · TikTok · Shorts", detail: "9:16 · 1080 × 1920", ratio: 9 / 16, longSide: 1920},
     {id: "feed", name: "Instagram feed", detail: "4:5 · 1080 × 1350", ratio: 4 / 5, longSide: 1350},
     {id: "square", name: "Square post", detail: "1:1 · 2160 × 2160", ratio: 1, longSide: 2160},
@@ -44,10 +46,18 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
     /** The frame ratio and the long side the render will use */
     const frame = (): [number, number] => {
         const entry = target()
+        if (entry.id === "page") {
+            const [w, h] = PageFrame.output(pageRatio())
+            return [w / h, Math.max(w, h)]
+        }
         if (entry.id === "custom") {return [settings.width / settings.height, Math.max(settings.width, settings.height)]}
         return [entry.ratio, entry.longSide]
     }
+    // the viewport's frame, or the preview's own shape when it fits the window
+    const pageRatio = () => studio.ratio > 0 ? studio.ratio : (studio.renderer?.width ?? 16) / Math.max(1, studio.renderer?.height ?? 9)
     const applyFrame = () => {
+        // the page's own frame is already on screen
+        if (target().id === "page") {return}
         const [ratio] = frame()
         if (Math.abs(studio.ratio - ratio) > 1e-6) {studio.ratio = ratio}
     }
@@ -59,6 +69,7 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
         shape.style.width = `${width}px`
         shape.style.height = `${height}px`
         if (entry.ratio < 0) {shape.classList.add("free")}
+        const detail: HTMLElement = <span>{entry.detail}</span>
         const card: HTMLButtonElement = (
             <button className="target" onclick={() => {
                 settings.target = entry.id
@@ -66,10 +77,10 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
                 applyFrame()
             }}>
                 <span className="target-frame">{shape}</span>
-                <span className="target-text"><strong>{entry.name}</strong><span>{entry.detail}</span></span>
+                <span className="target-text"><strong>{entry.name}</strong>{detail}</span>
             </button>
         )
-        return {entry, card}
+        return {entry, card, detail}
     })
     const number = (label: string, min: number, max: number, step: number, get: () => number, set: (value: number) => void,
                     unit = "", placeholder = "") => {
@@ -182,7 +193,13 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
 
     const update = () => {
         const entry = target()
-        targetCards.forEach(({entry: card, card: element}) => element.classList.toggle("on", card.id === entry.id))
+        targetCards.forEach(({entry: card, card: element, detail}) => {
+            element.classList.toggle("on", card.id === entry.id)
+            if (card.id === "page") {
+                const [w, h] = PageFrame.output(pageRatio())
+                detail.textContent = `${w} × ${h} · ${PageFrame.get().scale}×`
+            }
+        })
         custom.hidden = entry.id !== "custom"
         ;[format, quality, shutter, width, height, samples, angle, bitrate].forEach(control => control.update())
         fps.value = String(studio.animation.fps)
@@ -225,17 +242,9 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
 
     const open = () => {
         if (dialog.open) {return}
-        // the custom size may have been set in the viewport bar since
-        try {settings = {...settings, ...JSON.parse(localStorage.getItem(Storage) ?? "{}")}} catch (_) {/* optional */}
-        // follow the frame chosen in the viewport: keep the destination if it matches, else pick the one that does
-        if (Math.abs(frame()[0] - studio.ratio) > 1e-6 && studio.ratio > 0) {
-            const match = Targets.find(entry => Math.abs(entry.ratio - studio.ratio) < 1e-6)
-            settings.target = match?.id ?? "custom"
-            if (match === undefined) {
-                settings.width = even(settings.height * studio.ratio)
-            }
-            save()
-        }
+        // it always opens on what the page is set to; any other destination is one click away
+        settings.target = "page"
+        save()
         status.textContent = ""
         update()
         dialog.showModal()
@@ -247,7 +256,7 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
             applyFrame()
             studio.savePng(frame()[1], frame()[0])
         }},
-        ...Targets.filter(entry => entry.id !== "custom").map(entry => ({
+        ...Targets.filter(entry => entry.id !== "custom" && entry.id !== "page").map(entry => ({
             id: `target-${entry.id}`, label: `Frame for ${entry.name}`, group: "Export", keywords: entry.detail.toLowerCase(),
             run: () => {
                 settings.target = entry.id

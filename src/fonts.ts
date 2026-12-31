@@ -48,6 +48,21 @@ export namespace Fonts {
         return family
     }
 
+    /** The stored file of a font you loaded, for saving inside a project */
+    export const file = async (family: string): Promise<{ name: string, blob: Blob } | null> => {
+        if (!names.includes(family)) {return null}
+        return await MediaStore.load(`font:${family}`)
+    }
+
+    /** Adds a font that came inside a project file, under its own family name */
+    export const addNamed = async (family: string, blob: Blob, fileName: string): Promise<void> => {
+        if (names.includes(family) && loaded.has(family)) {return}
+        await register(family, blob)
+        await MediaStore.save(`font:${family}`, {blob, name: fileName})
+        if (!names.includes(family)) {names = [...names, family]}
+        save()
+    }
+
     export const remove = async (family: string): Promise<void> => {
         names = names.filter(name => name !== family)
         await MediaStore.remove(`font:${family}`)

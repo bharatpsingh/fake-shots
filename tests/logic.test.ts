@@ -1,0 +1,113 @@
+import {test} from "node:test"
+import assert from "node:assert/strict"
+import {Animation} from "@/animation"
+import {Defaults, hueColor, isOverlayKey, sanitize, shaken, SliderGroups} from "@/params"
+import {modulate, sanitizeModulators} from "@/modulate"
+import {DefaultText, sanitizeText} from "@/text"
+
+const near = (actual: number, expected: number, tolerance = 1e-6) =>
+    assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not ${expected}`)
+
+test("keys interpolate between their values and hold outside", () => {
+    const animation = new Animation()
+    animation.load({duration: 4, fps: 30, start: 0, end: 4, channels: {}})
+    animation.setKeys([["zoom", 1]], 0)
+    animation.setKeys([["zoom", 3]], 2)
+    near(animation.valueAt("zoom", 0)!, 1)
+    near(animation.valueAt("zoom", 2)!, 3)
+    near(animation.valueAt("zoom", 3.5)!, 3)
+    const middle = animation.valueAt("zoom", 1)!
+    assert.ok(middle > 1 && middle < 3)
+})
+
+for (const preset of ["spring", "softSpring", "elastic", "bounce", "easeInOut", "back"] as const) {
+    test(`${preset} starts on the first key and lands on the next`, () => {
+        const animation = new Animation()
+        animation.load({duration: 4, fps: 30, start: 0, end: 4, channels: {}})
+        animation.setKeys([["yaw", 0]], 0)
+        animation.setKeys([["yaw", 10]], 1)
+        animation.applyPreset(new Set([animation.keyAt("yaw", 0)!.id]), preset)
+        near(animation.valueAt("yaw", 0)!, 0)
+        near(animation.valueAt("yaw", 1)!, 10)
+    })
+}
+
+test("spring overshoots, soft spring overshoots less", () => {
+    const peak = (preset: "spring" | "softSpring") => {
+        const animation = new Animation()
+        animation.load({duration: 4, fps: 30, start: 0, end: 4, channels: {}})
+        animation.setKeys([["yaw", 0]], 0)
+        animation.setKeys([["yaw", 10]], 1)
+        animation.applyPreset(new Set([animation.keyAt("yaw", 0)!.id]), preset)
+        let max = 0
+        for (let t = 0; t <= 1; t += 0.005) {max = Math.max(max, animation.valueAt("yaw", t)!)}
+        return max
+    }
+    assert.ok(peak("spring") > 10.5)
+    assert.ok(peak("softSpring") > 10 && peak("softSpring") < peak("spring"))
+})
+
+test("a wiggle stays inside the setting's range", () => {
+    const [modulator] = sanitizeModulators([{target: "bloom", kind: "wiggle", amount: 1, speed: 3}])
+    const bloom = SliderGroups.flatMap(({sliders}) => sliders).find(({key}) => key === "bloom")!
+    for (let t = 0; t < 10; t += 0.13) {
+        const value = modulate(Defaults, [modulator], t, () => 0).bloom
+        assert.ok(value >= bloom.min && value <= bloom.max)
+    }
+})
+
+test("music adds its loudness times the amount", () => {
+    const [modulator] = sanitizeModulators([{target: "expo", kind: "audio", amount: 0.5}])
+    const expo = SliderGroups.flatMap(({sliders}) => sliders).find(({key}) => key === "expo")!
+    const quiet = modulate(Defaults, [modulator], 1, () => 0).expo
+    const loud = modulate(Defaults, [modulator], 1, () => 1).expo
+    near(quiet, Defaults.expo)
+    near(loud, Math.min(expo.max, Defaults.expo + (expo.max - expo.min) * 0.5))
+})
+
+test("modulators with no setting change nothing", () => {
+    assert.equal(modulate(Defaults, sanitizeModulators(null), 2, () => 1), Defaults)
+})
+
+test("broken modulators are cleaned up", () => {
+    const [modulator] = sanitizeModulators([{target: "nope", kind: "x", amount: 9, speed: -1}])
+    assert.equal(modulator.target, "")
+    assert.equal(modulator.kind, "wiggle")
+    assert.equal(modulator.amount, 1)
+    assert.ok(modulator.speed > 0)
+})
+
+test("no shake leaves the camera alone, shake moves it a little", () => {
+    assert.equal(shaken(Defaults, 1.3), Defaults)
+    const moved = shaken({...Defaults, shake: 1}, 1.3)
+    assert.ok(Math.abs(moved.yaw) > 0 && Math.abs(moved.yaw) < 5)
+})
+
+test("project values fill in what is missing and drop what is wrong", () => {
+    const values = sanitize({zoom: 2, yaw: "fast", bgColor: "red", made: 1})
+    assert.equal(values.zoom, 2)
+    assert.equal(values.yaw, Defaults.yaw)
+    assert.equal(values.bgColor, Defaults.bgColor)
+    assert.equal(values.o1w, 1)
+    assert.equal(values.o1b, 0)
+})
+
+test("layer settings include reveal and blur", () => {
+    assert.ok(isOverlayKey("o3w") && isOverlayKey("o5b") && !isOverlayKey("o6w"))
+})
+
+test("text from a file is checked", () => {
+    assert.equal(sanitizeText(null), null)
+    const text = sanitizeText({content: "Hi", font: "My Brand", weight: 999, color: "blue", glow: 4})!
+    assert.equal(text.content, "Hi")
+    assert.equal(text.font, "My Brand")
+    assert.equal(text.weight, DefaultText.weight)
+    assert.equal(text.color, DefaultText.color)
+    assert.equal(text.glow, 1)
+})
+
+test("light colours come from the colour wheel", () => {
+    assert.deepEqual(hueColor(0), [1, 0, 0])
+    assert.deepEqual(hueColor(120), [0, 1, 0])
+    assert.deepEqual(hueColor(240), [0, 0, 1])
+})

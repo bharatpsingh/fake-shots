@@ -1,7 +1,7 @@
 import {Notifier, Observer, Subscription} from "@opendaw/lib-std"
 import {sanitize, Values} from "@/params"
 
-export type Look = Readonly<{ name: string, values: Readonly<Values> }>
+export type Look = Readonly<{ name: string, values: Readonly<Values>, thumb?: string }>
 
 const StorageKey = "fakeShotsLooks"
 const FileType = "fake-shots-looks"
@@ -18,10 +18,11 @@ export class Looks {
         return this.#notifier.subscribe(observer)
     }
 
-    add(values: Readonly<Values>): void {
+    /** Saves a look, with a small picture of it when one is given */
+    add(values: Readonly<Values>, thumb: string | null = null): void {
         let number = this.#list.length + 1
         while (this.#list.some(look => look.name === `Look ${number}`)) {number++}
-        this.#list.push({name: `Look ${number}`, values: {...values}})
+        this.#list.push({name: `Look ${number}`, values: {...values}, ...(thumb === null ? {} : {thumb})})
         this.#changed()
     }
 
@@ -54,8 +55,9 @@ export class Looks {
         if (!Array.isArray(data)) {return []}
         return data.flatMap((item: unknown) => {
             if (typeof item !== "object" || item === null) {return []}
-            const {name, values} = item as Record<string, unknown>
-            return [{name: typeof name === "string" ? name.slice(0, 40) : "Look", values: sanitize(values)}]
+            const {name, values, thumb} = item as Record<string, unknown>
+            const picture = typeof thumb === "string" && thumb.startsWith("data:image/") && thumb.length < 60000 ? {thumb} : {}
+            return [{name: typeof name === "string" ? name.slice(0, 40) : "Look", values: sanitize(values), ...picture}]
         })
     }
 

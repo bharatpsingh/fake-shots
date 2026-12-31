@@ -211,6 +211,22 @@ export const channelLabel = (key: NumberKey): string => {
     return key
 }
 
+/** Settings that live in a panel's Advanced fold: the panel opens with the few that shape a shot */
+export const Advanced: ReadonlySet<NumberKey> = new Set<NumberKey>([
+    "fov", "x", "y", "shake", "shakeSpeed",
+    "range", "spot", "boost", "ca", "fx", "fy",
+    "lsize", "amb", "sheen", "lhue", "lsat", "rimpow", "rimx", "rimy", "rimhue",
+    "bgZoom", "bgPar", "radius", "shadow",
+    "vib", "hue", "tint", "shd", "hil", "fade",
+    "flash", "dip"
+])
+
+/** Angles snap to these steps while Shift is held */
+export const SnapSteps: Partial<Record<NumberKey, number>> = {
+    yaw: 15, pitch: 15, roll: 15, hue: 15, lhue: 15, rimhue: 15,
+    o1r: 15, o2r: 15, o3r: 15, o4r: 15, o5r: 15
+}
+
 /** A colour wheel position as RGB at full brightness, for light colours */
 export const hueColor = (hue: number): [number, number, number] => {
     const h = ((hue % 360) + 360) % 360 / 60

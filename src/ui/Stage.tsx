@@ -6,6 +6,7 @@ import {clampAngle, clampZoom} from "@/params"
 import {Studio} from "@/studio"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
+import {PageFrame} from "@/ui/frame"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio, onToggleFocus: () => void, onRender: () => void }
 
@@ -16,8 +17,6 @@ const Ratios: ReadonlyArray<readonly [string, number]> = [["Fit", 0], ["16:9", 1
 type Guides = "off" | "thirds" | "safe"
 const GuideStorage = "guimeshGuides"
 const RatioStorage = "guimeshRatio"
-// shared with the render dialog, which reads it every time it opens
-const RenderStorage = "guimeshRender"
 
 export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) => {
     const {canvas, params, renderer} = studio
@@ -42,36 +41,23 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
     const ratioButtons = Ratios.map(([label, value]) => {
         const button: HTMLButtonElement = <button className="chip-button" onclick={() => {
             customMode = false
+            PageFrame.set({custom: false})
             studio.ratio = value
-            try {
-                // the render dialog then picks the destination that has this frame
-                const saved = JSON.parse(localStorage.getItem(RenderStorage) ?? "{}")
-                if (saved.target === "custom") {localStorage.setItem(RenderStorage, JSON.stringify({...saved, target: "auto"}))}
-            } catch (_) {/* optional */}
             updateFrameChips()
             try {localStorage.setItem(RatioStorage, String(value))} catch (_) {/* optional */}
         }}>{label}</button>
         return {button, value}
     })
     // any width and height, right on the page: sets the frame here and the size the render dialog uses
-    let custom = {width: 1920, height: 1080}
+    let custom = {width: PageFrame.get().width, height: PageFrame.get().height}
     // Custom stays chosen even when its size happens to match a chip, until a chip is clicked
-    let customMode = false
-    try {
-        const saved = JSON.parse(localStorage.getItem(RenderStorage) ?? "{}")
-        if (saved.width > 0 && saved.height > 0) {custom = {width: saved.width, height: saved.height}}
-        customMode = saved.target === "custom"
-    } catch (_) {/* optional */}
+    let customMode = PageFrame.get().custom
     const even = (value: number) => Math.max(16, Math.min(7680, Math.round(value / 2) * 2))
     const applyCustom = () => {
         customMode = true
         const ratio = custom.width / custom.height
-        // saved first: updating the chips reads the size back from storage
-        try {
-            localStorage.setItem(RatioStorage, String(ratio))
-            const saved = JSON.parse(localStorage.getItem(RenderStorage) ?? "{}")
-            localStorage.setItem(RenderStorage, JSON.stringify({...saved, target: "custom", width: custom.width, height: custom.height}))
-        } catch (_) {/* optional */}
+        try {localStorage.setItem(RatioStorage, String(ratio))} catch (_) {/* optional */}
+        PageFrame.set({custom: true, width: custom.width, height: custom.height})
         studio.ratio = ratio
         updateFrameChips()
         updateOutput()
@@ -99,6 +85,17 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
     const customButton: HTMLButtonElement = (
         <button className="chip-button" title="Any width and height" onclick={applyCustom}>Custom</button>
     )
+    // how big the render is: 1× is Full HD on the short side, 2× 4K, 4× 8K; a custom size is its own 1×
+    const scaleButtons = PageFrame.Scales.map(scale => {
+        const button: HTMLButtonElement = (
+            <button className="chip-button" title={`Render at ${scale}×`} onclick={() => {
+                PageFrame.set({scale})
+                updateFrameChips()
+                updateOutput()
+            }}>{`${scale}×`}</button>
+        )
+        return {button, scale}
+    })
     const customSize: HTMLElement = (
         <div className="custom-frame">
             {widthField}<span className="times">×</span>{heightField}
@@ -129,6 +126,8 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
             <div className="chip-group">{ratioButtons.map(({button}) => button)}{customButton}</div>
             {customSize}
             <span className="sep"/>
+            <div className="chip-group">{scaleButtons.map(({button}) => button)}</div>
+            <span className="sep"/>
             {guideButton}
             {focusButton}
         </div>
@@ -150,8 +149,10 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
     const updateOutput = () => {
         const {animation} = studio
         // the size the render makes when it is set here, else what the preview shows
-        outputSize.textContent = customMode ? `${custom.width} × ${custom.height}`
-            : renderer === null ? "" : `${renderer.width} × ${renderer.height}`
+        // what Render makes, the same size the render dialog opens with
+        const ratio = studio.ratio > 0 ? studio.ratio : renderer === null ? 16 / 9 : renderer.width / Math.max(1, renderer.height)
+        const [width, height] = PageFrame.output(ratio)
+        outputSize.textContent = `${width} × ${height} · ${PageFrame.get().scale}×`
         const markers = studio.markers.length
         outputTime.textContent = `${animation.fps} fps · ${animation.duration.toFixed(1)} s`
             + (markers > 0 ? ` · ${markers} marker${markers === 1 ? "" : "s"}` : "")
@@ -217,12 +218,10 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
         updateFrameChips()
     }
     function updateFrameChips() {
-        // the render dialog may have picked a destination since
-        try {
-            const saved = JSON.parse(localStorage.getItem(RenderStorage) ?? "{}")
-            customMode = saved.target === "custom"
-            if (saved.width > 0 && saved.height > 0) {custom = {width: saved.width, height: saved.height}}
-        } catch (_) {/* optional */}
+        const frame = PageFrame.get()
+        customMode = frame.custom
+        custom = {width: frame.width, height: frame.height}
+        scaleButtons.forEach(({button, scale}) => button.classList.toggle("on", scale === frame.scale))
         if (customMode) {
             widthField.value = String(custom.width)
             heightField.value = String(custom.height)

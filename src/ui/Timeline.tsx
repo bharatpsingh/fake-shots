@@ -962,6 +962,12 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         if (document.activeElement !== duration) {duration.value = String(animation.duration)}
         fps.value = String(animation.fps)
         loop.classList.toggle("on", studio.loop)
+        // nothing on the timeline yet: a slim strip, the picture gets the room
+        const compact = animation.isEmpty && studio.audio === null && studio.markers.length === 0
+        if (section.classList.contains("compact") !== compact) {
+            section.classList.toggle("compact", compact)
+            requestAnimationFrame(() => window.dispatchEvent(new Event("resize")))
+        }
         snap.hidden = studio.audio?.beats == null
         snap.classList.toggle("on", studio.snapBeats)
         record.classList.toggle("on", studio.autoKey)

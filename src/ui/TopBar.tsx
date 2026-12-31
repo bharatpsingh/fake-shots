@@ -27,12 +27,44 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
             Actions.run("timeline-frame")
         }
     }
-    const saveProject = () => Studio.download(studio.projectFile(), `${studio.fileStem}.json`)
+    const saveProject = async () => Studio.download(await studio.projectFile(), `${studio.fileStem}.json`)
     const search: HTMLButtonElement = (
         <button className="search" onclick={onSearch} title="Every command, look and panel (Ctrl K)">
             <Icon name="search" size={16}/><span>Search</span><kbd>Ctrl K</kbd>
         </button>
     )
+    // the size of the whole interface, like the browser's own zoom but kept for this app only
+    const Steps = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6]
+    let scaleIndex = 2
+    try {
+        const stored = Number(localStorage.getItem("shotmeshUiScale"))
+        const found = Steps.findIndex(step => Math.abs(step - stored) < 1e-3)
+        if (found >= 0) {scaleIndex = found}
+    } catch (_) {/* optional */}
+    const scaleLabel: HTMLButtonElement = (
+        <button className="quiet scale-value" title="Interface size, click for 100 %" onclick={() => setScale(2)}/>
+    )
+    const smaller: HTMLButtonElement = <button className="quiet icon-only" aria-label="Smaller interface" title="Smaller interface (Ctrl + Alt + −)" onclick={() => setScale(scaleIndex - 1)}>−</button>
+    const larger: HTMLButtonElement = <button className="quiet icon-only" aria-label="Larger interface" title="Larger interface (Ctrl + Alt + =)" onclick={() => setScale(scaleIndex + 1)}>+</button>
+    const uiScale: HTMLElement = <div className="ui-scale">{smaller}{scaleLabel}{larger}</div>
+    const setScale = (index: number) => {
+        scaleIndex = Math.max(0, Math.min(Steps.length - 1, index))
+        const scale = Steps[scaleIndex]
+        document.documentElement.style.setProperty("zoom", String(scale))
+        scaleLabel.textContent = `${Math.round(scale * 100)}%`
+        smaller.disabled = scaleIndex === 0
+        larger.disabled = scaleIndex === Steps.length - 1
+        try {localStorage.setItem("shotmeshUiScale", String(scale))} catch (_) {/* optional */}
+        // the picture and the timeline measure themselves again
+        requestAnimationFrame(() => window.dispatchEvent(new Event("resize")))
+    }
+    setScale(scaleIndex)
+    window.addEventListener("keydown", event => {
+        if (!(event.ctrlKey || event.metaKey) || !event.altKey) {return}
+        if (event.key === "=" || event.key === "+") {event.preventDefault(); setScale(scaleIndex + 1)}
+        else if (event.key === "-" || event.key === "_") {event.preventDefault(); setScale(scaleIndex - 1)}
+        else if (event.key === "0") {event.preventDefault(); setScale(2)}
+    })
     const element: HTMLElement = (
         <header className="topbar">
             <div className="brand">
@@ -44,6 +76,8 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
                 <button className="quiet" onclick={newProject} title="Start over">New</button>
                 <button className="quiet" onclick={() => projectFile.click()} title="Open a saved project">Open</button>
                 <button className="quiet" onclick={saveProject} title="Save the project as a file (Ctrl S)">Save</button>
+                <span className="divider"/>
+                {uiScale}
                 <span className="divider"/>
                 <button className="quiet icon-only" aria-label="Undo" title="Undo (Ctrl + Z)" onclick={() => studio.undo()}><Icon name="undo" size={16}/></button>
                 <button className="quiet icon-only" aria-label="Redo" title="Redo (Ctrl + Shift + Z)" onclick={() => studio.redo()}><Icon name="redo" size={16}/></button>

@@ -37,10 +37,17 @@ The original makes still shots. Shotmesh turns them into finished, animated clip
   Media (Picture, Background, Layers), Shot (Camera, Lens, Light), Grade (Color, Effects, Finish), Motion and Sound (Audio).
   Alt + 1 … 9 jumps to a panel, a dot marks one with animated settings, the bottom button shows the labels
 - **Reset** next to a panel's name sets its settings back to neutral; keys stay and Ctrl + Z undoes it
+- **− 100% +** in the top bar sizes the whole interface (Ctrl + Alt + = and −, Ctrl + Alt + 0 resets)
 - **Ctrl/⌘ + K** opens the command palette, **Ctrl/⌘ + E** the render dialog, **F** hides the interface,
   **?** lists every shortcut
-- The **viewport bar** sets the frame (Fit, 16:9, 16:10, 4:5, 9:16, 1:1 or **Custom** with any width and height)
-  and cycles the guides: thirds, then safe areas
+- The **viewport bar** sets the frame (Fit, 16:9, 16:10, 4:5, 9:16, 1:1 or **Custom** with any width and height),
+  the scale (**1×** is Full HD on the short side, **2×** 4K, **4×** 8K; a custom size is its own 1×)
+  and cycles the guides: thirds, then safe areas. The Render bar on the picture shows the size you will get
+- **Device** in the Picture panel shows your picture as the screen of an unbranded display or laptop
+- Each panel opens with the settings that shape a shot; the rest wait in its **Advanced** fold,
+  which says when something inside it is animated
+- **Position** and **Focus point** are pads: drag the dot, Shift locks an axis, double-click resets
+- The lock next to a setting keeps it out of **Reset** and **Randomise** (the shuffle button beside Reset)
 - Drop an image or video on the page, or choose **Open image or video**. Dropping music loads it as the audio,
   dropping a saved `.json` project opens it
 - A new picture starts as a straight front shot, exactly as it is, with nothing applied
@@ -95,7 +102,7 @@ Every number is its own channel, like in Blender: animate as many as you like, e
 ### Render
 
 - **Render** on the picture, or Ctrl/⌘ + E, opens the render dialog
-- Pick a destination or **Custom size**, a format, the quality (samples), motion blur (shutter angle),
+- It opens on **As set on the page**, the frame and scale from the viewport bar; or pick a destination or **Custom size**, a format, the quality (samples), motion blur (shutter angle),
   the frame rate, the bitrate and the file name
 - **MP4** and **MOV** are H.264 with AAC audio, **WebM** is VP9 with Opus, all encoded in the browser, nothing is uploaded
   (Chrome or Edge recommended). Where a browser cannot encode H.264 the export becomes WebM and says so
@@ -107,7 +114,8 @@ Every number is its own channel, like in Blender: animate as many as you like, e
 
 - **Save** and **Open** in the top bar keep the keys, the look, layers, text and timing in a `.json` file;
   pictures, videos and music are not part of it
-- **Save current look**, at the bottom of the Finish panel, keeps a look in the browser; Export and Import share them
+- **Save current look**, at the bottom of the Finish panel, keeps a look with a small picture of it; Export and Import share them
+- Your own fonts used by text layers travel inside the project file, and text layers are drawn again when it opens
 
 ## Develop
 
@@ -116,7 +124,8 @@ npm install
 npm run dev
 ```
 
-`npm run build` type-checks and writes the production build to `dist`.
+`npm run build` type-checks and writes the production build to `dist`. `npm test` runs the logic tests
+(keys and easings, modulators, project values, text), and every push runs them before deploying.
 
 While `npm run dev` runs, a [DialKit](https://github.com/joshpuckett/dialkit) panel tunes the layout live;
 **Save** in it writes the values to `src/dev/tuning.ts`. It never ships in the production build.

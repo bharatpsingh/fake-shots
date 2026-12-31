@@ -12,6 +12,7 @@ import {Defaults, NumberKey, NumberKeys, OverlayCount, overlayKey, Params, sanit
 import {drawText, renderText, sanitizeText, TextSpec} from "@/text"
 import {modulate, Modulator, sanitizeModulators} from "@/modulate"
 import {Fonts} from "@/fonts"
+import {DeviceCanvas, DeviceFrame, DeviceFrames} from "@/device"
 import {MediaStore, StoredFile} from "@/storage"
 import {Placement, Renderer, Slot, RevealDirection, RevealDirections} from "@/renderer"
 
@@ -79,6 +80,8 @@ export class Studio {
     #fillTipShown: boolean = false
     #snapBeats: boolean = false
     #modulators: Array<Modulator> = sanitizeModulators(null)
+    #device: DeviceFrame = "none"
+    readonly #deviceCanvas = new DeviceCanvas()
     #rampTable: Float64Array | null = null
 
     // text layers typing on by words or letters: a canvas each, redrawn when their Reveal changes
@@ -167,23 +170,40 @@ export class Studio {
 
     // --- keys
 
+    /**
+     * Where a key for a channel goes when set at the playhead: with a speed ramp the look shown there comes
+     * from a different moment of the keys, so the key goes to that moment and lands where you see it.
+     */
+    keyTime(channel: NumberKey): number {
+        const time = this.animation.time
+        return channel === "tspeed" || channel === "vol" ? time : this.sceneTime(time)
+    }
+
+    #setKeysAtPlayhead(entries: ReadonlyArray<readonly [NumberKey, number]>): void {
+        const groups = new Map<number, Array<readonly [NumberKey, number]>>()
+        for (const entry of entries) {
+            const at = this.keyTime(entry[0])
+            groups.set(at, [...(groups.get(at) ?? []), entry])
+        }
+        for (const [at, group] of groups) {this.animation.setKeys(group, at)}
+    }
+
     /** Keys every number of the look at the playhead. */
     keyAll(): void {
         this.#tipFill()
         const values = this.params.values
-        this.animation.setKeys(NumberKeys.map(key => [key, values[key]] as const), this.animation.time)
+        this.#setKeysAtPlayhead(NumberKeys.map(key => [key, values[key]] as const))
     }
 
     /** Keys the given numbers, or removes their keys if they all have one at the playhead. */
     toggleKeys(channels: ReadonlyArray<NumberKey>): void {
         const {animation, params} = this
-        const time = animation.time
         this.#tipFill()
-        const existing = channels.map(channel => animation.keyAt(channel, time))
+        const existing = channels.map(channel => animation.keyAt(channel, this.keyTime(channel)))
         if (existing.every(key => key !== null)) {
             animation.removeKeys(new Set(existing.map(key => key!.id)))
         } else {
-            animation.setKeys(channels.map(channel => [channel, params.values[channel]] as const), time)
+            this.#setKeysAtPlayhead(channels.map(channel => [channel, params.values[channel]] as const))
         }
     }
 
@@ -301,6 +321,7 @@ export class Studio {
             this.#audioSettings = {...DefaultAudio}
             this.#markers = []
             this.#projectName = "Untitled shot"
+            this.#device = "none"
         } finally {
             this.#applying = false
         }
@@ -535,7 +556,7 @@ export class Studio {
             try {
                 localStorage.setItem(SettingsKey, JSON.stringify({
                     timing: this.#timing, audio: this.#audioSettings, overlays: this.#overlays.map(({state}) => state),
-                    markers: this.#markers, name: this.#projectName, modulators: this.#modulators
+                    markers: this.#markers, name: this.#projectName, modulators: this.#modulators, device: this.#device
                 }))
             } catch (_) {/* storage is optional */}
         }, 300)
@@ -553,6 +574,7 @@ export class Studio {
             this.#overlays.forEach((slot, index) => slot.state = sanitizeOverlay(overlays[index]))
             this.#markers = Studio.#sanitizeMarkers(data.markers)
             this.#modulators = sanitizeModulators(data.modulators)
+            if (DeviceFrames.some(([frame]) => frame === data.device)) {this.#device = data.device}
             if (typeof data.name === "string" && data.name.trim() !== "") {this.#projectName = data.name.slice(0, 80)}
         } catch (_) {/* storage is optional */}
     }
@@ -620,6 +642,41 @@ export class Studio {
         MediaStore.remove(overlaySlot(index))
         if (this.#selectedOverlay === index) {this.#selectedOverlay = -1}
         this.#layers.notify(this)
+    }
+
+    /** A small JPEG of the current picture, for saved looks; drawn in the same task as the render */
+    thumbnail(): string | null {
+        const renderer = this.renderer
+        if (renderer === null || !renderer.hasImage) {return null}
+        renderer.render(this.#finalAt(this.params.values, this.animation.time))
+        const canvas = document.createElement("canvas")
+        canvas.width = 192
+        canvas.height = Math.max(1, Math.round(192 * this.canvas.height / Math.max(1, this.canvas.width)))
+        const context = canvas.getContext("2d")
+        if (context === null) {return null}
+        context.drawImage(this.canvas, 0, 0, canvas.width, canvas.height)
+        return canvas.toDataURL("image/jpeg", 0.72)
+    }
+
+    // --- a device around the picture
+
+    get device(): DeviceFrame {return this.#device}
+    set device(value: DeviceFrame) {
+        this.#device = DeviceFrames.some(([frame]) => frame === value) ? value : "none"
+        this.#media.plugin?.invalidate()
+        this.renderer?.restart()
+        this.#saveSettings()
+        this.#state.notify(this)
+    }
+
+    /** The picture goes to the renderer inside its device frame, when one is chosen */
+    #setSource(renderer: Renderer, slot: Slot, source: TexImageSource, width: number, height: number): void {
+        if (slot === "plugin" && this.#device !== "none") {
+            const [w, h] = this.#deviceCanvas.draw(this.#device, source, width, height)
+            renderer.setSource(slot, this.#deviceCanvas.canvas, w, h)
+            return
+        }
+        renderer.setSource(slot, source, width, height)
     }
 
     // --- what moves by itself: wiggles, the music, the speed ramp
@@ -1013,7 +1070,7 @@ export class Studio {
             const media = this.#media[slot]
             if (media === null) {continue}
             const source = media.frame(animation.time, this.#speed === 1)
-            if (source !== null) {renderer.setSource(slot, source, media.width, media.height)}
+            if (source !== null) {this.#setSource(renderer, slot, source, media.width, media.height)}
         }
         this.#overlays.forEach(({media, state}, index) => {
             renderer.setOverlayState(index, state.placement, state.visible, state.reveal)
@@ -1057,7 +1114,7 @@ export class Studio {
         if (this.#applying) {return}
         const changed = NumberKeys.filter(key => Math.abs(values[key] - previous[key]) > 1e-9)
         if (this.#autoKey && changed.length > 0) {
-            this.animation.setKeys(changed.map(key => [key, values[key]] as const), this.animation.time)
+            this.#setKeysAtPlayhead(changed.map(key => [key, values[key]] as const))
         }
         this.history.touch()
         this.#state.notify(this)
@@ -1092,11 +1149,26 @@ export class Studio {
 
     // --- looks and projects
 
-    projectFile(): Blob {
+    /** The project as a file; your own fonts used by text layers travel inside it */
+    async projectFile(): Promise<Blob> {
+        const families = new Set(this.#overlays.flatMap(({media, state}) => media !== null && state.text !== null ? [state.text.font] : []))
+        const fonts: Array<{ family: string, name: string, data: string }> = []
+        for (const family of families) {
+            const stored = await Fonts.file(family)
+            if (stored === null) {continue}
+            const data = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader()
+                reader.onload = () => resolve(String(reader.result))
+                reader.onerror = () => reject(reader.error)
+                reader.readAsDataURL(stored.blob)
+            })
+            fonts.push({family, name: stored.name, data})
+        }
         return new Blob([JSON.stringify({
+            fonts,
             type: ProjectType, version: 3, name: this.#projectName, values: this.params.values, animation: this.animation.toJSON(),
             timing: this.#timing, audio: this.#audioSettings, overlays: this.#overlays.map(({state}) => state), markers: this.#markers,
-            modulators: this.#modulators
+            modulators: this.#modulators, device: this.#device
         }, null, 2)], {type: "application/json"})
     }
 
@@ -1110,9 +1182,27 @@ export class Studio {
                 overlays: data.overlays, markers: data.markers})
             if (typeof data.name === "string" && data.name.trim() !== "") {this.projectName = data.name}
             this.#modulators = sanitizeModulators(data.modulators)
+            if (DeviceFrames.some(([frame]) => frame === data.device)) {this.device = data.device}
+            // fonts that came inside the project
+            if (Array.isArray(data.fonts)) {
+                for (const font of data.fonts.slice(0, 10)) {
+                    if (typeof font?.family !== "string" || typeof font?.data !== "string" || !font.data.startsWith("data:")) {continue}
+                    try {
+                        const blob = await (await fetch(font.data)).blob()
+                        await Fonts.addNamed(font.family.slice(0, 60), blob, typeof font.name === "string" ? font.name : `${font.family}.ttf`)
+                    } catch (reason) {console.warn(reason)}
+                }
+            }
             this.#saveSettings()
             this.history.commit()
-            this.showMessage("Project opened. Pictures, videos and audio are not part of it, add them again if needed.")
+            // text is in the file, so text layers are drawn again; pictures, videos and music are not
+            for (let index = 0; index < OverlayCount; index++) {
+                const slot = this.#overlays[index]
+                if (slot.state.text !== null) {
+                    await this.#loadOverlay(index, await renderText(slot.state.text), Studio.#textName(slot.state.text), true, true)
+                }
+            }
+            this.showMessage("Project opened, with its text and fonts. Pictures, videos and audio are not part of it, add them again if needed.")
         } catch (reason) {
             console.warn(reason)
             this.showMessage("That is not a Shotmesh project file.")
@@ -1234,7 +1324,7 @@ export class Studio {
                 const frameValues = this.keyedAt(base, time)
                 for (const slot of ["plugin", "background"] as const) {
                     const media = this.#media[slot]
-                    if (media !== null) {renderer.setSource(slot, await media.frameAt(time), media.width, media.height)}
+                    if (media !== null) {this.#setSource(renderer, slot, await media.frameAt(time), media.width, media.height)}
                 }
                 for (let layer = 0; layer < OverlayCount; layer++) {
                     const {media, state} = this.#overlays[layer]

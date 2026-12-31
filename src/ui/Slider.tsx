@@ -1,6 +1,14 @@
 import {Lifecycle} from "@opendaw/lib-std"
 import {createElement} from "@opendaw/lib-jsx"
-import {Defaults, NumberKey, SliderDef} from "@/params"
+import {Defaults, NumberKey, SliderDef, SliderGroups, SnapSteps} from "@/params"
+import {Locks} from "@/locks"
+import {Icon} from "@/ui/icons"
+
+// Shift held: angles snap to whole steps while dragging
+let shiftHeld = false
+window.addEventListener("keydown", event => {if (event.key === "Shift") {shiftHeld = true}})
+window.addEventListener("keyup", event => {if (event.key === "Shift") {shiftHeld = false}})
+window.addEventListener("blur", () => shiftHeld = false)
 import {Studio} from "@/studio"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio, def: SliderDef }
@@ -25,7 +33,7 @@ const KeyButton = ({lifecycle, studio, channels, label}: {
     )
     const update = () => {
         const animated = channels.some(channel => animation.isAnimated(channel))
-        const keyed = animated && channels.every(channel => animation.keyAt(channel, animation.time) !== null)
+        const keyed = animated && channels.every(channel => animation.keyAt(channel, studio.keyTime(channel)) !== null)
         const changed = channels.some(channel => studio.isChanged(channel))
         const host = button.parentElement
         for (const target of host === null ? [button] : [button, host]) {
@@ -49,7 +57,11 @@ export const Slider = ({lifecycle, studio, def: {key, label, min, max, step}}: C
     const output: HTMLOutputElement = <output/>
     const input: HTMLInputElement = (
         <input type="range" min={String(min)} max={String(max)} step={String(step)}
-               oninput={() => params.update({[key]: input.valueAsNumber})}
+               oninput={() => {
+                   const snap = SnapSteps[key]
+                   const value = shiftHeld && snap !== undefined ? Math.round(input.valueAsNumber / snap) * snap : input.valueAsNumber
+                   params.update({[key]: value})
+               }}
                ondblclick={() => params.update({[key]: Defaults[key]})}
                onkeydown={(event: KeyboardEvent) => {
                    // arrows step 1 % of the range, Shift 10 %, Alt 0.1 % for the last detail
@@ -87,13 +99,24 @@ export const Slider = ({lifecycle, studio, def: {key, label, min, max, step}}: C
         input.style.setProperty("--fill", `${(values[key] - min) / (max - min) * 100}%`)
         output.textContent = values[key].toFixed(digits(step))
     }))
-    return (
+    const lock: HTMLButtonElement = (
+        <button className="lock" aria-label={`Lock ${label}`} title="Lock: Reset and Randomise leave this setting alone"
+                onclick={(event: MouseEvent) => {
+                    event.preventDefault()
+                    Locks.toggle(key)
+                }}><Icon name="lock" size={12}/></button>
+    )
+    const row: HTMLElement = (
         <div className="slider">
-            <KeyButton lifecycle={lifecycle} studio={studio} channels={[key]} label={label}/>
+            <span className="tools"><KeyButton lifecycle={lifecycle} studio={studio} channels={[key]} label={label}/>{lock}</span>
             <label><span>{label}</span>{input}</label>
             {output}
         </div>
     )
+    const updateLock = () => row.classList.toggle("locked", Locks.has(key))
+    lifecycle.own(Locks.subscribe(updateLock))
+    updateLock()
+    return row
 }
 
 /** A key diamond for numbers without a slider, like the position or the focus point. */
@@ -106,3 +129,72 @@ export const KeyRow = ({lifecycle, studio, label, hint, channels}: {
         <span className="hint">{hint}</span>
     </div>
 )
+
+/**
+ * Two settings on one square: drag the dot to move both, like a position or a focus point.
+ * Keyed together from its diamond, each still animates as its own channel.
+ */
+export const Pad = ({lifecycle, studio, label, xKey, yKey}: {
+    lifecycle: Lifecycle, studio: Studio, label: string, xKey: NumberKey, yKey: NumberKey
+}) => {
+    const {params} = studio
+    const range = (key: NumberKey): [number, number] => {
+        for (const {sliders} of SliderGroups) {
+            const found = sliders.find(def => def.key === key)
+            if (found !== undefined) {return [found.min, found.max]}
+        }
+        return [0, 1]
+    }
+    const [x0, x1] = range(xKey), [y0, y1] = range(yKey)
+    const dot: HTMLElement = <span className="pad-dot"/>
+    const readout: HTMLElement = <span className="pad-readout"/>
+    const area: HTMLElement = <div className="pad-area" tabIndex={0} aria-label={label}>{dot}</div>
+    const setFrom = (event: PointerEvent) => {
+        const box = area.getBoundingClientRect()
+        let u = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width))
+        let v = Math.max(0, Math.min(1, (event.clientY - box.top) / box.height))
+        // Shift locks the axis that moved most since the drag started
+        if (event.shiftKey && start !== null) {
+            if (Math.abs(u - start[0]) > Math.abs(v - start[1])) {v = start[1]} else {u = start[0]}
+        }
+        params.update({[xKey]: x0 + u * (x1 - x0), [yKey]: y0 + v * (y1 - y0)})
+    }
+    let start: [number, number] | null = null
+    area.onpointerdown = event => {
+        area.setPointerCapture(event.pointerId)
+        const box = area.getBoundingClientRect()
+        start = [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height]
+        setFrom(event)
+    }
+    area.onpointermove = event => {if (area.hasPointerCapture(event.pointerId)) {setFrom(event)}}
+    area.onpointerup = event => {area.releasePointerCapture(event.pointerId); start = null}
+    area.ondblclick = () => params.update({[xKey]: Defaults[xKey], [yKey]: Defaults[yKey]})
+    area.onkeydown = event => {
+        const step = event.shiftKey ? 0.1 : 0.01
+        const moves: Record<string, [number, number]> = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}
+        const move = moves[event.key]
+        if (move === undefined) {return}
+        event.preventDefault()
+        event.stopPropagation()
+        const values = params.values
+        params.update({
+            [xKey]: Math.max(x0, Math.min(x1, values[xKey] + move[0] * step * (x1 - x0))),
+            [yKey]: Math.max(y0, Math.min(y1, values[yKey] + move[1] * step * (y1 - y0)))
+        })
+    }
+    lifecycle.own(params.catchupAndSubscribe(values => {
+        const u = (values[xKey] - x0) / (x1 - x0), v = (values[yKey] - y0) / (y1 - y0)
+        dot.style.left = `${Math.max(0, Math.min(1, u)) * 100}%`
+        dot.style.top = `${Math.max(0, Math.min(1, v)) * 100}%`
+        readout.textContent = `${values[xKey].toFixed(2)}, ${values[yKey].toFixed(2)}`
+    }))
+    return (
+        <div className="pad">
+            <div className="pad-head">
+                <KeyButton lifecycle={lifecycle} studio={studio} channels={[xKey, yKey]} label={label}/>
+                <span className="pad-label">{label}</span>{readout}
+            </div>
+            {area}
+        </div>
+    )
+}

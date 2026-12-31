@@ -2,7 +2,7 @@ import {Lifecycle} from "@opendaw/lib-std"
 import {Html} from "@opendaw/lib-dom"
 import {createElement} from "@opendaw/lib-jsx"
 import {Capture} from "@/capture"
-import {Defaults, lookOnly, NumberKey, OverlayCount, SliderGroups, Values} from "@/params"
+import {Advanced, Defaults, lookOnly, NumberKey, OverlayCount, SliderDef, SliderGroups, Values} from "@/params"
 import {Placement, RevealDirection} from "@/renderer"
 import {LayerMove, LayerMoves, Studio} from "@/studio"
 import {DefaultText, TextFont, TextFonts, TextSpec, TextWeights} from "@/text"
@@ -11,7 +11,9 @@ import {Modulator, ModulatorCount, ModulatorTargets} from "@/modulate"
 import {Slot} from "@/renderer"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
-import {Slider} from "@/ui/Slider"
+import {Pad, Slider} from "@/ui/Slider"
+import {Locks} from "@/locks"
+import {DeviceFrame, DeviceFrames} from "@/device"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio }
 
@@ -526,6 +528,15 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
         }}/>
     )
 
+    const device: HTMLSelectElement = (
+        <select aria-label="Device frame" title="Shows the picture as the screen of an unbranded display or laptop"
+                onchange={() => studio.device = device.value as DeviceFrame}>
+            {DeviceFrames.map(([frame, label]) => <option value={frame}>{label}</option>)}
+        </select>
+    )
+    lifecycle.own(studio.subscribeState(() => {device.value = studio.device}))
+    device.value = studio.device
+
     const updateLayers = () => {
         pluginInfo.textContent = studio.media("plugin")?.label ?? ""
         const background = studio.media("background")
@@ -542,7 +553,9 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
             Html.empty(savedLooks)
             list.forEach((look, index) => savedLooks.append(
                 <span className="look">
-                    <button onclick={() => params.update(lookOnly(look.values))}>{look.name}</button>
+                    <button onclick={() => params.update(lookOnly(look.values))} title={`Apply ${look.name}`}>
+                        {look.thumb !== undefined && <img src={look.thumb} alt=""/>}<span>{look.name}</span>
+                    </button>
                     <button className="remove" aria-label={`Delete ${look.name}`}
                             onclick={() => looks.remove(index)}>×</button>
                 </span>
@@ -562,6 +575,30 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
     )
     updateLayers()
 
+    // the settings most shots never touch, folded away; the fold remembers if it was open
+    const advancedFold = (name: string, defs: ReadonlyArray<SliderDef>): HTMLElement | false => {
+        if (defs.length === 0) {return false}
+        const storage = `shotmeshAdvanced:${name}`
+        const summaryNote: HTMLElement = <span className="advanced-note"/>
+        const fold: HTMLDetailsElement = (
+            <details className="advanced" ontoggle={() => {
+                try {localStorage.setItem(storage, fold.open ? "1" : "0")} catch (_) {/* optional */}
+            }}>
+                <summary>Advanced{summaryNote}</summary>
+                <div className="sliders">{defs.map(def => <Slider lifecycle={lifecycle} studio={studio} def={def}/>)}</div>
+            </details>
+        )
+        try {fold.open = localStorage.getItem(storage) === "1"} catch (_) {/* optional */}
+        // keyed settings inside a closed fold should not go unnoticed
+        const update = () => {
+            const animated = defs.filter(({key}) => studio.animation.isAnimated(key)).length
+            summaryNote.textContent = animated > 0 ? ` · ${animated} animated` : ""
+        }
+        lifecycle.own(studio.animation.subscribeChanges(update))
+        update()
+        return fold
+    }
+
     const groupBody = (groupName: string) => {
         const {name, sliders} = SliderGroups.find(group => group.name === groupName)!
         return [
@@ -575,7 +612,10 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
                     <LayerTiming lifecycle={lifecycle} studio={studio} slot="background"/>
                 </div>
             ),
-            <div className="sliders">{sliders.map(def => <Slider lifecycle={lifecycle} studio={studio} def={def}/>)}</div>,
+            name === "Camera" && <Pad lifecycle={lifecycle} studio={studio} label="Position" xKey="x" yKey="y"/>,
+            name === "Lens" && <Pad lifecycle={lifecycle} studio={studio} label="Focus point" xKey="fx" yKey="fy"/>,
+            <div className="sliders">{sliders.filter(({key}) => !Advanced.has(key)).map(def => <Slider lifecycle={lifecycle} studio={studio} def={def}/>)}</div>,
+            advancedFold(name, sliders.filter(({key}) => Advanced.has(key))),
             name === "Camera" && <label className="switch">Always fill the frame{fill}</label>,
             name === "Background" && <p className="hint">Shows around the picture when “Always fill the frame” is off.</p>
         ].filter(part => part !== false)
@@ -587,6 +627,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
                 <label className="file open"><Icon name="upload" size={18}/>Open image or video{file}</label>
                 <div className="pair">{capture}{record}</div>
                 {pluginInfo}
+                <label className="field device"><span>Device</span>{device}</label>
                 <LayerTiming lifecycle={lifecycle} studio={studio} slot="plugin"/>
                 <ul className="tips">
                     <li><kbd>Click</kbd> the picture to set the focus</li>
@@ -608,7 +649,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
         <h3 className="sub">Saved looks</h3>,
         savedLooks,
         <div className="look-actions">
-            <button onclick={() => looks.add(params.values)}>Save current look</button>
+            <button onclick={() => looks.add(params.values, studio.thumbnail())}>Save current look</button>
             <button className="quiet" onclick={() => Studio.download(looks.toFile(), "shotmesh-looks.json")}>Export</button>
             <label className="file quiet">Import{importLooks}</label>
         </div>
@@ -625,16 +666,38 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
             const panel = Panels.find(entry => entry.name === current)
             if (panel === undefined) {return}
             const values: Partial<Values> = {}
-            for (const key of panel.channels) {(values as Record<string, number>)[key] = Defaults[key as NumberKey]}
+            const keys = (panel.channels as ReadonlyArray<NumberKey>).filter(key => !Locks.has(key))
+            for (const key of keys) {(values as Record<string, number>)[key] = Defaults[key]}
             params.update(values)
-            studio.showMessage(`${panel.name} reset.`)
+            const kept = panel.channels.length - keys.length
+            studio.showMessage(`${panel.name} reset${kept > 0 ? `, ${kept} locked setting${kept === 1 ? "" : "s"} kept` : ""}.`)
         }}>Reset</button>
+    )
+    // a new direction to start from: values around neutral, never the extremes, locked settings stay
+    const randomise: HTMLButtonElement = (
+        <button className="quiet icon-only randomise" aria-label="Randomise" title="Randomise this panel around its neutral values. Locked settings stay, Ctrl + Z undoes it"
+                onclick={() => {
+                    const panel = Panels.find(entry => entry.name === current)
+                    if (panel === undefined) {return}
+                    const values: Partial<Values> = {}
+                    for (const key of panel.channels as ReadonlyArray<NumberKey>) {
+                        if (Locks.has(key) || key === "tspeed" || key === "vol") {continue}
+                        const def = SliderGroups.flatMap(({sliders}) => sliders).find(entry => entry.key === key)
+                        if (def === undefined) {continue}
+                        const span = def.max - def.min
+                        const hue = key === "lhue" || key === "rimhue" || key === "hue"
+                        const value = hue ? def.min + Math.random() * span : Defaults[key] + (Math.random() - 0.5) * span * 0.4
+                        ;(values as Record<string, number>)[key] = Math.max(def.min, Math.min(def.max, value))
+                    }
+                    params.update(values)
+                    studio.showMessage(`${panel.name} randomised. Ctrl + Z goes back.`)
+                }}><Icon name="shuffle" size={15}/></button>
     )
     const scroll: HTMLElement = <div className="scroll"/>
     const inspector: HTMLElement = (
         <aside className="inspector" aria-label="Inspector">
             <header>
-                <div className="inspector-head">{title}{count}{reset}</div>
+                <div className="inspector-head">{title}{count}{randomise}{reset}</div>
                 {about}
             </header>
             {scroll}
@@ -688,6 +751,8 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
         scroll.scrollTop = 0
         title.textContent = panel.name
         reset.hidden = panel.channels.length === 0
+        // layers and motion have their own controls, picking random positions or speeds helps nobody
+        randomise.hidden = panel.channels.length === 0 || ["Layers", "Motion", "Audio"].includes(panel.name)
         about.textContent = panel.about
         railButtons.forEach(({panel: entry, button}) => {
             button.classList.toggle("on", entry.name === panel.name)
@@ -720,7 +785,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
         {id: "background", label: "Open background…", group: "Background", run: () => backgroundFile.click()},
         {id: "capture", label: "Capture an app window", group: "Picture", run: () => studio.captureScreen()},
         {id: "record", label: "Record an app window", group: "Picture", run: () => studio.toggleRecording()},
-        {id: "save-look", label: "Save current look", group: "Looks", run: () => looks.add(params.values)},
+        {id: "save-look", label: "Save current look", group: "Looks", run: () => looks.add(params.values, studio.thumbnail())},
         {id: "fill", label: "Toggle “Always fill the frame”", group: "Camera", run: () => params.update({fill: !params.values.fill})}
     )
     return {rail, inspector, select, panels: Panels.map(({name}) => name)}
