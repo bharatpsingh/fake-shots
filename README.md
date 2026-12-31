@@ -8,7 +8,7 @@ Shotmesh is developed by Bharat Singh ([GUIMESH](https://www.guimesh.com)) on to
 His renderer is the heart of it; Shotmesh adds the studio around it. Built with [Vite](https://vite.dev) and
 [@opendaw/lib-jsx](https://www.npmjs.com/package/@opendaw/lib-jsx).
 
-**Try it:** [bharatpsingh.github.io/fake-shots](https://bharatpsingh.github.io/fake-shots/)
+**Try it:** [bharatpsingh.github.io/shotmesh](https://bharatpsingh.github.io/shotmesh/)
 
 ## What Shotmesh adds
 

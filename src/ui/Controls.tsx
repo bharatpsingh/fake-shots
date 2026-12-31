@@ -704,7 +704,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
             <footer className="credit">
                 <span className="credit-line"><strong>Shotmesh</strong> by GUIMESH</span>
                 <span className="credit-line">Built on <a className="credit-link" href="https://github.com/andremichelle/fake-shots" target="_blank" rel="noopener">Fake Shots</a> by <a className="credit-link" href="https://github.com/andremichelle" target="_blank" rel="noopener">André Michelle</a></span>
-                <span className="credit-meta">Open source, <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL-3.0</a> · <a href="https://github.com/bharatpsingh/fake-shots" target="_blank" rel="noopener">Source code</a></span>
+                <span className="credit-meta">Open source, <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL-3.0</a> · <a href="https://github.com/bharatpsingh/shotmesh" target="_blank" rel="noopener">Source code</a></span>
             </footer>
         </aside>
     )
