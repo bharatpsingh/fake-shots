@@ -11,6 +11,9 @@ vec2 hit(vec2 p){vec3 d=ray(p);float t=d.z<-1e-4?-C.z/d.z:1e4;return C.xy+d.xy*t
 float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 // signed distance to the picture, a rounded rectangle on the plane
 float box(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
+// how far along the reveal direction a point of the layer lies: 0 left, 1 right, 2 top, 3 bottom is where it starts
+float along(vec2 l,float d){return d<.5?l.x:d<1.5?1.-l.x:d<2.5?1.-l.y:l.y;}
+float revealed(vec2 l,vec4 m){float e=m.z*1.04;return clamp((e-along(l,m.w))/.04,0.,1.);}
 // a layer on the picture: centre and size in picture coordinates (size is a share of the picture width), turned around its centre
 vec3 over(sampler2D S,vec4 xf,vec4 m,vec2 t,vec2 gx,vec2 gy,vec3 col){
  if(m.y<=0.)return col;
@@ -19,7 +22,7 @@ vec3 over(sampler2D S,vec4 xf,vec4 m,vec2 t,vec2 gx,vec2 gy,vec3 col){
  vec2 l=M*((t-vec2(xf.x,1.-xf.y))*vec2(asp,1.))/size+.5;
  if(l.x<0.||l.x>1.||l.y<0.||l.y>1.)return col;
  vec4 o=textureGrad(S,l,M*(gx*vec2(asp,1.))/size,M*(gy*vec2(asp,1.))/size);
- return mix(col,o.rgb,o.a*m.y);
+ return mix(col,o.rgb,o.a*m.y*revealed(l,m));
 }
 void main(){
  vec2 px=gl_FragCoord.xy, p=(px/R)*2.-1.;

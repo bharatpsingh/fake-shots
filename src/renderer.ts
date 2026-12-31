@@ -6,7 +6,9 @@ export type Slot = "plugin" | "background"
 /** "surface" sits on the tilted picture with its blur and light, "screen" stays flat and sharp on top */
 export type Placement = "surface" | "screen"
 
-type Overlay = { texture: WebGLTexture, aspect: number, placement: Placement, visible: boolean, loaded: boolean }
+type Overlay = { texture: WebGLTexture, aspect: number, placement: Placement, visible: boolean, loaded: boolean, reveal: RevealDirection }
+export type RevealDirection = "left" | "right" | "top" | "bottom"
+export const RevealDirections: ReadonlyArray<RevealDirection> = ["left", "right", "top", "bottom"]
 import fullscreenSource from "@/shaders/fullscreen.vert?raw"
 import sceneSource from "@/shaders/scene.frag?raw"
 import brightSource from "@/shaders/bright.frag?raw"
@@ -66,7 +68,7 @@ export class Renderer {
         this.#output = this.#createProgram(outputSource)
         this.#background = gl.createTexture()
         this.#overlays = Array.from({length: OverlayCount}, () => ({
-            texture: gl.createTexture(), aspect: 1, placement: "surface" as Placement, visible: true, loaded: false
+            texture: gl.createTexture(), aspect: 1, placement: "surface" as Placement, visible: true, loaded: false, reveal: "left" as RevealDirection
         }))
         // empty layers still need a texture bound
         this.#overlays.forEach(({texture}) => {
@@ -91,11 +93,12 @@ export class Renderer {
     }
 
     /** Where a layer sits and whether it shows. */
-    setOverlayState(index: int, placement: Placement, visible: boolean): void {
+    setOverlayState(index: int, placement: Placement, visible: boolean, reveal: RevealDirection = "left"): void {
         const overlay = this.#overlays[index]
-        if (overlay.placement === placement && overlay.visible === visible) {return}
+        if (overlay.placement === placement && overlay.visible === visible && overlay.reveal === reveal) {return}
         overlay.placement = placement
         overlay.visible = visible
+        overlay.reveal = reveal
         this.restart()
     }
 
@@ -285,7 +288,8 @@ export class Renderer {
             const active = overlay.loaded && overlay.visible && overlay.placement === placement
             transforms.set([values[overlayKey(index, "x")], values[overlayKey(index, "y")],
                 Math.max(1e-3, values[overlayKey(index, "s")]), values[overlayKey(index, "r")] * Math.PI / 180], index * 4)
-            modes.set([overlay.aspect, active ? Math.max(0, Math.min(1, values[overlayKey(index, "a")])) : 0, 0, 0], index * 4)
+            modes.set([overlay.aspect, active ? Math.max(0, Math.min(1, values[overlayKey(index, "a")])) : 0,
+                Math.max(0, Math.min(1, values[overlayKey(index, "w")])), RevealDirections.indexOf(overlay.reveal)], index * 4)
         })
         gl.uniform4fv(uniforms["oXf[0]"] ?? uniforms.oXf, transforms)
         gl.uniform4fv(uniforms["oM[0]"] ?? uniforms.oM, modes)

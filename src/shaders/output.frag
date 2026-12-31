@@ -2,6 +2,9 @@
 precision highp float; uniform sampler2D A,B; uniform vec2 R; uniform float bloom,expo,vig,ca,grain,seed; out vec4 o;
 uniform float con,sat,vib,hue,temp,tint,shd,hil,fade,hal,dist,shp;
 uniform sampler2D O0,O1,O2,O3,O4; uniform vec4 oXf[5],oM[5];
+// how far along the reveal direction a point of the layer lies: 0 left, 1 right, 2 top, 3 bottom is where it starts
+float along(vec2 l,float d){return d<.5?l.x:d<1.5?1.-l.x:d<2.5?1.-l.y:l.y;}
+float revealed(vec2 l,vec4 m){float e=m.z*1.04;return clamp((e-along(l,m.w))/.04,0.,1.);}
 // a flat layer: centre in screen coordinates (top left origin), size as a share of the frame width, after tone mapping
 vec3 over(sampler2D S,vec4 xf,vec4 m,vec2 u,vec3 col){
  if(m.y<=0.)return col;
@@ -11,7 +14,7 @@ vec3 over(sampler2D S,vec4 xf,vec4 m,vec2 u,vec3 col){
  if(l.x<0.||l.x>1.||l.y<0.||l.y>1.)return col;
  vec4 o=texture(S,l);
  vec3 srgb=mix(12.92*o.rgb,1.055*pow(max(o.rgb,1e-5),vec3(1./2.4))-.055,step(.0031308,o.rgb));
- return mix(col,srgb,o.a*m.y);
+ return mix(col,srgb,o.a*m.y*revealed(l,m));
 }
 float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec3 bl(vec2 u,float l){vec2 s=exp2(l)*2./R;vec3 c=textureLod(B,u,l).rgb*4.;

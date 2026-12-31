@@ -44,6 +44,10 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
                 <button className="quiet" onclick={newProject} title="Start over">New</button>
                 <button className="quiet" onclick={() => projectFile.click()} title="Open a saved project">Open</button>
                 <button className="quiet" onclick={saveProject} title="Save the project as a file (Ctrl S)">Save</button>
+                <span className="divider"/>
+                <button className="quiet icon-only" aria-label="Undo" title="Undo (Ctrl + Z)" onclick={() => studio.undo()}><Icon name="undo" size={16}/></button>
+                <button className="quiet icon-only" aria-label="Redo" title="Redo (Ctrl + Shift + Z)" onclick={() => studio.redo()}><Icon name="redo" size={16}/></button>
+                <button className="quiet icon-only" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onclick={() => Actions.run("shortcuts")}><Icon name="help" size={16}/></button>
                 {search}
             </div>
             {projectFile}

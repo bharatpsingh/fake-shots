@@ -1,7 +1,7 @@
 import {clamp, Notifier, Observer, Subscription} from "@opendaw/lib-std"
 
 export type SliderKey =
-    | "yaw" | "pitch" | "roll" | "zoom" | "fov"
+    | "yaw" | "pitch" | "roll" | "zoom" | "fov" | "shake" | "shakeSpeed"
     | "ap" | "range" | "spot" | "boost" | "ca"
     | "lx" | "ly" | "lsize" | "lpow" | "amb" | "warm" | "sheen"
     | "expo" | "bloom" | "vig" | "grain"
@@ -13,18 +13,18 @@ export type SliderKey =
 /** Layers on top of the picture, each with its own animated numbers */
 export const OverlayCount = 5
 export type OverlayIndex = 0 | 1 | 2 | 3 | 4
-export type OverlayParam = "x" | "y" | "s" | "r" | "a"
+export type OverlayParam = "x" | "y" | "s" | "r" | "a" | "w"
 export type OverlayKey = `o${1 | 2 | 3 | 4 | 5}${OverlayParam}`
 export const overlayKey = (index: number, param: OverlayParam): OverlayKey => `o${index + 1}${param}` as OverlayKey
-export const isOverlayKey = (key: string): boolean => /^o[1-5][xysra]$/.test(key)
+export const isOverlayKey = (key: string): boolean => /^o[1-5][xysraw]$/.test(key)
 
 export type NumberKey = SliderKey | "x" | "y" | "fx" | "fy"
 export type Values = Record<NumberKey, number> & { fill: boolean, bgColor: string }
 
-export type SliderDef = Readonly<{ key: SliderKey, label: string, min: number, max: number, step: number }>
+export type SliderDef = Readonly<{ key: NumberKey, label: string, min: number, max: number, step: number }>
 export type SliderGroup = Readonly<{ name: string, sliders: ReadonlyArray<SliderDef> }>
 
-const def = (key: SliderKey, label: string, min: number, max: number, step: number): SliderDef =>
+const def = (key: NumberKey, label: string, min: number, max: number, step: number): SliderDef =>
     ({key, label, min, max, step})
 
 export const SliderGroups: ReadonlyArray<SliderGroup> = [
@@ -34,7 +34,11 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
             def("pitch", "Tilt", -65, 65, 0.5),
             def("roll", "Roll", -45, 45, 0.5),
             def("zoom", "Zoom", 0.25, 6, 0.01),
-            def("fov", "Perspective", 8, 70, 1)
+            def("fov", "Perspective", 8, 70, 1),
+            def("x", "Pan left / right", -0.25, 1.25, 0.001),
+            def("y", "Pan up / down", -0.25, 1.25, 0.001),
+            def("shake", "Handheld shake", 0, 1, 0.01),
+            def("shakeSpeed", "Shake speed", 0.1, 4, 0.01)
         ]
     },
     {
@@ -43,7 +47,9 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
             def("range", "Sharp zone", 0, 0.3, 0.002),
             def("spot", "Band to spot", 0, 1, 0.01),
             def("boost", "Bokeh glow", 0, 4, 0.05),
-            def("ca", "Fringing", 0, 1, 0.01)
+            def("ca", "Fringing", 0, 1, 0.01),
+            def("fx", "Focus left / right", 0, 1, 0.001),
+            def("fy", "Focus up / down", 0, 1, 0.001)
         ]
     },
     {
@@ -73,7 +79,8 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
             def(overlayKey(index, "y"), "Up / down", -0.5, 1.5, 0.001),
             def(overlayKey(index, "s"), "Size", 0.01, 2, 0.001),
             def(overlayKey(index, "r"), "Rotation", -180, 180, 0.5),
-            def(overlayKey(index, "a"), "Opacity", 0, 1, 0.01)
+            def(overlayKey(index, "a"), "Opacity", 0, 1, 0.01),
+            def(overlayKey(index, "w"), "Reveal", 0, 1, 0.001)
         ]
     })),
     {
@@ -114,7 +121,7 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
 
 /** Neutral: a straight front shot of the picture exactly as it is, nothing applied until you ask for it */
 export const Defaults: Readonly<Values> = {
-    yaw: 0, pitch: 0, roll: 0, zoom: 1, fov: 32, x: 0.5, y: 0.5, fx: 0.5, fy: 0.5,
+    yaw: 0, pitch: 0, roll: 0, zoom: 1, fov: 32, x: 0.5, y: 0.5, fx: 0.5, fy: 0.5, shake: 0, shakeSpeed: 1,
     ap: 0, range: 0.06, spot: 0.35, boost: 0, ca: 0,
     lx: 0.5, ly: 0.5, lsize: 0.55, lpow: 0, amb: 1, warm: 0, sheen: 0,
     expo: 1, bloom: 0, vig: 0, grain: 0, fill: false,
@@ -123,7 +130,7 @@ export const Defaults: Readonly<Values> = {
     pix: 0, hal: 0, dist: 0, shp: 0,
     ...Object.fromEntries(Array.from({length: OverlayCount}, (_, index) => [
         [overlayKey(index, "x"), 0.5], [overlayKey(index, "y"), 0.5], [overlayKey(index, "s"), 0.3],
-        [overlayKey(index, "r"), 0], [overlayKey(index, "a"), 1]
+        [overlayKey(index, "r"), 0], [overlayKey(index, "a"), 1], [overlayKey(index, "w"), 1]
     ]).flat()) as Record<OverlayKey, number>
 }
 
@@ -177,11 +184,7 @@ export const Presets: ReadonlyArray<Partial<Values>> = [
 export const ChannelGroups: ReadonlyArray<Readonly<{ name: string, channels: ReadonlyArray<readonly [NumberKey, string]> }>> =
     SliderGroups.map(({name, sliders}) => ({
         name,
-        channels: [
-            ...sliders.map(({key, label}) => [key, label] as const),
-            ...(name === "Camera" ? [["x", "Pan X"], ["y", "Pan Y"]] as const : []),
-            ...(name === "Lens" ? [["fx", "Focus X"], ["fy", "Focus Y"]] as const : [])
-        ]
+        channels: sliders.map(({key, label}) => [key, label] as const)
     }))
 
 export const channelLabel = (key: NumberKey): string => {
@@ -190,6 +193,27 @@ export const channelLabel = (key: NumberKey): string => {
         if (found !== undefined) {return `${name} · ${found[1]}`}
     }
     return key
+}
+
+// smooth noise from three sines at unrelated rates, between -1 and 1, the same every time it is asked
+const wobble = (t: number, seed: number): number =>
+    (Math.sin(t * 1.0 + seed) * 0.5 + Math.sin(t * 2.31 + seed * 1.7) * 0.3 + Math.sin(t * 4.77 + seed * 2.9) * 0.2)
+
+/**
+ * A handheld camera: small drifting turns, tilts and shifts on top of the keyed look.
+ * It depends only on the time, so the preview, the export and motion blur all agree.
+ */
+export const shaken = (values: Readonly<Values>, time: number): Readonly<Values> => {
+    if (values.shake <= 0) {return values}
+    const t = time * values.shakeSpeed * 2.4, amount = values.shake
+    return {
+        ...values,
+        yaw: values.yaw + wobble(t, 1.3) * amount * 2.2,
+        pitch: values.pitch + wobble(t, 4.1) * amount * 1.8,
+        roll: values.roll + wobble(t, 7.7) * amount * 0.9,
+        x: values.x + wobble(t, 2.2) * amount * 0.006,
+        y: values.y + wobble(t, 5.6) * amount * 0.006
+    }
 }
 
 export const clampZoom = (value: number): number => clamp(value, 0.25, 6)

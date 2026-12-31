@@ -107,7 +107,7 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
                 widthField.value = String(custom.width)
                 heightField.value = String(custom.height)
                 applyCustom()
-            }}>⇄</button>
+            }}><Icon name="swap" size={16}/></button>
         </div>
     )
     let guideMode: Guides = "off"

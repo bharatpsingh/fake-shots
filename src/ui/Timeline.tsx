@@ -115,9 +115,10 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             {FrameRates.map(rate => <option value={String(rate)}>{`${rate} fps`}</option>)}
         </select>
     )
-    const loop = button("Loop", "Loop playback inside the range", () => studio.loop = !studio.loop, "toggle")
-    const record = button("Auto-key", "Every change keys the numbers it touches at the playhead", () => studio.autoKey = !studio.autoKey, "toggle record")
-    const keyAll = button("Key all", "Key every number at the playhead (I)", () => studio.keyAll())
+    // icon buttons keep the bar on one row; the names are in the tooltips and the command palette
+    const loop = iconButton("loop", "Loop playback inside the range", () => studio.loop = !studio.loop, "icon toggle")
+    const record = iconButton("record", "Auto-key: every change keys the numbers it touches at the playhead", () => studio.autoKey = !studio.autoKey, "icon toggle record")
+    const keyAll = iconButton("key-all", "Key every number at the playhead (I)", () => studio.keyAll())
     const interpolation: HTMLSelectElement = (
         <select aria-label="Interpolation" title="How the selected keys move to the next ones (T)" onchange={() => {
             if (interpolation.value !== "") {
@@ -134,7 +135,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             if (motion.value !== "") {studio.applyMotion(motion.value as Motion)}
             motion.value = ""
         }}>
-            <option value="">Motion preset</option>
+            <option value="">Camera move</option>
             {Motions.map(([kind, label]) => <option value={kind}>{label}</option>)}
         </select>
     )
@@ -233,7 +234,6 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 {inspector}
                 <span className="gap"/>
                 <div className="segmented">{dope}{graph}</div>
-                <div className="group">{undo}{redo}{helpButton}</div>
             </div>
             {view}
             {help}
@@ -453,7 +453,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         } else if (animation.isEmpty) {
             context.fillStyle = "#8a8a8e"
             context.fillText("No keys yet. Click the ◆ next to any setting to animate it.",
-                Gutter + 12, mode === "dope" ? rowY(list.length) + RowHeight / 2 + 4 : Ruler + 34)
+                Gutter + 28, mode === "dope" ? rowY(list.length) + RowHeight / 2 + 4 : Ruler + 34)
         }
     }
 

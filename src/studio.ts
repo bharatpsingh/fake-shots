@@ -8,24 +8,34 @@ import {DefaultTiming, LayerTiming, Media, sanitizeTiming} from "@/media"
 import {AudioTrackConfig, Container, MediaWriter} from "@/writer"
 import {FrameArchive} from "@/archive"
 import {GifLongSide, GifWriter} from "@/gif"
-import {Defaults, NumberKey, NumberKeys, OverlayCount, overlayKey, Params, sanitize, Values} from "@/params"
+import {Defaults, NumberKey, NumberKeys, OverlayCount, overlayKey, Params, sanitize, shaken, Values} from "@/params"
+import {renderText, sanitizeText, TextSpec} from "@/text"
 import {MediaStore, StoredFile} from "@/storage"
-import {Placement, Renderer, Slot} from "@/renderer"
+import {Placement, Renderer, Slot, RevealDirection, RevealDirections} from "@/renderer"
 
 export type VideoFormat = "mp4" | "mov" | "webm" | "gif" | "png"
 
-export type OverlayState = { placement: Placement, visible: boolean, timing: LayerTiming }
-const DefaultOverlay: Readonly<OverlayState> = {placement: "surface", visible: true, timing: {...DefaultTiming}}
+export type OverlayState = { placement: Placement, visible: boolean, timing: LayerTiming, reveal: RevealDirection, text: TextSpec | null }
+const DefaultOverlay: Readonly<OverlayState> = {placement: "surface", visible: true, timing: {...DefaultTiming}, reveal: "left", text: null}
 const sanitizeOverlay = (input: unknown): OverlayState => {
     const record = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>
     return {
         placement: record.placement === "screen" ? "screen" : "surface",
         visible: typeof record.visible === "boolean" ? record.visible : true,
-        timing: sanitizeTiming(record.timing)
+        timing: sanitizeTiming(record.timing),
+        reveal: RevealDirections.includes(record.reveal as RevealDirection) ? record.reveal as RevealDirection : "left",
+        text: sanitizeText(record.text)
     }
 }
 const SettingsKey = "fakeShotsSettings"
 const overlaySlot = (index: number) => `overlay${index + 1}` as `overlay${1 | 2 | 3 | 4 | 5}`
+
+export type LayerMove = "fadeIn" | "slideUp" | "slideDown" | "slideLeft" | "slideRight" | "pop" | "spin" | "wipe" | "fadeOut" | "wipeOut"
+export const LayerMoves: ReadonlyArray<readonly [LayerMove, string]> = [
+    ["fadeIn", "Fade in"], ["slideUp", "Slide up"], ["slideDown", "Slide down"], ["slideLeft", "Slide in from right"],
+    ["slideRight", "Slide in from left"], ["pop", "Pop"], ["spin", "Spin in"], ["wipe", "Wipe in"],
+    ["fadeOut", "Fade out"], ["wipeOut", "Wipe out"]
+]
 
 /** One-click camera moves, written as keys from the playhead to the end of the play range. */
 export type Motion = "pushIn" | "pullOut" | "orbit" | "rackFocus" | "parallax" | "lightSweep" | "tiltReveal"
@@ -511,10 +521,12 @@ export class Studio {
             this.showMessage("Use an image (PNG, JPG, WebP, GIF) or a video (MP4, WebM).")
             return
         }
+        // a picture replaces any text that was in this layer
+        this.#overlays[index].state = {...this.#overlays[index].state, text: null}
         await this.#loadOverlay(index, file, file.name, true)
     }
 
-    async #loadOverlay(index: number, blob: Blob, name: string, store: boolean): Promise<void> {
+    async #loadOverlay(index: number, blob: Blob, name: string, store: boolean, keepPlacement: boolean = false): Promise<void> {
         try {
             const media = await Media.fromBlob(blob, name)
             const slot = this.#overlays[index]
@@ -522,13 +534,14 @@ export class Studio {
             slot.media = media
             media.timing = slot.state.timing
             if (media.shortened) {this.showMessage(`${name} is too long to keep every frame in memory, it plays the first ${media.duration.toFixed(1)} s.`)}
-            if (store) {
-                MediaStore.save(overlaySlot(index), {blob, name})
+            if (store) {MediaStore.save(overlaySlot(index), {blob, name})}
+            if (store && !keepPlacement) {
                 // a fresh layer starts fully visible, each in its own spot so stacked layers do not hide each other
                 const [x, y] = ([[0.5, 0.5], [0.34, 0.36], [0.66, 0.36], [0.34, 0.64], [0.66, 0.64]] as const)[index] ?? [0.5, 0.5]
                 this.params.update({
                     [overlayKey(index, "x")]: x, [overlayKey(index, "y")]: y,
-                    [overlayKey(index, "s")]: 0.3, [overlayKey(index, "r")]: 0, [overlayKey(index, "a")]: 1
+                    [overlayKey(index, "s")]: 0.3, [overlayKey(index, "r")]: 0, [overlayKey(index, "a")]: 1,
+                    [overlayKey(index, "w")]: 1
                 })
                 this.#selectedOverlay = index
             }
@@ -544,10 +557,73 @@ export class Studio {
         const slot = this.#overlays[index]
         slot.media?.dispose()
         slot.media = null
+        slot.state = {...slot.state, text: null}
         this.renderer?.clearOverlay(index)
         MediaStore.remove(overlaySlot(index))
         if (this.#selectedOverlay === index) {this.#selectedOverlay = -1}
         this.#layers.notify(this)
+    }
+
+    /** A line or a few of text as a layer, in the first free slot */
+    async addText(spec: TextSpec): Promise<void> {
+        const index = this.freeOverlay
+        if (index < 0) {
+            this.showMessage(`All ${OverlayCount} layers are in use, remove one first.`)
+            return
+        }
+        this.#overlays[index].state = {...this.#overlays[index].state, text: {...spec}, placement: "screen"}
+        await this.#loadOverlay(index, await renderText(spec), Studio.#textName(spec), true)
+        this.history.touch()
+        this.#saveSettings()
+    }
+
+    /** Draws the text again after an edit; where it sits and its keys stay */
+    async updateText(index: number, change: Partial<TextSpec>): Promise<void> {
+        const slot = this.#overlays[index]
+        if (slot.state.text === null) {return}
+        const spec = {...slot.state.text, ...change}
+        slot.state = {...slot.state, text: spec}
+        await this.#loadOverlay(index, await renderText(spec), Studio.#textName(spec), true, true)
+        this.history.touch()
+        this.#saveSettings()
+    }
+
+    static #textName(spec: TextSpec): string {
+        const first = spec.content.split("\n")[0].trim()
+        return `“${first.length > 28 ? first.slice(0, 27) + "…" : first}”`
+    }
+
+    /**
+     * One-click layer animations, keyed from the playhead: in-moves over the next 0.6 s,
+     * the out-move over the last 0.6 s of the play range. Opacity, size and position stay animatable afterwards.
+     */
+    animateLayer(index: number, move: LayerMove): void {
+        const {animation, params} = this
+        const values = params.values
+        const key = (param: "x" | "y" | "s" | "r" | "a" | "w") => overlayKey(index, param)
+        const length = 0.6
+        const into = move !== "fadeOut" && move !== "wipeOut"
+        const from = into ? animation.snap(animation.time) : animation.snap(Math.max(animation.start, animation.end - length))
+        const to = into ? animation.snap(Math.min(animation.end, from + length)) : animation.end
+        const opacity = Math.max(0.05, values[key("a")])
+        const moves: Array<readonly [NumberKey, number, number]> = []
+        switch (move) {
+            case "fadeIn": moves.push([key("a"), 0, opacity]); break
+            case "slideUp": moves.push([key("y"), values[key("y")] + 0.08, values[key("y")]], [key("a"), 0, opacity]); break
+            case "slideDown": moves.push([key("y"), values[key("y")] - 0.08, values[key("y")]], [key("a"), 0, opacity]); break
+            case "slideLeft": moves.push([key("x"), values[key("x")] + 0.1, values[key("x")]], [key("a"), 0, opacity]); break
+            case "slideRight": moves.push([key("x"), values[key("x")] - 0.1, values[key("x")]], [key("a"), 0, opacity]); break
+            case "pop": moves.push([key("s"), values[key("s")] * 0.6, values[key("s")]], [key("a"), 0, opacity]); break
+            case "spin": moves.push([key("r"), values[key("r")] - 90, values[key("r")]], [key("a"), 0, opacity]); break
+            case "wipe": moves.push([key("w"), 0, 1]); break
+            case "fadeOut": moves.push([key("a"), opacity, 0]); break
+            case "wipeOut": moves.push([key("w"), 1, 0]); break
+        }
+        animation.setKeys(moves.map(([channel, start]) => [channel, start] as const), from)
+        animation.setKeys(moves.map(([channel, , end]) => [channel, end] as const), to)
+        const ids = new Set(moves.map(([channel]) => animation.keyAt(channel, from)?.id ?? -1))
+        animation.applyPreset(ids, move === "pop" ? "back" : move === "wipe" || move === "wipeOut" ? "easeInOut" : into ? "easeOut" : "easeIn")
+        this.showMessage(`${LayerMoves.find(([kind]) => kind === move)?.[1]} keyed from ${from.toFixed(2)} s to ${to.toFixed(2)} s.`)
     }
 
     setOverlayState(index: number, state: Partial<OverlayState>): void {
@@ -618,7 +694,7 @@ export class Studio {
         }
         for (let pass = 0; pass < Math.floor(this.#passesPerFrame); pass++) {
             if (!renderer.hasImage || renderer.isComplete) {return}
-            renderer.render(this.params.values)
+            renderer.render(shaken(this.params.values, this.animation.time))
         }
     }
 
@@ -786,6 +862,8 @@ export class Studio {
                 }
             }
             animation.time = next
+            // the handheld shake moves with time even when nothing is keyed
+            if (this.params.values.shake > 0) {renderer.restart()}
         }
         this.#lastTick = now
         for (const slot of ["plugin", "background"] as const) {
@@ -795,7 +873,7 @@ export class Studio {
             if (source !== null) {renderer.setSource(slot, source, media.width, media.height)}
         }
         this.#overlays.forEach(({media, state}, index) => {
-            renderer.setOverlayState(index, state.placement, state.visible)
+            renderer.setOverlayState(index, state.placement, state.visible, state.reveal)
             if (media === null) {return}
             const source = media.frame(animation.time, this.#speed === 1)
             if (source !== null) {renderer.setOverlay(index, source, media.width, media.height)}
@@ -902,7 +980,7 @@ export class Studio {
             renderer.restart()
             let blob: Nullable<Blob> = null
             for (let pass = 1; pass <= Renderer.Passes; pass++) {
-                renderer.render(this.params.values)
+                renderer.render(shaken(this.params.values, this.animation.time))
                 if (pass === Renderer.Passes) {
                     // must be requested in the same task as the draw call, the drawing buffer is not preserved
                     blob = await new Promise<Nullable<Blob>>(resolve => this.canvas.toBlob(resolve, "image/png"))
@@ -1008,7 +1086,7 @@ export class Studio {
                 }
                 for (let layer = 0; layer < OverlayCount; layer++) {
                     const {media, state} = this.#overlays[layer]
-                    renderer.setOverlayState(layer, state.placement, state.visible)
+                    renderer.setOverlayState(layer, state.placement, state.visible, state.reveal)
                     if (media !== null && media.isAnimated) {renderer.setOverlay(layer, await media.frameAt(time), media.width, media.height)}
                 }
                 renderer.restart()
@@ -1016,7 +1094,7 @@ export class Studio {
                 for (let pass = 1; pass <= passes; pass++) {
                     // centred on the frame, half of a 180° shutter before and after it
                     const offset = ((pass - 0.5) / passes - 0.5) * shutter / 360 / fps
-                    renderer.render(animation.valuesAt(base, time + offset), index + 1)
+                    renderer.render(shaken(animation.valuesAt(base, time + offset), time + offset), index + 1)
                     if (pass === passes) {
                         // captured in the same task as the draw call, the drawing buffer is not preserved
                         if (encoder !== null) {

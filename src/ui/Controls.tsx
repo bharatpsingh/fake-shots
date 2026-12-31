@@ -3,12 +3,13 @@ import {Html} from "@opendaw/lib-dom"
 import {createElement} from "@opendaw/lib-jsx"
 import {Capture} from "@/capture"
 import {Defaults, lookOnly, NumberKey, OverlayCount, SliderGroups, Values} from "@/params"
-import {Placement} from "@/renderer"
-import {Studio} from "@/studio"
+import {Placement, RevealDirection} from "@/renderer"
+import {LayerMove, LayerMoves, Studio} from "@/studio"
+import {DefaultText, TextFont, TextFonts, TextSpec, TextWeights} from "@/text"
 import {Slot} from "@/renderer"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
-import {KeyRow, Slider} from "@/ui/Slider"
+import {Slider} from "@/ui/Slider"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio }
 
@@ -138,7 +139,11 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             add.value = ""
         }}/>
     )
-    const addLabel: HTMLElement = <label className="file">+ Add image or video on top{add}</label>
+    const addLabel: HTMLElement = <label className="file">+ Add image or video{add}</label>
+    const addText: HTMLButtonElement = (
+        <button title="A title, a label or a caption, animated like any layer" onclick={() => studio.addText({...DefaultText})}>+ Add text</button>
+    )
+    const adders: HTMLElement = <div className="row adders">{addLabel}{addText}</div>
     const cards = Array.from({length: OverlayCount}, (_, index) => {
         const name: HTMLElement = <span className="layer-name"/>
         const placement: HTMLSelectElement = (
@@ -160,6 +165,7 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
                 replace.value = ""
             }}/>
         )
+        const replaceLabel: HTMLElement = <label className="file replace">Replace{replace}</label>
         const header: HTMLElement = (
             <div className="layer-head" onclick={(event: MouseEvent) => {
                 if ((event.target as HTMLElement).closest("button, select, label") === null) {
@@ -187,10 +193,62 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
         const timing: HTMLElement = (
             <div className="timing">{fields.map(([, field]) => field)}<label className="switch">Loop{loop}</label></div>
         )
+        // text layers: what it says and how it looks, drawn again on every change
+        const content: HTMLTextAreaElement = (
+            <textarea className="text-content" aria-label="Text" rows={2} spellcheck={false}
+                      onchange={() => studio.updateText(index, {content: content.value})}
+                      onkeydown={(event: KeyboardEvent) => event.stopPropagation()}/>
+        )
+        const font: HTMLSelectElement = (
+            <select aria-label="Font" onchange={() => studio.updateText(index, {font: font.value as TextFont})}>
+                {TextFonts.map(name => <option value={name}>{name}</option>)}
+            </select>
+        )
+        const weight: HTMLSelectElement = (
+            <select aria-label="Weight" onchange={() => studio.updateText(index, {weight: Number(weight.value)})}>
+                {TextWeights.map(([value, label]) => <option value={String(value)}>{label}</option>)}
+            </select>
+        )
+        const align: HTMLSelectElement = (
+            <select aria-label="Alignment" onchange={() => studio.updateText(index, {align: align.value as TextSpec["align"]})}>
+                <option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option>
+            </select>
+        )
+        const color: HTMLInputElement = (
+            <input type="color" aria-label="Text colour" title="Text colour" onchange={() => studio.updateText(index, {color: color.value})}/>
+        )
+        const italic: HTMLInputElement = <input type="checkbox" onchange={() => studio.updateText(index, {italic: italic.checked})}/>
+        const textEditor: HTMLElement = (
+            <div className="text-editor">
+                {content}
+                <div className="row">{font}{weight}</div>
+                <div className="row">{align}<label className="switch">Italic{italic}</label>{color}</div>
+            </div>
+        )
+        const reveal: HTMLSelectElement = (
+            <select aria-label="Reveal from" title="Which side the Reveal slider wipes in from"
+                    onchange={() => studio.setOverlayState(index, {reveal: reveal.value as RevealDirection})}>
+                <option value="left">Reveal from left</option><option value="right">Reveal from right</option>
+                <option value="top">Reveal from top</option><option value="bottom">Reveal from bottom</option>
+            </select>
+        )
+        const animate: HTMLSelectElement = (
+            <select aria-label="Animate this layer" title="Keys a ready-made move from the playhead"
+                    onchange={() => {
+                        if (animate.value !== "") {studio.animateLayer(index, animate.value as LayerMove)}
+                        animate.value = ""
+                        animate.blur()
+                    }}>
+                <option value="">Animate…</option>
+                {LayerMoves.map(([move, label]) => <option value={move}>{label}</option>)}
+            </select>
+        )
         const group = SliderGroups.find(({name: groupName}) => groupName === `Layer ${index + 1}`)!
         const body: HTMLElement = (
             <div className="layer-body">
-                <div className="row">{placement}<label className="file">Replace{replace}</label></div>
+                {textEditor}
+                <div className="row">{placement}{replaceLabel}</div>
+                <div className="row">{animate}{reveal}</div>
                 {group.sliders.map(def => <Slider lifecycle={lifecycle} studio={studio} def={def}/>)}
                 {timing}
             </div>
@@ -209,6 +267,18 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             card.classList.toggle("selected", selected)
             body.hidden = !selected
             timing.hidden = !media.isAnimated
+            reveal.value = state.reveal
+            const text = state.text
+            textEditor.hidden = text === null
+            replaceLabel.hidden = text !== null
+            if (text !== null) {
+                if (document.activeElement !== content) {content.value = text.content}
+                font.value = text.font
+                weight.value = String(text.weight)
+                align.value = text.align
+                color.value = text.color
+                italic.checked = text.italic
+            }
             const values = [state.timing.offset, state.timing.speed, state.timing.trimIn, state.timing.trimOut]
             fields.forEach(([input], position) => {
                 if (document.activeElement !== input) {input.value = String(values[position])}
@@ -221,9 +291,9 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
     const update = () => {
         cards.forEach(({update}) => update())
         const used = OverlayCount - Array.from({length: OverlayCount}, (_, index) => studio.overlay(index).media).filter(media => media === null).length
-        addLabel.hidden = used >= OverlayCount
+        adders.hidden = used >= OverlayCount
         hint.textContent = used === 0
-            ? "Logos, badges, a second screen or a close-up, on the tilted picture or flat on screen."
+            ? "Text, logos, badges, a second screen or a close-up, on the tilted picture or flat on screen."
             : `${used} of ${OverlayCount} layers. Click a layer to edit it. Alt + drag on the picture moves it, Alt + scroll sizes it.`
     }
     lifecycle.ownAll(
@@ -235,7 +305,7 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
         <section className="layers">
             <h2>Layers</h2>
             {cards.map(({card}) => card)}
-            {addLabel}
+            {adders}
             {hint}
         </section>
     )
@@ -252,8 +322,8 @@ const Panels: ReadonlyArray<Panel> = [
     {name: "Background", icon: "background", group: "Media", about: "What shows around and behind the picture", channels: groupKeys("Background")},
     {name: "Layers", icon: "layers", group: "Media", about: "Up to five images or videos on the picture or on screen",
         channels: SliderGroups.filter(group => group.name.startsWith("Layer ")).flatMap(group => group.sliders.map(({key}) => key))},
-    {name: "Camera", icon: "camera", group: "Shot", about: "Angle, distance and perspective", channels: [...groupKeys("Camera"), "x", "y"]},
-    {name: "Lens", icon: "lens", group: "Shot", about: "Depth of field, focus and bokeh", channels: [...groupKeys("Lens"), "fx", "fy"]},
+    {name: "Camera", icon: "camera", group: "Shot", about: "Angle, distance and perspective", channels: groupKeys("Camera")},
+    {name: "Lens", icon: "lens", group: "Shot", about: "Depth of field, focus and bokeh", channels: groupKeys("Lens")},
     {name: "Light", icon: "light", group: "Shot", about: "The key light across the surface", channels: groupKeys("Light")},
     {name: "Color", icon: "color", group: "Grade", about: "Contrast, colour and tone", channels: groupKeys("Color")},
     {name: "Effects", icon: "effects", group: "Grade", about: "Screen pixels, halation, distortion, sharpening", channels: groupKeys("Effects")},
@@ -375,8 +445,6 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
                 </div>
             ),
             <div className="sliders">{sliders.map(def => <Slider lifecycle={lifecycle} studio={studio} def={def}/>)}</div>,
-            name === "Camera" && <KeyRow lifecycle={lifecycle} studio={studio} label="Position" hint="drag the picture" channels={["x", "y"]}/>,
-            name === "Lens" && <KeyRow lifecycle={lifecycle} studio={studio} label="Focus point" hint="click the picture" channels={["fx", "fy"]}/>,
             name === "Camera" && <label className="switch">Always fill the frame{fill}</label>,
             name === "Background" && <p className="hint">Shows around the picture when “Always fill the frame” is off.</p>
         ].filter(part => part !== false)
