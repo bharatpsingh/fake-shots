@@ -31,6 +31,6 @@ lifecycle.ownAll(
     AnimationFrame.add(() => studio.renderFrame())
 )
 AnimationFrame.start(window)
-studio.loadUrl("plugin", "./ui.webp", "Example")
+studio.restoreSession()
 
 if (import.meta.hot) {import.meta.hot.accept(() => location.reload())}

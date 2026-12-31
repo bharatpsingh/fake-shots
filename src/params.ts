@@ -5,7 +5,7 @@ export type SliderKey =
     | "ap" | "range" | "spot" | "boost" | "ca"
     | "lx" | "ly" | "lsize" | "lpow" | "amb" | "warm" | "sheen"
     | "expo" | "bloom" | "vig" | "grain"
-    | "bgBlur" | "bgBright" | "bgZoom" | "bgPar" | "radius" | "shadow"
+    | "bgBlur" | "bgBright" | "bgZoom" | "bgPar" | "radius" | "shadow" | "vol"
 
 export type NumberKey = SliderKey | "x" | "y" | "fx" | "fy"
 export type Values = Record<NumberKey, number> & { fill: boolean, bgColor: string }
@@ -57,6 +57,11 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
         ]
     },
     {
+        name: "Audio", sliders: [
+            def("vol", "Volume", 0, 2, 0.01)
+        ]
+    },
+    {
         name: "Finish", sliders: [
             def("expo", "Exposure", 0.3, 3, 0.01),
             def("bloom", "Bloom", 0, 1.5, 0.01),
@@ -71,7 +76,7 @@ export const Defaults: Readonly<Values> = {
     ap: 0.14, range: 0.06, spot: 0.35, boost: 1.2, ca: 0.35,
     lx: 0.3, ly: 0.22, lsize: 0.55, lpow: 1.5, amb: 0.34, warm: 0.25, sheen: 0.07,
     expo: 1.25, bloom: 0.35, vig: 0.45, grain: 0.25, fill: true,
-    bgBlur: 0.05, bgBright: 0.8, bgZoom: 1, bgPar: 0.35, radius: 0, shadow: 0.6, bgColor: "#16191b"
+    bgBlur: 0.05, bgBright: 0.8, bgZoom: 1, bgPar: 0.35, radius: 0, shadow: 0.6, vol: 1, bgColor: "#16191b"
 }
 
 /** Every key that holds a number, these are the ones that animate. */

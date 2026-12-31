@@ -20,7 +20,10 @@ The original makes still shots. This version turns them into short animated clip
 - **Dope sheet and graph editor** – move, scale, copy and paste keys, shape bezier curves and handles,
   twelve interpolation presets from linear to elastic and bounce
 - **Timeline** – play range, loop, J/K/L shuttle, frames or timecode, undo and redo
-- **Audio** – a music track that plays with the timeline, with offset, volume and fades, shown as a waveform behind the keys
+- **Audio** – a music clip you slide and trim in the dope sheet, tempo and beat detection with snapping,
+  volume as a keyframed channel, fades, loop, fit to music and round to bars, and scrubbing you can hear
+- **Record app window** – record your plugin while you use it, the recording becomes the moving picture
+- **Your files stay** – pictures, videos and music come back after a reload
 - **Video export** – H.264 MP4 with AAC audio, WebM, or PNG sequence with a WAV, encoded in the browser, with motion blur
 - **Looks and projects** – save looks of your own and share them as files, save and open whole projects
 
@@ -71,10 +74,21 @@ Every number of the look is its own channel, like in Blender: animate as many as
 
 ### Audio
 
-- **Open audio** loads MP3, WAV, M4A, AAC, OGG or FLAC. It plays with the timeline at normal speed, shuttling is silent
-- **Offset** moves it on the timeline, **Volume** sets its level, **Fade in** and **Fade out** run from the start and to the end of the play range
-- The waveform shows behind the dope sheet and the graph, so keys can land on the beat
+- **Open audio** loads MP3, WAV, M4A, AAC, OGG or FLAC, the tempo shows next to its name
+- The music is a clip in the dope sheet: drag it to slide it, drag its edges to trim the start and end of the song.
+  **Song start**, **Song end** and **Song at** set the same numbers exactly, **Loop** repeats the trimmed part
+- Beat and bar lines run across the timeline, **♪ Snap to beats** makes keys and the playhead land on them
+- **Volume** has a ◆ like every slider, so it animates in the dope sheet and the graph, **Fade in** and **Fade out**
+  run from the start and to the end of the play range
+- **Fit length to music** sets the length to the trimmed music, **Round to bars** makes the range whole bars
+- Dragging the playhead plays short bites of the music, normal playback plays it in sync, shuttling is silent
 - **Mute** silences it in the preview and leaves it out of the export
+
+### Recording and files
+
+- **Record app window** records any window while you use your plugin, **Stop recording** turns it into the moving picture
+- Pictures, videos and music are kept in the browser and come back after a reload, **Project → New project** starts over
+- **?** shows all shortcuts, selecting one key shows its exact time and value to type
 
 ### Looks
 

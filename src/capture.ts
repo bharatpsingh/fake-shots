@@ -1,6 +1,15 @@
 import {Nullable, panic} from "@opendaw/lib-std"
 
-/** Lets the user pick an app window, a screen or a tab and takes a single still of it. */
+/** A running screen recording. */
+export type Recording = Readonly<{
+    started: number
+    /** Ends the recording, resolves with the video or null if nothing was recorded */
+    stop: () => Promise<Nullable<Blob>>
+    /** Resolves when the recording ends, also when the browser's own "Stop sharing" ends it */
+    stopped: Promise<Nullable<Blob>>
+}>
+
+/** Lets the user pick an app window, a screen or a tab and takes a still of it, or records it. */
 export namespace Capture {
     // the first frame can arrive before the picked window has its final size
     const SettleMillis = 400
@@ -28,6 +37,35 @@ export namespace Capture {
             stream.getTracks().forEach(track => track.stop())
             video.srcObject = null
         }
+    }
+
+    export const canRecord = (): boolean => isSupported() && typeof MediaRecorder !== "undefined"
+
+    /** Records the picked window as a video, until stop() or until the sharing ends. Must be called from a user gesture. */
+    export const record = async (): Promise<Nullable<Recording>> => {
+        const stream = await request()
+        if (stream === null) {return null}
+        const mimeType = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"]
+            .find(type => MediaRecorder.isTypeSupported(type))
+        const recorder = new MediaRecorder(stream, {mimeType, videoBitsPerSecond: 40_000_000})
+        const parts: Array<Blob> = []
+        recorder.ondataavailable = event => {
+            if (event.data.size > 0) {parts.push(event.data)}
+        }
+        const stopped = new Promise<Nullable<Blob>>(resolve => {
+            recorder.onstop = () => {
+                stream.getTracks().forEach(track => track.stop())
+                resolve(parts.length > 0 ? new Blob(parts, {type: recorder.mimeType || "video/webm"}) : null)
+            }
+        })
+        const stop = () => {
+            if (recorder.state !== "inactive") {recorder.stop()}
+            return stopped
+        }
+        stream.getVideoTracks()[0]?.addEventListener("ended", () => stop())
+        await new Promise(resolve => setTimeout(resolve, SettleMillis))
+        recorder.start(250)
+        return {started: performance.now(), stop, stopped}
     }
 
     const request = async (): Promise<Nullable<MediaStream>> => {

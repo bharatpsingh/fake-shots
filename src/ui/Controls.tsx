@@ -66,7 +66,7 @@ const AudioSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studi
     )
     const remove: HTMLButtonElement = <button className="quiet" onclick={() => studio.removeAudio()}>Remove</button>
     const info: HTMLElement = <p className="media-info"/>
-    const field = (label: string, key: "offset" | "volume" | "fadeIn" | "fadeOut", step: string, title: string) => {
+    const field = (label: string, key: "offset" | "trimIn" | "trimOut" | "fadeIn" | "fadeOut", step: string, title: string) => {
         const input: HTMLInputElement = (
             <input type="number" step={step} aria-label={label} title={title} onchange={() => {
                 if (Number.isFinite(input.valueAsNumber)) {studio.setAudio({[key]: input.valueAsNumber})}
@@ -74,15 +74,30 @@ const AudioSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studi
         )
         return [input, <label className="field"><span>{label}</span>{input}</label>] as const
     }
-    const [offset, offsetField] = field("Offset s", "offset", "0.05", "Starts the music later on the timeline, negative skips its start")
-    const [volume, volumeField] = field("Volume", "volume", "0.05", "1 is the original level")
+    const [trimIn, trimInField] = field("Song start s", "trimIn", "0.05", "Where in the song the music begins, skips the intro")
+    const [trimOut, trimOutField] = field("Song end s", "trimOut", "0.05", "Where in the song the music ends, 0 plays to the end")
+    const [offset, offsetField] = field("Song at s", "offset", "0.05", "Timeline time of the very start of the song, drag the clip in the dope sheet to set it")
     const [fadeIn, fadeInField] = field("Fade in s", "fadeIn", "0.1", "Fades in from the start of the play range")
     const [fadeOut, fadeOutField] = field("Fade out s", "fadeOut", "0.1", "Fades out to the end of the play range")
+    const loop: HTMLInputElement = <input type="checkbox" onchange={() => studio.setAudio({loop: loop.checked})}/>
     const muted: HTMLInputElement = <input type="checkbox" onchange={() => studio.setAudio({muted: muted.checked})}/>
+    const volume = SliderGroups.find(({name}) => name === "Audio")!.sliders[0]
+    const fit: HTMLButtonElement = (
+        <button title="Sets the length and the play range to the trimmed music" onclick={() => studio.fitToMusic()}>Fit length to music</button>
+    )
+    const bars: HTMLButtonElement = (
+        <button title="Rounds the play range to whole bars, so the clip starts and ends on the beat" onclick={() => studio.roundToBars()}>Round to bars</button>
+    )
     const settings: HTMLElement = (
-        <div className="timing">
-            {offsetField}{volumeField}{fadeInField}{fadeOutField}
-            <label className="switch">Mute, also in the export{muted}</label>
+        <div className="audio-settings">
+            <Slider lifecycle={lifecycle} studio={studio} def={volume}/>
+            <div className="timing">
+                {trimInField}{trimOutField}{offsetField}<span/>
+                {fadeInField}{fadeOutField}
+                <label className="switch">Loop the trimmed part{loop}</label>
+                <label className="switch">Mute, also in the export{muted}</label>
+            </div>
+            <div className="row">{fit}{bars}</div>
         </div>
     )
     const update = () => {
@@ -91,20 +106,24 @@ const AudioSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studi
         info.textContent = track?.label ?? "No audio. The music plays with the timeline and goes into the MP4."
         remove.hidden = track === null
         settings.hidden = track === null
-        for (const [input, value] of [[offset, values.offset], [volume, values.volume], [fadeIn, values.fadeIn], [fadeOut, values.fadeOut]] as const) {
-            if (document.activeElement !== input) {input.value = String(value)}
+        bars.disabled = track?.beats == null
+        for (const [input, value] of [[trimIn, values.trimIn], [trimOut, values.trimOut], [offset, values.offset],
+            [fadeIn, values.fadeIn], [fadeOut, values.fadeOut]] as const) {
+            if (document.activeElement !== input) {input.value = String(Math.round(value * 1000) / 1000)}
         }
+        loop.checked = values.loop
         muted.checked = values.muted
     }
     lifecycle.ownAll(
         studio.subscribeLayers(update),
-        studio.subscribeBusy(busy => file.disabled = busy)
+        studio.subscribeState(update),
+        studio.subscribeBusy(busy => [file, fit, bars].forEach(control => control.disabled = busy))
     )
     update()
     return (
         <section className="audio">
             <h2>Audio</h2>
-            <div className="background">
+            <div className="media-box">
                 <div className="row"><label className="file">Open audio{file}</label>{remove}</div>
                 {info}
                 {settings}
@@ -181,6 +200,18 @@ export const Controls = ({lifecycle, studio, onHide}: Construct) => {
         <button className="capture" onclick={() => studio.captureScreen()}>Capture app window</button>
     )
     capture.hidden = !Capture.isSupported()
+    const record: HTMLButtonElement = (
+        <button className="record-window" title="Record an app window while you use the plugin, it becomes the moving picture"
+                onclick={() => studio.toggleRecording()}>● Record app window</button>
+    )
+    record.hidden = !Capture.canRecord()
+    let recordTimer: ReturnType<typeof setInterval> | undefined
+    const updateRecord = () => {
+        const seconds = studio.recordingSeconds
+        record.textContent = studio.isRecording
+            ? `■ Stop recording  ${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}` : "● Record app window"
+        record.classList.toggle("on", studio.isRecording)
+    }
 
     const lookButtons: HTMLElement = <div className="looks"/>
     const importLooks: HTMLInputElement = (
@@ -213,15 +244,22 @@ export const Controls = ({lifecycle, studio, onHide}: Construct) => {
             Html.empty(lookButtons)
             list.forEach((look, index) => lookButtons.append(
                 <span className="look">
-                    <button onclick={() => params.update(look.values)}>{look.name}</button>
+                    <button onclick={() => params.update({...look.values, vol: params.values.vol})}>{look.name}</button>
                     <button className="remove" aria-label={`Delete ${look.name}`}
                             onclick={() => looks.remove(index)}>×</button>
                 </span>
             ))
         }),
         studio.subscribeLayers(updateLayers),
+        studio.subscribeState(() => {
+            updateRecord()
+            clearInterval(recordTimer)
+            if (studio.isRecording) {recordTimer = setInterval(updateRecord, 250)}
+        }),
+        {terminate: () => clearInterval(recordTimer)},
         studio.subscribeBusy(busy => {
             [save, ratio, size, file, backgroundFile, capture, format, quality, shutter, color].forEach(control => control.disabled = busy)
+            record.disabled = busy && !studio.isRecording
             exportVideo.textContent = studio.isExporting ? "Cancel export" : "Export video"
             exportVideo.classList.toggle("cancel", studio.isExporting)
             exportVideo.disabled = busy && !studio.isExporting
@@ -238,10 +276,12 @@ export const Controls = ({lifecycle, studio, onHide}: Construct) => {
             <div className="scroll">
                 <section className="source">
                     {capture}
+                    {record}
                     <label className="file">Open image or video{file}</label>
                     {pluginInfo}
                     <LayerTiming lifecycle={lifecycle} studio={studio} slot="plugin"/>
-                    <p className="hint">Click the image to set focus. Drag to move, shift + drag to tilt, scroll to zoom.</p>
+                    <p className="hint">Click the image to set focus. Drag to move, shift + drag to tilt, scroll to zoom.
+                        Your files stay here after a reload.</p>
                 </section>
                 <AudioSection lifecycle={lifecycle} studio={studio}/>
                 <section>
@@ -262,7 +302,7 @@ export const Controls = ({lifecycle, studio, onHide}: Construct) => {
                         <label className="file quiet">Import{importLooks}</label>
                     </div>
                 </section>
-                {SliderGroups.map(({name, sliders}) => (
+                {SliderGroups.filter(({name}) => name !== "Audio").map(({name, sliders}) => (
                     <section>
                         <h2>{name}</h2>
                         {name === "Background" && (

@@ -1,13 +1,14 @@
 import {clamp, int, Notifier, Nullable, Observer, Subscription} from "@opendaw/lib-std"
 import {Animation, Preset} from "@/animation"
 import {AudioSettings, AudioTrack, DefaultAudio, sanitizeAudio, toWav} from "@/audio"
-import {Capture} from "@/capture"
+import {Capture, Recording} from "@/capture"
 import {History} from "@/history"
 import {Looks} from "@/looks"
 import {DefaultTiming, LayerTiming, Media, sanitizeTiming} from "@/media"
 import {AudioTrackConfig, Mp4Writer} from "@/mp4"
 import {WebmWriter} from "@/webm"
-import {NumberKey, NumberKeys, Params, Values} from "@/params"
+import {Defaults, NumberKey, NumberKeys, Params, Values} from "@/params"
+import {MediaStore, StoredFile} from "@/storage"
 import {Renderer, Slot} from "@/renderer"
 
 export type VideoFormat = "mp4" | "webm" | "png"
@@ -44,6 +45,12 @@ export class Studio {
     #audioSettings: AudioSettings = {...DefaultAudio}
     #audioContext: Nullable<AudioContext> = null
     #audioSource: Nullable<AudioBufferSourceNode> = null
+    #recording: Nullable<Recording> = null
+    #passesPerFrame: number = 1
+    #lastFrame: number = 0
+    #fillTipShown: boolean = false
+    #snapBeats: boolean = false
+    #lastScrub: number = 0
 
     #isBusy: boolean = false
     #isExporting: boolean = false
@@ -117,6 +124,7 @@ export class Studio {
 
     /** Keys every number of the look at the playhead. */
     keyAll(): void {
+        this.#tipFill()
         const values = this.params.values
         this.animation.setKeys(NumberKeys.map(key => [key, values[key]] as const), this.animation.time)
     }
@@ -125,6 +133,7 @@ export class Studio {
     toggleKeys(channels: ReadonlyArray<NumberKey>): void {
         const {animation, params} = this
         const time = animation.time
+        this.#tipFill()
         const existing = channels.map(channel => animation.keyAt(channel, time))
         if (existing.every(key => key !== null)) {
             animation.removeKeys(new Set(existing.map(key => key!.id)))
@@ -142,6 +151,7 @@ export class Studio {
     get hasUnkeyedChanges(): boolean {return this.animation.animatedKeys.some(channel => this.isChanged(channel))}
 
     applyMotion(motion: Motion): void {
+        this.#tipFill()
         const {animation, params} = this
         const values = params.values
         let from = animation.snap(animation.time)
@@ -181,7 +191,42 @@ export class Studio {
         const ids = new Set(moves.map(([channel]) => animation.keyAt(channel, from)?.id ?? -1))
         animation.applyPreset(ids, preset)
         animation.time = from
-        this.showMessage(`${Motions.find(([kind]) => kind === motion)?.[1]} keyed from ${from.toFixed(2)} s to ${to.toFixed(2)} s.`)
+        if (!this.params.values.fill) {
+            this.showMessage(`${Motions.find(([kind]) => kind === motion)?.[1]} keyed from ${from.toFixed(2)} s to ${to.toFixed(2)} s.`)
+        }
+    }
+
+    /** Once per visit: filling the frame fights big camera moves, a background is the better way. */
+    #tipFill(): void {
+        if (this.#fillTipShown || !this.params.values.fill) {return}
+        this.#fillTipShown = true
+        this.showMessage("Tip: “Always fill the frame” holds the picture against its edges and can swallow camera moves. " +
+            "For orbits and big turns, switch it off and add a background.")
+    }
+
+    /** Starts over: no keys, the default look, no background or music, the example picture. Saved looks stay. */
+    async newProject(): Promise<void> {
+        if (this.#isBusy) {return}
+        this.setSpeed(0)
+        this.history.commit()
+        this.#applying = true
+        try {
+            this.animation.load({duration: 6, fps: this.animation.fps, start: 0, end: 6, channels: {}})
+            this.params.update({...Defaults})
+            this.#timing.plugin = {...DefaultTiming}
+            this.#timing.background = {...DefaultTiming}
+            this.#audioSettings = {...DefaultAudio}
+        } finally {
+            this.#applying = false
+        }
+        this.#previous = {...this.params.values}
+        this.animation.time = 0
+        this.removeBackground()
+        this.removeAudio()
+        await MediaStore.remove("plugin")
+        await this.loadUrl("plugin", "./ui.webp", "Example")
+        this.history.commit()
+        this.showMessage("New project. Your saved looks are kept, Ctrl + Z brings the keys back.")
     }
 
     undo(): void {
@@ -195,13 +240,83 @@ export class Studio {
     // --- audio
 
     get audio(): Nullable<AudioTrack> {return this.#audio}
+    get snapBeats(): boolean {return this.#snapBeats && this.#audio?.beats != null}
+    set snapBeats(value: boolean) {
+        this.#snapBeats = value
+        this.#state.notify(this)
+    }
+
+    /** The volume at a timeline time, from its keys or the slider */
+    audioLevel(time: number): number {
+        return this.animation.valueAt("vol", time) ?? this.params.values.vol
+    }
+
+    /** Beat times on the timeline, with true for the first beat of a bar. */
+    beatsBetween(from: number, to: number): Array<[number, boolean]> {
+        return this.#audio?.beatsBetween(this.#audioSettings, from, to) ?? []
+    }
+
+    /** The nearest beat within a tolerance when snapping to beats is on, else the nearest frame. */
+    snapTime(time: number, tolerance: number): number {
+        if (this.snapBeats) {
+            const beats = this.beatsBetween(time - tolerance, time + tolerance)
+            let best: Nullable<number> = null
+            for (const [beat] of beats) {
+                if (best === null || Math.abs(beat - time) < Math.abs(best - time)) {best = beat}
+            }
+            if (best !== null) {return best}
+        }
+        return this.animation.snap(time)
+    }
+
+    /** Plays a short bite at the playhead while scrubbing, at most every 60 ms. */
+    scrubAudio(time: number): void {
+        const track = this.#audio
+        const now = performance.now()
+        if (track === null || this.#audioSettings.muted || this.playing || now - this.#lastScrub < 60) {return}
+        this.#lastScrub = now
+        const context = this.#context()
+        context.resume().catch(() => {/* resumes on the next click */})
+        track.scrub(context, this.#audioSettings, time, this.audioLevel(time))
+    }
+
+    /** Sets the length and range to the trimmed music. */
+    fitToMusic(): void {
+        const track = this.#audio
+        if (track === null) {return}
+        const [clipStart, clipEnd] = track.clip(this.#audioSettings)
+        const end = Number.isFinite(clipEnd) ? clipEnd : clipStart + track.trimEnd(this.#audioSettings) - this.#audioSettings.trimIn
+        this.animation.duration = Math.min(120, Math.max(0.5, end))
+        this.animation.setRange(Math.max(0, clipStart), this.animation.duration)
+        this.showMessage(`Length set to the music: ${this.animation.duration.toFixed(2)} s.`)
+    }
+
+    /** Rounds the play range to whole bars of four beats, so the clip ends on the beat. */
+    roundToBars(): void {
+        const beats = this.#audio?.beats
+        if (beats === null || beats === undefined) {
+            this.showMessage("No tempo found in this music.")
+            return
+        }
+        const {animation} = this
+        const bar = beats.period * 4
+        const starts = this.beatsBetween(animation.start - bar, animation.start + bar).filter(([, downbeat]) => downbeat)
+        const start = starts.length === 0 ? animation.start
+            : starts.reduce((best, [time]) => Math.abs(time - animation.start) < Math.abs(best - animation.start) ? time : best, starts[0][0])
+        const bars = Math.max(1, Math.round((animation.end - start) / bar))
+        const end = start + bars * bar
+        if (end > animation.duration) {animation.duration = Math.min(120, end)}
+        animation.setRange(Math.max(0, start), end)
+        this.showMessage(`Range set to ${bars} bar${bars === 1 ? "" : "s"} at ≈ ${Math.round(beats.bpm)} BPM.`)
+    }
     get audioSettings(): Readonly<AudioSettings> {return this.#audioSettings}
 
     async loadAudio(file: File | undefined): Promise<void> {
         if (file === undefined || this.#isBusy) {return}
         try {
             this.showMessage("Loading audio")
-            this.#audio = await AudioTrack.fromFile(file, this.#context())
+            this.#audio = await AudioTrack.fromBlob(file, file.name, this.#context())
+            MediaStore.save("audio", {blob: file, name: file.name})
             this.showMessage("")
             this.#layers.notify(this)
             this.#state.notify(this)
@@ -215,6 +330,7 @@ export class Studio {
     removeAudio(): void {
         this.#stopAudio()
         this.#audio = null
+        MediaStore.remove("audio")
         this.#layers.notify(this)
         this.#state.notify(this)
     }
@@ -240,7 +356,7 @@ export class Studio {
         context.resume().catch(() => {/* resumes on the next click */})
         const {animation} = this
         this.#audioSource = track.schedule(context, this.#audioSettings, animation.time, context.currentTime + 0.02,
-            {start: animation.start, end: animation.end})
+            {start: animation.start, end: animation.end}, time => this.audioLevel(time))
     }
 
     #stopAudio(): void {
@@ -284,8 +400,19 @@ export class Studio {
         const renderer = this.renderer
         if (renderer === null || this.#isBusy) {return}
         this.#tick(renderer)
-        if (!renderer.hasImage || renderer.isComplete) {return}
-        renderer.render(this.params.values)
+        // more passes per display frame while the graphics card keeps up, fewer when frames start to drop
+        const now = performance.now()
+        const interval = now - this.#lastFrame
+        this.#lastFrame = now
+        if (interval < 20) {
+            this.#passesPerFrame = Math.min(6, this.#passesPerFrame + 0.25)
+        } else if (interval > 28) {
+            this.#passesPerFrame = Math.max(1, this.#passesPerFrame / 2)
+        }
+        for (let pass = 0; pass < Math.floor(this.#passesPerFrame); pass++) {
+            if (!renderer.hasImage || renderer.isComplete) {return}
+            renderer.render(this.params.values)
+        }
     }
 
     // --- layers
@@ -300,12 +427,13 @@ export class Studio {
             this.showMessage("Use an image (PNG, JPG, WebP, GIF) or a video (MP4, WebM).")
             return
         }
-        await this.#load(slot, () => Media.fromBlob(file, file.name))
+        await this.#load(slot, () => Media.fromBlob(file, file.name), {blob: file, name: file.name})
     }
 
     removeBackground(): void {
         this.#media.background?.dispose()
         this.#media.background = null
+        MediaStore.remove("background")
         this.renderer?.clearBackground()
         this.#layers.notify(this)
     }
@@ -326,10 +454,62 @@ export class Studio {
             this.#layout.notify(this.#ratio)
         }
         const captured = blob
-        if (captured !== null) {await this.#load("plugin", () => Media.fromBlob(captured, "Capture"))}
+        if (captured !== null) {await this.#load("plugin", () => Media.fromBlob(captured, "Capture.png"), {blob: captured, name: "Capture.png"})}
     }
 
-    async #load(slot: Slot, create: () => Promise<Media>): Promise<void> {
+    get isRecording(): boolean {return this.#recording !== null}
+    get recordingSeconds(): number {return this.#recording === null ? 0 : (performance.now() - this.#recording.started) / 1000}
+
+    /** Records an app window as the moving picture: tweak the plugin while it records, then stop. */
+    async toggleRecording(): Promise<void> {
+        const running = this.#recording
+        if (running !== null) {
+            await running.stop()
+            return
+        }
+        if (this.renderer === null || this.#isBusy) {return}
+        try {
+            const recording = await Capture.record()
+            if (recording === null) {return}
+            this.#recording = recording
+            this.#state.notify(this)
+            this.showMessage("Recording. Use your plugin now, then press Stop recording.")
+            const blob = await recording.stopped
+            this.#recording = null
+            this.#state.notify(this)
+            if (blob === null) {
+                this.showMessage("Nothing was recorded.")
+                return
+            }
+            const name = blob.type.includes("mp4") ? "Recording.mp4" : "Recording.webm"
+            await this.#load("plugin", () => Media.fromBlob(blob, name), {blob, name})
+        } catch (reason) {
+            console.warn(reason)
+            this.#recording = null
+            this.#state.notify(this)
+            this.showMessage("The recording failed. Check that your browser may record the screen in the system settings.")
+        }
+    }
+
+    /** Brings back the pictures and music of the last visit, or the example picture. */
+    async restoreSession(): Promise<void> {
+        const [plugin, background, audio] = await Promise.all(
+            [MediaStore.load("plugin"), MediaStore.load("background"), MediaStore.load("audio")])
+        if (plugin !== null) {
+            await this.#load("plugin", () => Media.fromBlob(plugin.blob, plugin.name))
+        }
+        if (this.#media.plugin === null) {await this.loadUrl("plugin", "./ui.webp", "Example")}
+        if (background !== null) {await this.#load("background", () => Media.fromBlob(background.blob, background.name))}
+        if (audio !== null) {
+            try {
+                this.#audio = await AudioTrack.fromBlob(audio.blob, audio.name, this.#context())
+                this.#layers.notify(this)
+                this.#state.notify(this)
+            } catch (_) {/* the stored file is unreadable, it stays forgotten */}
+        }
+    }
+
+    async #load(slot: Slot, create: () => Promise<Media>, store?: StoredFile): Promise<void> {
         if (this.renderer === null) {return}
         try {
             this.showMessage("Loading")
@@ -337,8 +517,9 @@ export class Studio {
             this.#media[slot]?.dispose()
             this.#media[slot] = media
             media.timing = this.#timing[slot]
+            if (store !== undefined) {MediaStore.save(slot, store)}
             this.showMessage("")
-            if (slot === "background" && this.params.values.fill) {
+            if (slot === "background" && this.params.values.fill && store !== undefined) {
                 this.params.update({fill: false})
                 this.showMessage("“Always fill the frame” is off now, so the background shows around the picture.")
             }
@@ -481,7 +662,7 @@ export class Studio {
                 }
             }
             if (blob === null) {throw new Error("The canvas is too large")}
-            Studio.download(blob, "fake-shot.png")
+            Studio.download(blob, `fake-shot-${Studio.#stamp()}.png`)
             this.showMessage("")
         } catch (reason) {
             console.warn(reason)
@@ -530,7 +711,8 @@ export class Studio {
             let failure: Nullable<Error> = null
             // the music of exactly the rendered frames
             const track = this.#audioSettings.muted ? null : this.#audio
-            const sound = track === null ? null : await track.render(this.#audioSettings, start, start + frameCount / fps, 48000)
+            const sound = track === null ? null
+                : await track.render(this.#audioSettings, start, start + frameCount / fps, 48000, time => this.audioLevel(time))
             if (sound !== null && folder !== null) {
                 const handle = await folder.getFileHandle("fake-shot-audio.wav", {create: true}) as WritableHandle
                 const writable = await handle.createWritable()
@@ -628,7 +810,7 @@ export class Studio {
                 this.showMessage("Finishing the video")
                 await encoder.flush()
                 if (failure !== null) {throw failure}
-                Studio.download(writer.finish(), `fake-shot.${extension}`)
+                Studio.download(writer.finish(), `fake-shot-${Studio.#stamp()}.${extension}`)
             }
             this.showMessage(`Exported ${frameCount} frames in ${Studio.#clock(Math.round((performance.now() - started) / 1000))}.${note}`)
         } catch (reason) {
@@ -745,6 +927,13 @@ export class Studio {
         await encoder.flush()
         encoder.close()
         if (failure !== null) {throw failure}
+    }
+
+    /** Date and time for file names, so exports never overwrite each other */
+    static #stamp(): string {
+        const now = new Date()
+        const two = (value: number) => String(value).padStart(2, "0")
+        return `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`
     }
 
     static #clock(seconds: number): string {

@@ -114,11 +114,31 @@ export class Media {
                 video.onloadeddata = () => resolve()
                 video.onerror = () => reject(new Error("This video format cannot be played in this browser"))
             })
+            // recordings from the browser carry no length, seeking far ahead makes the browser find it
+            if (!Number.isFinite(video.duration)) {
+                await new Promise<void>(resolve => {
+                    const timeout = setTimeout(resolve, 5000)
+                    video.ondurationchange = () => {
+                        if (Number.isFinite(video.duration)) {
+                            clearTimeout(timeout)
+                            resolve()
+                        }
+                    }
+                    video.currentTime = 1e7
+                })
+                video.ondurationchange = null
+                await new Promise<void>(resolve => {
+                    video.addEventListener("seeked", () => resolve(), {once: true})
+                    setTimeout(resolve, 3000)
+                    video.currentTime = 0
+                })
+            }
         } catch (reason) {
             URL.revokeObjectURL(url)
             throw reason
         }
-        return new Media(name, video.videoWidth, video.videoHeight, video.duration, {kind: "video", video, url})
+        const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 1
+        return new Media(name, video.videoWidth, video.videoHeight, duration, {kind: "video", video, url})
     }
 
     readonly #source: Source

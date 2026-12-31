@@ -1,8 +1,15 @@
 import {Nullable} from "@opendaw/lib-std"
 
-/** Where the music sits on the timeline. Fades run from the start and to the end of the play range. */
-export type AudioSettings = { offset: number, volume: number, fadeIn: number, fadeOut: number, muted: boolean }
-export const DefaultAudio: Readonly<AudioSettings> = {offset: 0, volume: 1, fadeIn: 0, fadeOut: 0.5, muted: false}
+/**
+ * Where the music sits on the timeline. "offset" is the timeline time of the very start of the song,
+ * trimIn and trimOut cut its start and end (trimOut 0 plays to the end), loop repeats the trimmed part.
+ * Fades run from the start and to the end of the play range.
+ */
+export type AudioSettings = {
+    offset: number, trimIn: number, trimOut: number, loop: boolean, fadeIn: number, fadeOut: number, muted: boolean
+}
+export const DefaultAudio: Readonly<AudioSettings> =
+    {offset: 0, trimIn: 0, trimOut: 0, loop: false, fadeIn: 0, fadeOut: 0.5, muted: false}
 
 export const sanitizeAudio = (input: unknown): AudioSettings => {
     const record = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>
@@ -10,24 +17,31 @@ export const sanitizeAudio = (input: unknown): AudioSettings => {
         typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
     return {
         offset: number(record.offset, DefaultAudio.offset, -3600, 3600),
-        volume: number(record.volume, DefaultAudio.volume, 0, 2),
+        trimIn: number(record.trimIn, DefaultAudio.trimIn, 0, 3600),
+        trimOut: number(record.trimOut, DefaultAudio.trimOut, 0, 3600),
+        loop: typeof record.loop === "boolean" ? record.loop : false,
         fadeIn: number(record.fadeIn, DefaultAudio.fadeIn, 0, 30),
         fadeOut: number(record.fadeOut, DefaultAudio.fadeOut, 0, 30),
         muted: typeof record.muted === "boolean" ? record.muted : false
     }
 }
 
-const PeaksPerSecond = 200
+/** The tempo of a song and where its beats fall, in seconds of the song. */
+export type Beats = Readonly<{ bpm: number, period: number, first: number }>
 
-/** A decoded music file with a waveform overview for the timeline. */
+const PeaksPerSecond = 200
+const OnsetRate = 100
+
+/** A decoded music file with a waveform overview and its detected tempo. */
 export class AudioTrack {
-    static async fromFile(file: File, context: BaseAudioContext): Promise<AudioTrack> {
-        const buffer = await context.decodeAudioData(await file.arrayBuffer())
-        return new AudioTrack(file.name, buffer)
+    static async fromBlob(blob: Blob, name: string, context: BaseAudioContext): Promise<AudioTrack> {
+        const buffer = await context.decodeAudioData(await blob.arrayBuffer())
+        return new AudioTrack(name, buffer)
     }
 
     /** Loudest sample of each slice, all channels together */
     readonly peaks: Float32Array
+    readonly beats: Nullable<Beats>
 
     private constructor(readonly name: string, readonly buffer: AudioBuffer) {
         const step = Math.max(1, Math.floor(buffer.sampleRate / PeaksPerSecond))
@@ -46,55 +60,195 @@ export class AudioTrack {
             }
         }
         this.peaks = peaks
+        this.beats = AudioTrack.#detectBeats(buffer)
     }
 
     get duration(): number {return this.buffer.duration}
-    get label(): string {return `${this.name} · ${this.duration.toFixed(1)} s`}
+    get label(): string {
+        const tempo = this.beats === null ? "" : ` · ≈ ${Math.round(this.beats.bpm)} BPM`
+        return `${this.name} · ${this.duration.toFixed(1)} s${tempo}`
+    }
 
-    /** The waveform height at a time on the timeline, from 0 to 1. */
-    peakAt(time: number, offset: number): number {
-        const index = Math.floor((time - offset) * PeaksPerSecond)
+    #start(settings: Readonly<AudioSettings>): number {return Math.min(settings.trimIn, Math.max(0, this.duration - 0.05))}
+
+    /** The end of the used part of the song, in seconds of the song */
+    trimEnd(settings: Readonly<AudioSettings>): number {
+        const start = this.#start(settings)
+        return settings.trimOut > start ? Math.min(settings.trimOut, this.duration) : this.duration
+    }
+
+    /** Where the trimmed clip starts and ends on the timeline, the end is infinite when it loops. */
+    clip(settings: Readonly<AudioSettings>): [number, number] {
+        const start = this.#start(settings)
+        return [settings.offset + start, settings.loop ? Number.POSITIVE_INFINITY : settings.offset + this.trimEnd(settings)]
+    }
+
+    /** The time inside the song that plays at a timeline time, or null where it is silent. */
+    songTime(settings: Readonly<AudioSettings>, time: number): Nullable<number> {
+        const start = this.#start(settings)
+        const end = this.trimEnd(settings)
+        const clipStart = settings.offset + start
+        if (time < clipStart) {return null}
+        if (settings.loop) {return start + (time - clipStart) % (end - start)}
+        const song = time - settings.offset
+        return song < end ? song : null
+    }
+
+    /** The waveform height at a timeline time, from 0 to 1. */
+    peakAt(settings: Readonly<AudioSettings>, time: number): number {
+        const song = this.songTime(settings, time)
+        if (song === null) {return 0}
+        const index = Math.floor(song * PeaksPerSecond)
         return index >= 0 && index < this.peaks.length ? this.peaks[index] : 0
+    }
+
+    /** Beat times on the timeline between two times, with true for the first beat of each bar of four. */
+    beatsBetween(settings: Readonly<AudioSettings>, from: number, to: number): Array<[number, boolean]> {
+        const beats = this.beats
+        if (beats === null) {return []}
+        const start = this.#start(settings)
+        const end = this.trimEnd(settings)
+        const result: Array<[number, boolean]> = []
+        const pass = (shift: number) => {
+            const first = Math.max(0, Math.ceil((start - beats.first) / beats.period - 1e-9))
+            for (let index = first; result.length < 4000; index++) {
+                const song = beats.first + index * beats.period
+                if (song >= end) {break}
+                const time = song + shift
+                if (time > to + 1e-9) {break}
+                if (time >= from - 1e-9) {result.push([time, index % 4 === 0])}
+            }
+        }
+        if (settings.loop) {
+            const length = end - start
+            const clipStart = settings.offset + start
+            const firstLoop = Math.max(0, Math.floor((from - clipStart) / length))
+            for (let loop = firstLoop; clipStart + loop * length <= to && loop < firstLoop + 400; loop++) {
+                pass(clipStart + loop * length - start)
+            }
+        } else {
+            pass(settings.offset)
+        }
+        return result
     }
 
     /**
      * Plays the music into a context, as heard from the timeline time "from" on.
-     * "at" is the context time that matches "from". Returns the source to stop it.
+     * "at" is the context time that matches "from", "level" gives the volume at a timeline time.
      */
     schedule(context: BaseAudioContext, settings: Readonly<AudioSettings>, from: number, at: number,
-             range: Readonly<{ start: number, end: number }>): Nullable<AudioBufferSourceNode> {
-        const intoBuffer = from - settings.offset
-        if (intoBuffer >= this.duration) {return null}
+             range: Readonly<{ start: number, end: number }>, level: (time: number) => number): Nullable<AudioBufferSourceNode> {
+        const start = this.#start(settings)
+        const end = this.trimEnd(settings)
+        const [clipStart, clipEnd] = this.clip(settings)
+        if (from >= clipEnd || from >= range.end || end - start < 0.01) {return null}
         const source = context.createBufferSource()
         source.buffer = this.buffer
         const gain = context.createGain()
         source.connect(gain).connect(context.destination)
-        // the fades, written as a gain curve over the play range, in context time
-        const contextTime = (time: number) => at + (time - from)
-        const {volume, fadeIn, fadeOut} = settings
-        const level = (time: number) => {
-            const inside = Math.min(1, fadeIn > 0 ? (time - range.start) / fadeIn : 1, fadeOut > 0 ? (range.end - time) / fadeOut : 1)
-            return volume * Math.max(0, inside)
+        // volume keys and fades, written as a gain curve in steps of a 120th of a second
+        const {fadeIn, fadeOut} = settings
+        const fade = (time: number) => Math.max(0, Math.min(1,
+            fadeIn > 0 ? (time - range.start) / fadeIn : 1, fadeOut > 0 ? (range.end - time) / fadeOut : 1))
+        const curveEnd = Math.min(range.end, clipEnd)
+        const steps = Math.max(2, Math.ceil((curveEnd - from) * 120) + 1)
+        const curve = new Float32Array(steps)
+        for (let index = 0; index < steps; index++) {
+            const time = from + (curveEnd - from) * index / (steps - 1)
+            curve[index] = Math.max(0, level(time) * fade(time))
         }
-        gain.gain.setValueAtTime(level(from), at)
-        const points = [range.start + fadeIn, range.end - fadeOut, range.end]
-        for (const point of points.filter(point => point > from).sort((a, b) => a - b)) {
-            gain.gain.linearRampToValueAtTime(level(point), contextTime(point))
+        gain.gain.setValueCurveAtTime(curve, at, Math.max(1e-3, curveEnd - from))
+        if (settings.loop) {
+            source.loop = true
+            source.loopStart = start
+            source.loopEnd = end
         }
-        if (intoBuffer >= 0) {
-            source.start(at, intoBuffer)
+        if (from < clipStart) {
+            const wait = clipStart - from
+            if (settings.loop) {source.start(at + wait, start)} else {source.start(at + wait, start, end - start)}
         } else {
-            source.start(at - intoBuffer, 0)
+            const song = settings.loop ? start + (from - clipStart) % (end - start) : from - settings.offset
+            if (settings.loop) {source.start(at, song)} else {source.start(at, song, end - song)}
         }
         return source
     }
 
     /** The music of the play range as one buffer, the way the export hears it. */
-    async render(settings: Readonly<AudioSettings>, start: number, end: number, sampleRate: number): Promise<AudioBuffer> {
+    async render(settings: Readonly<AudioSettings>, start: number, end: number, sampleRate: number,
+                 level: (time: number) => number): Promise<AudioBuffer> {
         const length = Math.max(1, Math.round((end - start) * sampleRate))
         const context = new OfflineAudioContext(2, length, sampleRate)
-        this.schedule(context, settings, start, 0, {start, end})
+        this.schedule(context, settings, start, 0, {start, end}, level)
         return context.startRendering()
+    }
+
+    /** A short bite of the song at a timeline time, for hearing where the playhead is while scrubbing. */
+    scrub(context: AudioContext, settings: Readonly<AudioSettings>, time: number, volume: number): void {
+        const song = this.songTime(settings, time)
+        if (song === null || volume <= 0) {return}
+        const source = context.createBufferSource()
+        source.buffer = this.buffer
+        const gain = context.createGain()
+        const now = context.currentTime
+        gain.gain.setValueAtTime(0, now)
+        gain.gain.linearRampToValueAtTime(volume, now + 0.008)
+        gain.gain.setValueAtTime(volume, now + 0.07)
+        gain.gain.linearRampToValueAtTime(0, now + 0.09)
+        source.connect(gain).connect(context.destination)
+        source.start(now, song, 0.1)
+    }
+
+    /**
+     * Tempo and beat positions from the rise of loudness over time:
+     * the strongest repeat between 70 and 180 BPM, then the phase where the beats hit hardest.
+     */
+    static #detectBeats(buffer: AudioBuffer): Nullable<Beats> {
+        const hop = Math.max(1, Math.round(buffer.sampleRate / OnsetRate))
+        const frames = Math.floor(buffer.length / hop)
+        if (frames < OnsetRate * 4) {return null}
+        const energy = new Float32Array(frames)
+        for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+            const data = buffer.getChannelData(channel)
+            for (let frame = 0; frame < frames; frame++) {
+                let sum = 0
+                for (let sample = frame * hop, end = sample + hop; sample < end; sample++) {sum += data[sample] * data[sample]}
+                energy[frame] += sum
+            }
+        }
+        const onset = new Float32Array(frames)
+        for (let frame = 1; frame < frames; frame++) {
+            onset[frame] = Math.max(0, Math.log1p(energy[frame] * 1000) - Math.log1p(energy[frame - 1] * 1000))
+        }
+        const mean = onset.reduce((sum, value) => sum + value, 0) / frames
+        if (mean < 1e-6) {return null}
+        const minLag = Math.round(OnsetRate * 60 / 180), maxLag = Math.round(OnsetRate * 60 / 70)
+        const scores = new Float32Array(maxLag + 2)
+        for (let lag = minLag; lag <= maxLag + 1; lag++) {
+            let sum = 0
+            for (let frame = lag; frame < frames; frame++) {sum += onset[frame] * onset[frame - lag]}
+            // a gentle preference for the tempos most music has
+            const bpm = OnsetRate * 60 / lag
+            scores[lag] = sum / (frames - lag) * Math.exp(-0.5 * (Math.log2(bpm / 120) / 0.9) ** 2)
+        }
+        let best = minLag
+        for (let lag = minLag; lag <= maxLag; lag++) {if (scores[lag] > scores[best]) {best = lag}}
+        if (scores[best] <= 0) {return null}
+        // parabolic refinement between neighbouring lags
+        const left = best > minLag ? scores[best - 1] : scores[best]
+        const right = scores[best + 1]
+        const bend = left - 2 * scores[best] + right
+        const lag = best + (bend < 0 ? 0.5 * (left - right) / bend : 0)
+        const period = lag / OnsetRate
+        let bestPhase = 0, bestSum = -1
+        for (let phase = 0; phase < Math.ceil(lag); phase++) {
+            let sum = 0
+            for (let beat = phase; beat < frames; beat += lag) {sum += onset[Math.round(beat)] ?? 0}
+            if (sum > bestSum) {
+                bestSum = sum
+                bestPhase = phase
+            }
+        }
+        return {bpm: 60 / period, period, first: bestPhase / OnsetRate}
     }
 }
 

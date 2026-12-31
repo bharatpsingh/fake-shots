@@ -2,13 +2,14 @@ import {clamp, Lifecycle, Nullable} from "@opendaw/lib-std"
 import {Events} from "@opendaw/lib-dom"
 import {createElement} from "@opendaw/lib-jsx"
 import {FrameRates, Key, Preset, Presets} from "@/animation"
-import {ChannelGroups, NumberKey} from "@/params"
+import {ChannelGroups, channelLabel, NumberKey} from "@/params"
 import {Motion, Motions, Studio} from "@/studio"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio }
 
 type Row =
     | { kind: "summary" }
+    | { kind: "audio" }
     | { kind: "group", name: string, channels: ReadonlyArray<NumberKey> }
     | { kind: "channel", channel: NumberKey, label: string, color: string }
 
@@ -20,6 +21,7 @@ type Drag =
     | { kind: "move", x: number, y: number, originals: Map<number, Original>, modal: boolean }
     | { kind: "scale", x: number, originals: Map<number, Original>, modal: boolean }
     | { kind: "handle", channel: NumberKey, key: Key, side: "left" | "right" }
+    | { kind: "audio", part: "slide" | "in" | "out", x: number, offset: number, trimIn: number, trimEnd: number }
 
 type Original = { channel: NumberKey, time: number, value: number }
 
@@ -107,16 +109,101 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         </select>
     )
     const remove = button("Delete", "Delete the selected keys (Delete or X)", () => deleteSelected(), "quiet")
+    const snap = button("♪ Snap to beats", "Keys and the playhead snap to the beats of the music", () => studio.snapBeats = !studio.snapBeats, "toggle")
     const dope = button("Dope sheet", "Keys of every channel over time (Tab)", () => setMode("dope"), "segment")
     const graph = button("Graph", "Curves and handles of the shown channels (Tab)", () => setMode("graph"), "segment")
     const undo = button("↶", "Undo (Ctrl + Z)", () => studio.undo(), "icon")
     const redo = button("↷", "Redo (Ctrl + Shift + Z)", () => studio.redo(), "icon")
+    // the selected key, typed exactly
+    const inspectorLabel: HTMLElement = <span className="inspector-label"/>
+    const keyTime: HTMLInputElement = (
+        <input type="number" step="1" aria-label="Key time" title="Time of the selected key, in frames or seconds" onchange={() => {
+            const ref = selectedRef()
+            if (ref === null || !Number.isFinite(keyTime.valueAsNumber)) {return}
+            const seconds = frames ? keyTime.valueAsNumber / animation.fps : keyTime.valueAsNumber
+            animation.transform(new Map([[ref.key.id, {time: seconds}]]))
+            animation.settle(new Set([ref.key.id]))
+        }}/>
+    )
+    const keyValue: HTMLInputElement = (
+        <input type="number" step="any" aria-label="Key value" title="Value of the selected key" onchange={() => {
+            const ref = selectedRef()
+            if (ref === null || !Number.isFinite(keyValue.valueAsNumber)) {return}
+            animation.transform(new Map([[ref.key.id, {value: keyValue.valueAsNumber}]]))
+        }}/>
+    )
+    const inspector: HTMLElement = (
+        <div className="inspector">{inspectorLabel}
+            <label>{frames ? "Frame" : "Time"}{keyTime}</label>
+            <label>Value{keyValue}</label>
+        </div>
+    )
+    const selectedRef = () => {
+        if (selection.size !== 1) {return null}
+        const [id] = selection
+        return animation.allKeys().find(({key}) => key.id === id) ?? null
+    }
+    const help: HTMLElement = (
+        <div className="help">
+            <h3>Shortcuts</h3>
+            <dl>
+                <dt>Space</dt><dd>Play or stop</dd>
+                <dt>J K L</dt><dd>Backwards, stop, forwards (again for faster)</dd>
+                <dt>← →</dt><dd>One frame, with Shift to the range ends</dd>
+                <dt>↑ ↓</dt><dd>Next or previous key</dd>
+                <dt>I</dt><dd>Key every number at the playhead</dd>
+                <dt>◆</dt><dd>Next to a slider: key it, again to remove</dd>
+                <dt>Click, Shift, drag</dt><dd>Select keys, add to the selection, box select</dd>
+                <dt>G / S</dt><dd>Grab or scale the selected keys, click to confirm, Esc cancels</dd>
+                <dt>T</dt><dd>Interpolation of the selected keys</dd>
+                <dt>Delete / X</dt><dd>Delete the selected keys</dd>
+                <dt>Ctrl C / V</dt><dd>Copy keys, paste at the playhead</dd>
+                <dt>Ctrl A</dt><dd>Select all keys</dd>
+                <dt>Ctrl Z / Shift Z</dt><dd>Undo, redo</dd>
+                <dt>Tab</dt><dd>Dope sheet or graph</dd>
+                <dt>N</dt><dd>Graph: normalized or real values</dd>
+                <dt>Alt + drag</dt><dd>Graph: break a handle, dope sheet: pan</dd>
+                <dt>Wheel</dt><dd>Zoom time (Ctrl in the dope sheet), Shift pans</dd>
+                <dt>Home</dt><dd>Show everything</dd>
+                <dt>Ruler</dt><dd>Click to scrub, drag the triangles to set the range, double-click to reset it</dd>
+            </dl>
+            <p>Click the editor first, so the keys there react.</p>
+        </div>
+    )
+    help.hidden = true
+    const toggleHelp = () => {
+        help.hidden = !help.hidden
+        helpButton.classList.toggle("on", !help.hidden)
+    }
+    const helpButton = button("?", "Shortcuts (?)", () => toggleHelp(), "icon")
+    const fresh = button("New project", "Start over: no keys, default look, no background or music. Saved looks stay.", async () => {
+        if (window.confirm("Start a new project? Keys, background and music are cleared. Your saved looks stay, and Ctrl + Z brings the keys back.")) {
+            await studio.newProject()
+            selection.clear()
+            frameAll()
+        }
+    }, "quiet")
     const project: HTMLInputElement = (
         <input type="file" accept=".json,application/json" onchange={async () => {
             await studio.openProject(project.files?.[0])
             project.value = ""
             frameAll()
         }}/>
+    )
+    project.hidden = true
+    const projectMenu: HTMLSelectElement = (
+        <select aria-label="Project" title="Start, save or open a project" onchange={() => {
+            const choice = projectMenu.value
+            projectMenu.value = ""
+            if (choice === "new") {fresh.click()}
+            if (choice === "save") {Studio.download(studio.projectFile(), "fake-shots-project.json")}
+            if (choice === "open") {project.click()}
+        }}>
+            <option value="">Project</option>
+            <option value="new">New project</option>
+            <option value="save">Save project</option>
+            <option value="open">Open project…</option>
+        </select>
     )
 
     // --- canvas
@@ -133,15 +220,16 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 <label className="length">Length{duration}s</label>
                 {fps}{loop}
                 <span className="gap"/>
-                <div className="group">{record}{keyAll}{interpolation}{motion}{remove}</div>
+                <div className="group">{record}{keyAll}{interpolation}{motion}{remove}{snap}</div>
+                {inspector}
                 <span className="gap"/>
                 <div className="segmented">{dope}{graph}</div>
-                <div className="group">{undo}{redo}</div>
-                <button className="quiet" title="Save keys, look and layer timing as a file"
-                        onclick={() => Studio.download(studio.projectFile(), "fake-shots-project.json")}>Save project</button>
-                <label className="file quiet" title="Open a saved project file">Open project{project}</label>
+                <div className="group">{undo}{redo}{helpButton}</div>
+                {projectMenu}
             </div>
             {view}
+            {help}
+            {project}
         </section>
     )
     try {section.style.setProperty("--editor-height", `${Number(localStorage.getItem(StorageKey)) || 200}px`)} catch (_) {/* optional */}
@@ -160,6 +248,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
 
     const rows = (): Array<Row> => {
         const result: Array<Row> = [{kind: "summary"}]
+        if (studio.audio !== null) {result.push({kind: "audio"})}
         let color = 0
         for (const {name, channels} of ChannelGroups) {
             const animated = channels.filter(([channel]) => animation.isAnimated(channel))
@@ -173,7 +262,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         return result
     }
     const rowChannels = (row: Row): ReadonlyArray<NumberKey> =>
-        row.kind === "summary" ? animation.animatedKeys : row.kind === "group" ? row.channels : [row.channel]
+        row.kind === "summary" ? animation.animatedKeys : row.kind === "group" ? row.channels : row.kind === "channel" ? [row.channel] : []
     const rowY = (index: number) => Ruler + index * RowHeight - scroll
     const rowAt = (y: number) => Math.floor((y - Ruler + scroll) / RowHeight)
     const colorOf = (channel: NumberKey): string => {
@@ -364,6 +453,17 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             context.lineTo(x, h)
             context.stroke()
         }
+        // beats of the music, bars stronger
+        if (pixelsPerSecond() * (studio.audio?.beats?.period ?? 0) > 6) {
+            for (const [time, downbeat] of studio.beatsBetween(viewStart, viewEnd)) {
+                const x = Math.round(timeToX(time)) + 0.5
+                context.strokeStyle = downbeat ? "#7ab8ff80" : "#7ab8ff33"
+                context.beginPath()
+                context.moveTo(x, Ruler)
+                context.lineTo(x, h)
+                context.stroke()
+            }
+        }
         // the scene ends here
         const endX = Math.round(timeToX(animation.duration)) + 0.5
         context.strokeStyle = "#ffffff26"
@@ -377,7 +477,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     const drawWaveform = (h: number) => {
         const track = studio.audio
         if (track === null) {return}
-        const {offset, muted} = studio.audioSettings
+        const settings = studio.audioSettings
+        const {muted} = settings
         const middle = Ruler + (h - Ruler) / 2
         const scale = (h - Ruler) * 0.42
         context.fillStyle = muted ? "#ffffff0a" : "#7ab8ff24"
@@ -386,7 +487,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         const points: Array<[number, number]> = []
         for (let x = Gutter; x <= width(); x += 1) {
             const seconds = xToTime(x)
-            const peak = Math.max(track.peakAt(seconds, offset), track.peakAt(seconds + 0.5 / pixelsPerSecond(), offset))
+            const peak = Math.max(track.peakAt(settings, seconds), track.peakAt(settings, seconds + 0.5 / pixelsPerSecond()))
             points.push([x, peak * scale])
         }
         for (const [x, peak] of points) {context.lineTo(x, middle - peak)}
@@ -449,7 +550,10 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 context.fillStyle = "#1c2124"
                 context.fillRect(0, y, Gutter, RowHeight)
             }
-            if (row.kind === "summary") {
+            if (row.kind === "audio") {
+                context.fillStyle = "#7ab8ff"
+                context.fillText(`♪  ${studio.audio?.name ?? "Music"}`.slice(0, 24), 12, middle)
+            } else if (row.kind === "summary") {
                 context.fillStyle = "#e6eaec"
                 context.fillText(mode === "dope" ? "Summary" : "All channels", 12, middle)
             } else if (row.kind === "group") {
@@ -477,6 +581,10 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             const y = rowY(index)
             if (y + RowHeight < Ruler || y > h) {return}
             const middle = y + RowHeight / 2
+            if (row.kind === "audio") {
+                drawAudioClip(y)
+                return
+            }
             const byFrame = rowFrames(row)
             // holds: a bar between two keys of a channel with the same value
             if (row.kind === "channel") {
@@ -496,6 +604,38 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 diamond(x, middle, size, fill, "#0b0d0e")
             }
         })
+    }
+
+    /** The music as a clip: drag it to slide, drag its edges to trim. */
+    const drawAudioClip = (y: number) => {
+        const track = studio.audio
+        if (track === null) {return}
+        const settings = studio.audioSettings
+        const [start, end] = track.clip(settings)
+        const x0 = Math.max(Gutter, timeToX(start))
+        const x1 = Math.min(width(), Number.isFinite(end) ? timeToX(end) : width())
+        if (x1 <= x0) {return}
+        context.fillStyle = settings.muted ? "#2a2f33" : "#1d3550"
+        context.beginPath()
+        context.roundRect(x0, y + 2, x1 - x0, RowHeight - 4, 4)
+        context.fill()
+        context.fillStyle = settings.muted ? "#5d676c" : "#7ab8ff"
+        const middle = y + RowHeight / 2
+        for (let x = Math.ceil(x0); x < x1; x++) {
+            const peak = track.peakAt(settings, xToTime(x)) * (RowHeight / 2 - 4)
+            context.fillRect(x, middle - peak, 1, peak * 2 || 1)
+        }
+        // trim handles
+        context.fillStyle = "#e6eaec"
+        if (timeToX(start) >= Gutter) {context.fillRect(timeToX(start), y + 2, 2, RowHeight - 4)}
+        if (Number.isFinite(end) && timeToX(end) <= width()) {context.fillRect(timeToX(end) - 2, y + 2, 2, RowHeight - 4)}
+        if (settings.loop) {
+            const length = track.trimEnd(settings) - Math.min(settings.trimIn, track.duration)
+            context.fillStyle = "#e6eaec66"
+            for (let loop = start + length; loop < viewEnd && length > 0.05; loop += length) {
+                context.fillRect(timeToX(loop), y + 4, 1, RowHeight - 8)
+            }
+        }
     }
 
     const drawGraph = () => {
@@ -577,6 +717,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         | { kind: "gutter", row: number, remove: boolean }
         | { kind: "keys", keys: Array<Key> }
         | { kind: "handle", channel: NumberKey, key: Key, side: "left" | "right" }
+        | { kind: "audio", part: "slide" | "in" | "out" }
         | { kind: "empty" }
 
     const hitTest = (x: number, y: number): Hit => {
@@ -590,6 +731,15 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         if (mode === "dope") {
             const row = rows()[rowAt(y)]
             if (row === undefined) {return {kind: "empty"}}
+            if (row.kind === "audio") {
+                const track = studio.audio
+                if (track === null) {return {kind: "empty"}}
+                const [start, end] = track.clip(studio.audioSettings)
+                const startX = timeToX(start), endX = Number.isFinite(end) ? timeToX(end) : Number.POSITIVE_INFINITY
+                if (Math.abs(x - startX) < 6) {return {kind: "audio", part: "in"}}
+                if (Math.abs(x - endX) < 6) {return {kind: "audio", part: "out"}}
+                return x > startX && x < endX ? {kind: "audio", part: "slide"} : {kind: "empty"}
+            }
             for (const [frame, keys] of rowFrames(row)) {
                 if (Math.abs(timeToX(frame / animation.fps) - x) <= 7) {return {kind: "keys", keys}}
             }
@@ -631,7 +781,10 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
 
     const applyMove = (current: { x: number, y: number }) => {
         if (drag?.kind !== "move") {return}
-        const dt = animation.snap((current.x - drag.x) / pixelsPerSecond())
+        // the earliest selected key leads, it snaps to a beat or a frame and the others follow
+        const lead = Math.min(...Array.from(drag.originals.values(), ({time}) => time))
+        const raw = lead + (current.x - drag.x) / pixelsPerSecond()
+        const dt = studio.snapTime(raw, 14 / pixelsPerSecond()) - lead
         const changes = new Map<number, { time: number, value?: number }>()
         for (const [id, original] of drag.originals) {
             const change: { time: number, value?: number } = {time: original.time + dt}
@@ -758,6 +911,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         if (document.activeElement !== duration) {duration.value = String(animation.duration)}
         fps.value = String(animation.fps)
         loop.classList.toggle("on", studio.loop)
+        snap.hidden = studio.audio?.beats == null
+        snap.classList.toggle("on", studio.snapBeats)
         record.classList.toggle("on", studio.autoKey)
         keyAll.classList.toggle("dirty", studio.hasUnkeyedChanges)
         interpolation.disabled = selection.size === 0 || studio.isBusy
@@ -766,6 +921,18 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         graph.classList.toggle("on", mode === "graph")
         undo.disabled = studio.isBusy
         redo.disabled = studio.isBusy
+        const ref = selectedRef()
+        inspector.hidden = ref === null
+        if (ref !== null) {
+            inspectorLabel.textContent = channelLabel(ref.channel)
+            const timeLabel = keyTime.parentElement?.firstChild
+            if (timeLabel !== null && timeLabel !== undefined) {timeLabel.textContent = frames ? "Frame" : "Time"}
+            keyTime.step = frames ? "1" : String(1 / animation.fps)
+            if (document.activeElement !== keyTime) {
+                keyTime.value = frames ? String(animation.frameOf(ref.key.time)) : ref.key.time.toFixed(3)
+            }
+            if (document.activeElement !== keyValue) {keyValue.value = String(Math.round(ref.key.value * 10000) / 10000)}
+        }
         redraw()
     }
 
@@ -781,8 +948,9 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             redraw()
         }),
         studio.subscribeState(update),
+        studio.subscribeLayers(update),
         studio.subscribeBusy(busy => {
-            [toStart, back, play, forward, toEnd, duration, fps, record, keyAll, motion, project].forEach(control => control.disabled = busy)
+            [toStart, back, play, forward, toEnd, duration, fps, record, keyAll, motion, project, projectMenu].forEach(control => control.disabled = busy)
             update()
         }),
         Events.subscribe(canvas, "pointerdown", event => {
@@ -806,7 +974,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 case "ruler":
                     studio.setSpeed(0)
                     drag = {kind: "scrub"}
-                    animation.time = animation.snap(clamp(xToTime(point.x), 0, animation.duration))
+                    animation.time = clamp(studio.snapTime(xToTime(point.x), 14 / pixelsPerSecond()), 0, animation.duration)
+                    studio.scrubAudio(animation.time)
                     break
                 case "edge":
                     drag = {kind: "range", edge: hit.edge}
@@ -849,6 +1018,13 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 case "handle":
                     drag = {kind: "handle", channel: hit.channel, key: hit.key, side: hit.side}
                     break
+                case "audio": {
+                    const track = studio.audio
+                    if (track === null) {break}
+                    const settings = studio.audioSettings
+                    drag = {kind: "audio", part: hit.part, x: point.x, offset: settings.offset, trimIn: settings.trimIn, trimEnd: track.trimEnd(settings)}
+                    break
+                }
                 case "empty":
                     drag = {kind: "box", x: point.x, y: point.y, x2: point.x, y2: point.y, add: event.shiftKey}
                     break
@@ -865,8 +1041,23 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             if (drag === null) {return}
             switch (drag.kind) {
                 case "scrub":
-                    animation.time = animation.snap(clamp(xToTime(point.x), 0, animation.duration))
+                    animation.time = clamp(studio.snapTime(xToTime(point.x), 14 / pixelsPerSecond()), 0, animation.duration)
+                    studio.scrubAudio(animation.time)
                     break
+                case "audio": {
+                    const dt = (point.x - drag.x) / pixelsPerSecond()
+                    const track = studio.audio
+                    if (track === null) {break}
+                    if (drag.part === "slide") {
+                        // the clip start snaps to beats of the timeline grid or frames
+                        studio.setAudio({offset: animation.snap(drag.offset + dt)})
+                    } else if (drag.part === "in") {
+                        studio.setAudio({trimIn: clamp(drag.trimIn + dt, 0, drag.trimEnd - 0.05)})
+                    } else {
+                        studio.setAudio({trimOut: clamp(drag.trimEnd + dt, drag.trimIn + 0.05, track.duration)})
+                    }
+                    break
+                }
                 case "range": {
                     const at = xToTime(point.x)
                     if (drag.edge === "start") {animation.setRange(at, animation.end)} else {animation.setRange(animation.start, at)}
@@ -980,6 +1171,14 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 return
             }
             const onCanvas = document.activeElement === canvas
+            if (event.key === "?") {
+                toggleHelp()
+                return
+            }
+            if (event.code === "Escape" && !help.hidden) {
+                toggleHelp()
+                return
+            }
             switch (event.code) {
                 case "Space":
                     event.preventDefault()
