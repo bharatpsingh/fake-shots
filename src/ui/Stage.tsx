@@ -169,6 +169,28 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
         lifecycle.own({terminate: () => sizeObserver.disconnect()})
     }
     updateOutput()
+    // before any picture: one clear next step, nothing else
+    const emptyFile: HTMLInputElement = (
+        <input type="file" accept="image/*,video/*,.mp4,.m4v,.mov,.webm" onchange={async () => {
+            await studio.loadFile("plugin", emptyFile.files?.[0])
+            emptyFile.value = ""
+        }}/>
+    )
+    const empty: HTMLElement = (
+        <div className="empty-stage">
+            <p>Drop your plugin screenshot or a screen recording here</p>
+            <label className="file cta">Open image or video{emptyFile}</label>
+        </div>
+    )
+    const updateEmpty = () => {
+        const none = studio.media("plugin") === null
+        empty.hidden = !none
+        outputBar.hidden = none
+        hud.hidden = none
+        if (none && message.textContent === "Loading") {message.textContent = ""}
+    }
+    lifecycle.own(studio.subscribeLayers(updateEmpty))
+    updateEmpty()
     const element: HTMLElement = (
         <main className="stage">
             {canvas}
@@ -178,6 +200,7 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
             {hud}
             {outputBar}
             {message}
+            {empty}
             <button className="show" onclick={onToggleFocus}>Show interface</button>
         </main>
     )

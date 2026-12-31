@@ -36,7 +36,7 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
     const element: HTMLElement = (
         <header className="topbar">
             <div className="brand">
-                <span className="wordmark">FAKE SHOTS</span>
+                <span className="wordmark">SHOTMESH</span>
                 <span className="divider"/>
                 {name}
             </div>

@@ -9,7 +9,8 @@ import {AudioTrackConfig, Container, MediaWriter} from "@/writer"
 import {FrameArchive} from "@/archive"
 import {GifLongSide, GifWriter} from "@/gif"
 import {Defaults, NumberKey, NumberKeys, OverlayCount, overlayKey, Params, sanitize, shaken, Values} from "@/params"
-import {renderText, sanitizeText, TextSpec} from "@/text"
+import {drawText, renderText, sanitizeText, TextSpec} from "@/text"
+import {modulate, Modulator, sanitizeModulators} from "@/modulate"
 import {MediaStore, StoredFile} from "@/storage"
 import {Placement, Renderer, Slot, RevealDirection, RevealDirections} from "@/renderer"
 
@@ -38,10 +39,16 @@ export const LayerMoves: ReadonlyArray<readonly [LayerMove, string]> = [
 ]
 
 /** One-click camera moves, written as keys from the playhead to the end of the play range. */
-export type Motion = "pushIn" | "pullOut" | "orbit" | "rackFocus" | "parallax" | "lightSweep" | "tiltReveal"
+export type Motion = "pushIn" | "pullOut" | "orbit" | "orbitFocus" | "dollyZoom" | "rackFocus" | "parallax" | "lightSweep"
+    | "rimSweep" | "tiltReveal" | "flash" | "dip" | "whip"
 export const Motions: ReadonlyArray<readonly [Motion, string]> = [
-    ["pushIn", "Push in"], ["pullOut", "Pull out"], ["orbit", "Orbit"], ["rackFocus", "Rack focus"],
-    ["parallax", "Parallax slide"], ["lightSweep", "Light sweep"], ["tiltReveal", "Tilt reveal"]
+    ["pushIn", "Push in"], ["pullOut", "Pull out"], ["orbit", "Orbit"], ["orbitFocus", "Orbit around focus"],
+    ["dollyZoom", "Dolly zoom"], ["rackFocus", "Rack focus"], ["parallax", "Parallax slide"], ["lightSweep", "Light sweep"],
+    ["rimSweep", "Rim light sweep"], ["tiltReveal", "Tilt reveal"]
+]
+/** Short accents at the playhead, for cuts between camera setups */
+export const Transitions: ReadonlyArray<readonly [Motion, string]> = [
+    ["flash", "Flash cut"], ["dip", "Dip to black"], ["whip", "Whip pan"]
 ]
 
 const ProjectType = "fake-shots-project"
@@ -70,6 +77,12 @@ export class Studio {
     #lastFrame: number = 0
     #fillTipShown: boolean = false
     #snapBeats: boolean = false
+    #modulators: Array<Modulator> = sanitizeModulators(null)
+    #rampTable: Float64Array | null = null
+
+    // text layers typing on by words or letters: a canvas each, redrawn when their Reveal changes
+    readonly #textCanvases: Array<{ canvas: HTMLCanvasElement, progress: number }> =
+        Array.from({length: OverlayCount}, () => ({canvas: document.createElement("canvas"), progress: Number.NaN}))
     readonly #overlays: Array<{ media: Nullable<Media>, state: OverlayState }> =
         Array.from({length: OverlayCount}, () => ({media: null, state: {...DefaultOverlay, timing: {...DefaultTiming}}}))
     #selectedOverlay: number = -1
@@ -105,6 +118,7 @@ export class Studio {
         // moving the playhead shows the animated look, edits in between stay until the next move
         this.animation.subscribeTime(time => this.#apply(time))
         this.animation.subscribeChanges(() => {
+            this.#rampTable = null
             if (!this.playing) {this.#apply(this.animation.time)}
             this.history.touch()
             this.#state.notify(this)
@@ -174,13 +188,18 @@ export class Studio {
 
     /** True if a number differs from what its keys say at the playhead, so keying it would change something. */
     isChanged(channel: NumberKey): boolean {
-        const value = this.animation.valueAt(channel, this.animation.time)
+        const time = this.animation.time
+        const value = this.animation.valueAt(channel, channel === "tspeed" || channel === "vol" ? time : this.sceneTime(time))
         return value !== null && Math.abs(value - this.params.values[channel]) > 1e-6
     }
 
     get hasUnkeyedChanges(): boolean {return this.animation.animatedKeys.some(channel => this.isChanged(channel))}
 
     applyMotion(motion: Motion): void {
+        if (motion === "flash" || motion === "dip" || motion === "whip") {
+            this.#applyTransition(motion)
+            return
+        }
         this.#tipFill()
         const {animation, params} = this
         const values = params.values
@@ -211,6 +230,18 @@ export class Studio {
             case "lightSweep":
                 moves.push(["lx", -0.1, 1.1])
                 break
+            case "orbitFocus":
+                // looking at the focus point, so the turn circles around it
+                moves.push(["x", values.fx, values.fx], ["y", values.fy, values.fy], ["yaw", angle(values.yaw - 25), angle(values.yaw + 25)])
+                break
+            case "dollyZoom":
+                // the picture keeps its size while the perspective stretches: the Vertigo effect
+                moves.push(["fov", 14, 62])
+                break
+            case "rimSweep":
+                moves.push(["rimx", -0.1, 1.1])
+                if (values.rimpow < 0.5) {params.update({rimpow: 1.2})}
+                break
             case "tiltReveal":
                 moves.push(["pitch", angle(values.pitch - 18), values.pitch], ["zoom", values.zoom * 0.85, values.zoom])
                 break
@@ -224,6 +255,27 @@ export class Studio {
         if (!this.params.values.fill) {
             this.showMessage(`${Motions.find(([kind]) => kind === motion)?.[1]} keyed from ${from.toFixed(2)} s to ${to.toFixed(2)} s.`)
         }
+    }
+
+    /** A quick accent centred on the playhead: hides a cut between two camera setups keyed with Constant */
+    #applyTransition(kind: "flash" | "dip" | "whip"): void {
+        const {animation, params} = this
+        const at = animation.snap(animation.time)
+        const clampTime = (time: number) => animation.snap(Math.max(0, Math.min(animation.duration, time)))
+        if (kind === "whip") {
+            const {yaw, x} = params.values
+            animation.setKeys([["yaw", yaw], ["x", x]], clampTime(at - 0.15))
+            animation.setKeys([["yaw", Math.max(-65, Math.min(65, yaw + 30))], ["x", x + 0.25]], at)
+            animation.setKeys([["yaw", yaw], ["x", x]], clampTime(at + 0.15))
+            this.showMessage("Whip pan keyed around the playhead. Render with motion blur on for the smear.")
+            return
+        }
+        const channel = kind === "flash" ? "flash" : "dip"
+        const lead = kind === "flash" ? 0.08 : 0.3, tail = kind === "flash" ? 0.3 : 0.3
+        animation.setKeys([[channel, 0]], clampTime(at - lead))
+        animation.setKeys([[channel, 1]], at)
+        animation.setKeys([[channel, 0]], clampTime(at + tail))
+        this.showMessage(`${kind === "flash" ? "Flash" : "Dip to black"} keyed around ${at.toFixed(2)} s. Cut the camera here with Constant keys.`)
     }
 
     /** Once per visit: filling the frame fights big camera moves, a background is the better way. */
@@ -260,7 +312,11 @@ export class Studio {
             this.#overlays[index].state = {...DefaultOverlay, timing: {...DefaultTiming}}
         }
         await MediaStore.remove("plugin")
-        await this.loadUrl("plugin", "./ui.webp", "Example")
+        // starts empty: the stage asks for your own screenshot
+        this.#media.plugin?.dispose()
+        this.#media.plugin = null
+        this.renderer?.clearImage()
+        this.#layers.notify(this)
         this.history.commit()
         this.#saveSettings()
         this.showMessage("New project. Your saved looks are kept, Ctrl + Z brings the keys back.")
@@ -478,7 +534,7 @@ export class Studio {
             try {
                 localStorage.setItem(SettingsKey, JSON.stringify({
                     timing: this.#timing, audio: this.#audioSettings, overlays: this.#overlays.map(({state}) => state),
-                    markers: this.#markers, name: this.#projectName
+                    markers: this.#markers, name: this.#projectName, modulators: this.#modulators
                 }))
             } catch (_) {/* storage is optional */}
         }, 300)
@@ -495,6 +551,7 @@ export class Studio {
             const overlays = Array.isArray(data.overlays) ? data.overlays : []
             this.#overlays.forEach((slot, index) => slot.state = sanitizeOverlay(overlays[index]))
             this.#markers = Studio.#sanitizeMarkers(data.markers)
+            this.#modulators = sanitizeModulators(data.modulators)
             if (typeof data.name === "string" && data.name.trim() !== "") {this.#projectName = data.name.slice(0, 80)}
         } catch (_) {/* storage is optional */}
     }
@@ -564,6 +621,81 @@ export class Studio {
         this.#layers.notify(this)
     }
 
+    // --- what moves by itself: wiggles, the music, the speed ramp
+
+    get modulators(): ReadonlyArray<Readonly<Modulator>> {return this.#modulators}
+
+    setModulator(index: number, change: Partial<Modulator>): void {
+        this.#modulators[index] = sanitizeModulators(this.#modulators.map((entry, at) => at === index ? {...entry, ...change} : entry))[index]
+        this.renderer?.restart()
+        this.#saveSettings()
+        this.#state.notify(this)
+    }
+
+    get hasModulation(): boolean {return this.#modulators.some(({target, amount}) => target !== "" && amount > 0)}
+
+    /** How loud the music is at a timeline time, 0 to 1, rising at once and falling over a fifth of a second */
+    musicLevel(time: number): number {
+        const track = this.#audio
+        if (track === null || this.#audioSettings.muted) {return 0}
+        const peak = track.loudest
+        if (peak <= 0) {return 0}
+        let level = 0
+        for (let back = 0; back <= 0.2; back += 0.01) {
+            level = Math.max(level, track.peakAt(this.#audioSettings, time - back) * Math.exp(-back / 0.08))
+        }
+        return Math.min(1, level / peak)
+    }
+
+    /**
+     * The timeline time the keys are read at: a speed ramp below one slows the camera into slow motion,
+     * above one speeds it up. It is the running total of the speed, so slowing down never jumps.
+     */
+    sceneTime(time: number): number {
+        const {animation} = this
+        if (!animation.isAnimated("tspeed")) {return this.params.values.tspeed === 1 ? time : time * this.params.values.tspeed}
+        const step = 1 / 240
+        if (this.#rampTable === null) {
+            const count = Math.ceil(animation.duration / step) + 2
+            const table = new Float64Array(count)
+            for (let index = 1; index < count; index++) {
+                const speed = animation.valueAt("tspeed", (index - 0.5) * step) ?? 1
+                table[index] = table[index - 1] + Math.max(0.01, speed) * step
+            }
+            this.#rampTable = table
+        }
+        const table = this.#rampTable
+        const at = Math.max(0, time / step), index = Math.min(table.length - 2, Math.floor(at))
+        return table[index] + (table[index + 1] - table[index]) * (at - index)
+    }
+
+    /** The keyed look at a timeline time, through the speed ramp; volume and the ramp itself run in real time */
+    keyedAt(base: Readonly<Values>, time: number): Values {
+        const values = this.animation.valuesAt(base, this.sceneTime(time))
+        for (const channel of ["tspeed", "vol"] as const) {
+            const value = this.animation.valueAt(channel, time)
+            if (value !== null) {values[channel] = value}
+        }
+        return values
+    }
+
+    /** What the camera finally sees: the keyed look plus shake, wiggles and the music */
+    #finalAt(values: Readonly<Values>, time: number): Readonly<Values> {
+        return shaken(modulate(values, this.#modulators, time, at => this.musicLevel(at)), time)
+    }
+
+    /** Draws a text layer partly typed on when its Reveal goes by words or letters */
+    #typeText(renderer: Renderer, index: number, values: Readonly<Values>): void {
+        const {media, state} = this.#overlays[index]
+        if (media === null || state.text === null || (state.reveal !== "words" && state.reveal !== "letters")) {return}
+        const slot = this.#textCanvases[index]
+        const progress = Math.max(0, Math.min(1, values[overlayKey(index, "w")]))
+        if (Math.abs(progress - slot.progress) < 1e-4) {return}
+        slot.progress = progress
+        drawText(slot.canvas, state.text, progress, state.reveal)
+        renderer.setOverlay(index, slot.canvas, slot.canvas.width, slot.canvas.height)
+    }
+
     /** A line or a few of text as a layer, in the first free slot */
     async addText(spec: TextSpec): Promise<void> {
         const index = this.freeOverlay
@@ -630,6 +762,9 @@ export class Studio {
         const slot = this.#overlays[index]
         slot.state = sanitizeOverlay({...slot.state, ...state, timing: {...slot.state.timing, ...state.timing}})
         if (slot.media !== null) {slot.media.timing = slot.state.timing}
+        // a new reveal mode draws the layer afresh, whole or typed on
+        slot.media?.invalidate()
+        this.#textCanvases[index].progress = Number.NaN
         this.renderer?.restart()
         this.history.touch()
         this.#saveSettings()
@@ -694,7 +829,7 @@ export class Studio {
         }
         for (let pass = 0; pass < Math.floor(this.#passesPerFrame); pass++) {
             if (!renderer.hasImage || renderer.isComplete) {return}
-            renderer.render(shaken(this.params.values, this.animation.time))
+            renderer.render(this.#finalAt(this.params.values, this.animation.time))
         }
     }
 
@@ -793,7 +928,6 @@ export class Studio {
         if (plugin !== null) {
             await this.#load("plugin", () => Media.fromBlob(plugin.blob, plugin.name))
         }
-        if (this.#media.plugin === null) {await this.loadUrl("plugin", "./ui.webp", "Example")}
         if (background !== null) {await this.#load("background", () => Media.fromBlob(background.blob, background.name))}
         for (let index = 0; index < OverlayCount; index++) {
             const stored = await MediaStore.load(overlaySlot(index))
@@ -863,7 +997,7 @@ export class Studio {
             }
             animation.time = next
             // the handheld shake moves with time even when nothing is keyed
-            if (this.params.values.shake > 0) {renderer.restart()}
+            if (this.params.values.shake > 0 || this.hasModulation) {renderer.restart()}
         }
         this.#lastTick = now
         for (const slot of ["plugin", "background"] as const) {
@@ -876,7 +1010,11 @@ export class Studio {
             renderer.setOverlayState(index, state.placement, state.visible, state.reveal)
             if (media === null) {return}
             const source = media.frame(animation.time, this.#speed === 1)
-            if (source !== null) {renderer.setOverlay(index, source, media.width, media.height)}
+            if (source !== null) {
+                renderer.setOverlay(index, source, media.width, media.height)
+                this.#textCanvases[index].progress = Number.NaN
+            }
+            this.#typeText(renderer, index, this.params.values)
         })
     }
 
@@ -886,8 +1024,9 @@ export class Studio {
         if (animation.isEmpty) {return}
         const update: Partial<Values> = {}
         let changed = false
+        const scene = this.sceneTime(time)
         for (const channel of animation.animatedKeys) {
-            const value = animation.valueAt(channel, time)
+            const value = animation.valueAt(channel, channel === "tspeed" || channel === "vol" ? time : scene)
             if (value !== null && Math.abs(value - params.values[channel]) > 1e-9) {
                 update[channel] = value
                 changed = true
@@ -947,7 +1086,8 @@ export class Studio {
     projectFile(): Blob {
         return new Blob([JSON.stringify({
             type: ProjectType, version: 3, name: this.#projectName, values: this.params.values, animation: this.animation.toJSON(),
-            timing: this.#timing, audio: this.#audioSettings, overlays: this.#overlays.map(({state}) => state), markers: this.#markers
+            timing: this.#timing, audio: this.#audioSettings, overlays: this.#overlays.map(({state}) => state), markers: this.#markers,
+            modulators: this.#modulators
         }, null, 2)], {type: "application/json"})
     }
 
@@ -960,11 +1100,13 @@ export class Studio {
             this.#restore({values: data.values, animation: data.animation ?? data.timeline, timing: data.timing, audio: data.audio,
                 overlays: data.overlays, markers: data.markers})
             if (typeof data.name === "string" && data.name.trim() !== "") {this.projectName = data.name}
+            this.#modulators = sanitizeModulators(data.modulators)
+            this.#saveSettings()
             this.history.commit()
             this.showMessage("Project opened. Pictures, videos and audio are not part of it, add them again if needed.")
         } catch (reason) {
             console.warn(reason)
-            this.showMessage("That is not a Fake Shots project file.")
+            this.showMessage("That is not a Shotmesh project file.")
         }
     }
 
@@ -980,7 +1122,7 @@ export class Studio {
             renderer.restart()
             let blob: Nullable<Blob> = null
             for (let pass = 1; pass <= Renderer.Passes; pass++) {
-                renderer.render(shaken(this.params.values, this.animation.time))
+                renderer.render(this.#finalAt(this.params.values, this.animation.time))
                 if (pass === Renderer.Passes) {
                     // must be requested in the same task as the draw call, the drawing buffer is not preserved
                     blob = await new Promise<Nullable<Blob>>(resolve => this.canvas.toBlob(resolve, "image/png"))
@@ -1039,7 +1181,7 @@ export class Studio {
             const track = this.#audioSettings.muted || format === "gif" ? null : this.#audio
             const sound = track === null ? null
                 : await track.render(this.#audioSettings, start, start + frameCount / fps, 48000, time => this.audioLevel(time))
-            if (sound !== null && archive !== null) {await archive.add("fake-shot-audio.wav", toWav(sound))}
+            if (sound !== null && archive !== null) {await archive.add("shotmesh-audio.wav", toWav(sound))}
             let extension: string = format
             let note = side < longSide ? ` GIFs stop at ${GifLongSide} px, larger ones get huge.` : ""
             if (format === "gif") {
@@ -1062,7 +1204,7 @@ export class Studio {
                 const audioConfig: Nullable<AudioTrackConfig> = sound === null ? null
                     : container === "webm" ? await Studio.#opusConfig() : await Studio.#audioConfig()
                 if (sound !== null && audioConfig === null) {
-                    Studio.download(toWav(sound), "fake-shot-audio.wav")
+                    Studio.download(toWav(sound), "shotmesh-audio.wav")
                     note += " This browser cannot encode audio, the music is saved as a separate WAV file."
                 }
                 const target = writer = await MediaWriter.create(container, config.codec, fps, audioConfig)
@@ -1080,6 +1222,7 @@ export class Studio {
             for (let index = 0; index < frameCount && !this.#cancelled; index++) {
                 const time = start + index / fps
                 const base = this.params.values
+                const frameValues = this.keyedAt(base, time)
                 for (const slot of ["plugin", "background"] as const) {
                     const media = this.#media[slot]
                     if (media !== null) {renderer.setSource(slot, await media.frameAt(time), media.width, media.height)}
@@ -1088,13 +1231,14 @@ export class Studio {
                     const {media, state} = this.#overlays[layer]
                     renderer.setOverlayState(layer, state.placement, state.visible, state.reveal)
                     if (media !== null && media.isAnimated) {renderer.setOverlay(layer, await media.frameAt(time), media.width, media.height)}
+                    this.#typeText(renderer, layer, frameValues)
                 }
                 renderer.restart()
                 let png: Nullable<Promise<Nullable<Blob>>> = null
                 for (let pass = 1; pass <= passes; pass++) {
                     // centred on the frame, half of a 180° shutter before and after it
                     const offset = ((pass - 0.5) / passes - 0.5) * shutter / 360 / fps
-                    renderer.render(shaken(animation.valuesAt(base, time + offset), time + offset), index + 1)
+                    renderer.render(this.#finalAt(this.keyedAt(base, time + offset), time + offset), index + 1)
                     if (pass === passes) {
                         // captured in the same task as the draw call, the drawing buffer is not preserved
                         if (encoder !== null) {
@@ -1115,7 +1259,7 @@ export class Studio {
                 if (png !== null && archive !== null) {
                     const blob = await png
                     if (blob === null) {throw new Error("The canvas is too large")}
-                    await archive.add(`fake-shot-${String(index).padStart(5, "0")}.png`, blob)
+                    await archive.add(`shotmesh-${String(index).padStart(5, "0")}.png`, blob)
                 }
                 while (encoder !== null && encoder.encodeQueueSize > 2) {
                     await new Promise(resolve => setTimeout(resolve, 5))

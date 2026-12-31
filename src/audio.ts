@@ -42,6 +42,8 @@ export class AudioTrack {
     /** Loudest sample of each slice, all channels together */
     readonly peaks: Float32Array
     readonly beats: Nullable<Beats>
+    /** The loudest peak of the whole song, music-driven settings measure against it */
+    readonly loudest: number
 
     private constructor(readonly name: string, readonly buffer: AudioBuffer) {
         const step = Math.max(1, Math.floor(buffer.sampleRate / PeaksPerSecond))
@@ -60,6 +62,9 @@ export class AudioTrack {
             }
         }
         this.peaks = peaks
+        let loudest = 0
+        for (const peak of peaks) {if (peak > loudest) {loudest = peak}}
+        this.loudest = loudest
         this.beats = AudioTrack.#detectBeats(buffer)
     }
 

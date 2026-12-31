@@ -36,7 +36,7 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
     const open = row("upload", "New shot from an image or video", "PNG, JPG, WebP, GIF, MP4 or WebM. Dropping a file anywhere works too",
         () => Actions.run("open"))
     const record = row("record", "Record a window", "Use your plugin while it records, the take becomes the picture", () => Actions.run("record"))
-    const project = row("picture", "Open a saved project", "A .json file saved from Fake Shots", () => Actions.run("open-project"))
+    const project = row("picture", "Open a saved project", "A .json file saved from Shotmesh or Fake Shots", () => Actions.run("open-project"))
     const show: HTMLInputElement = (
         <input type="checkbox" onchange={() => {
             try {localStorage.setItem(HideStorage, show.checked ? "0" : "1")} catch (_) {/* optional */}
@@ -44,14 +44,14 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
     )
     const element: HTMLElement = (
         <div className="start">
-            <div className="start-card" role="dialog" aria-label="Welcome to Fake Shots">
+            <div className="start-card" role="dialog" aria-label="Welcome to Shotmesh">
                 <div className="start-intro">
-                    <h1>Fake Shots</h1>
+                    <h1>Shotmesh</h1>
                     <p className="start-lede">Tilted macro shots of your interface, with real lens blur and light,
                         animated to music and rendered to video in your browser.</p>
                     <p className="start-credit">
-                        This version is built by <strong>GUIMESH</strong>, with animation, audio, layers and video export,
-                        on top of the original <a href="https://github.com/andremichelle/fake-shots" target="_blank" rel="noopener">Fake Shots</a> lens
+                        Shotmesh is made by <strong>GUIMESH</strong>: animation, text, audio, layers and video export,
+                        built on the <a href="https://github.com/andremichelle/fake-shots" target="_blank" rel="noopener">Fake Shots</a> lens
                         renderer by <a href="https://github.com/andremichelle" target="_blank" rel="noopener">André Michelle</a>.
                     </p>
                     <p className="start-keys"><kbd>Ctrl</kbd> <kbd>K</kbd> finds any command, <kbd>?</kbd> lists the shortcuts</p>
@@ -77,7 +77,7 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
     // "Continue" names the shot that is waiting, once the last session has been restored
     const update = () => {
         const picture = studio.media("plugin")
-        const own = (picture !== null && picture.name !== "Example") || !studio.animation.isEmpty || studio.audio !== null
+        const own = picture !== null || !studio.animation.isEmpty || studio.audio !== null
         resume.button.hidden = !own
         resume.titleElement.textContent = `Continue “${studio.projectName}”`
         resume.hintElement.textContent = [picture?.name ?? "", `${studio.animation.duration.toFixed(1)} s`,

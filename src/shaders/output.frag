@@ -1,18 +1,18 @@
 #version 300 es
 precision highp float; uniform sampler2D A,B; uniform vec2 R; uniform float bloom,expo,vig,ca,grain,seed; out vec4 o;
-uniform float con,sat,vib,hue,temp,tint,shd,hil,fade,hal,dist,shp;
-uniform sampler2D O0,O1,O2,O3,O4; uniform vec4 oXf[5],oM[5];
+uniform float con,sat,vib,hue,temp,tint,shd,hil,fade,hal,dist,shp,flash,dip;
+uniform sampler2D O0,O1,O2,O3,O4; uniform vec4 oXf[5],oM[5]; uniform float oB[5];
 // how far along the reveal direction a point of the layer lies: 0 left, 1 right, 2 top, 3 bottom is where it starts
 float along(vec2 l,float d){return d<.5?l.x:d<1.5?1.-l.x:d<2.5?1.-l.y:l.y;}
 float revealed(vec2 l,vec4 m){float e=m.z*1.04;return clamp((e-along(l,m.w))/.04,0.,1.);}
 // a flat layer: centre in screen coordinates (top left origin), size as a share of the frame width, after tone mapping
-vec3 over(sampler2D S,vec4 xf,vec4 m,vec2 u,vec3 col){
+vec3 over(sampler2D S,vec4 xf,vec4 m,float b,vec2 u,vec3 col){
  if(m.y<=0.)return col;
  float c=cos(xf.w),s=sin(xf.w);mat2 M=mat2(c,-s,s,c);
  float a=R.x/R.y;vec2 size=vec2(xf.z*a,xf.z*a/m.x);
  vec2 l=M*((u-vec2(xf.x,1.-xf.y))*vec2(a,1.))/size+.5;
  if(l.x<0.||l.x>1.||l.y<0.||l.y>1.)return col;
- vec4 o=texture(S,l);
+ vec4 o=texture(S,l,b*7.);
  vec3 srgb=mix(12.92*o.rgb,1.055*pow(max(o.rgb,1e-5),vec3(1./2.4))-.055,step(.0031308,o.rgb));
  return mix(col,srgb,o.a*m.y*revealed(l,m));
 }
@@ -45,5 +45,5 @@ void main(){vec2 u=gl_FragCoord.xy/R,d=u-.5;
  c=max(mix(vec3(l),c,sat*(1.+vib*(1.-clamp(chroma*2.,0.,1.)))),0.);
  c=mix(12.92*c,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));
  c=c*(1.-fade*.18)+fade*.07;
- c=over(O0,oXf[0],oM[0],u,c);c=over(O1,oXf[1],oM[1],u,c);c=over(O2,oXf[2],oM[2],u,c);c=over(O3,oXf[3],oM[3],u,c);c=over(O4,oXf[4],oM[4],u,c);
- c+=(h(floor(gl_FragCoord.xy*900./R.y*1.4)+.5+seed*vec2(37.,17.))-.5)*grain*.09; o=vec4(c,1.);}
+ c=over(O0,oXf[0],oM[0],oB[0],u,c);c=over(O1,oXf[1],oM[1],oB[1],u,c);c=over(O2,oXf[2],oM[2],oB[2],u,c);c=over(O3,oXf[3],oM[3],oB[3],u,c);c=over(O4,oXf[4],oM[4],oB[4],u,c);
+ c+=(h(floor(gl_FragCoord.xy*900./R.y*1.4)+.5+seed*vec2(37.,17.))-.5)*grain*.09; c=mix(c,vec3(1.),clamp(flash,0.,1.))*(1.-clamp(dip,0.,1.)); o=vec4(c,1.);}

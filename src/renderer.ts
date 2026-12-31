@@ -1,14 +1,14 @@
 import {int, isDefined, Nullable, panic} from "@opendaw/lib-std"
 import {Camera} from "@/camera"
-import {OverlayCount, overlayKey, Values} from "@/params"
+import {hueColor, OverlayCount, overlayKey, Values} from "@/params"
 
 export type Slot = "plugin" | "background"
 /** "surface" sits on the tilted picture with its blur and light, "screen" stays flat and sharp on top */
 export type Placement = "surface" | "screen"
 
 type Overlay = { texture: WebGLTexture, aspect: number, placement: Placement, visible: boolean, loaded: boolean, reveal: RevealDirection }
-export type RevealDirection = "left" | "right" | "top" | "bottom"
-export const RevealDirections: ReadonlyArray<RevealDirection> = ["left", "right", "top", "bottom"]
+export type RevealDirection = "left" | "right" | "top" | "bottom" | "words" | "letters"
+export const RevealDirections: ReadonlyArray<RevealDirection> = ["left", "right", "top", "bottom", "words", "letters"]
 import fullscreenSource from "@/shaders/fullscreen.vert?raw"
 import sceneSource from "@/shaders/scene.frag?raw"
 import brightSource from "@/shaders/bright.frag?raw"
@@ -130,6 +130,16 @@ export class Renderer {
         this.restart()
     }
 
+    /** No picture at all: the canvas goes blank until one is opened */
+    clearImage(): void {
+        const gl = this.#gl
+        if (this.#image !== null) {gl.deleteTexture(this.#image)}
+        this.#image = null
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+        gl.clearColor(0, 0, 0, 0)
+        gl.clear(gl.COLOR_BUFFER_BIT)
+    }
+
     /** Uploads a picture for the tilted plugin surface or the flat background behind it. */
     setSource(slot: Slot, source: TexImageSource, width: int, height: int): void {
         const gl = this.#gl
@@ -218,8 +228,12 @@ export class Renderer {
         gl.uniform1i(uniforms.N, Renderer.SamplesPerPass)
         gl.uniform2fv(uniforms.foc, camera.uvToPlane([values.fx, values.fy]))
         gl.uniform2fv(uniforms.light, camera.uvToPlane([values.lx, values.ly]))
-        gl.uniform3f(uniforms.tint,
-            warm > 0 ? 1 : 1 + warm * 0.55, 1 - Math.abs(warm) * 0.22, warm > 0 ? 1 - warm * 0.6 : 1)
+        const warmTint = [warm > 0 ? 1 : 1 + warm * 0.55, 1 - Math.abs(warm) * 0.22, warm > 0 ? 1 - warm * 0.6 : 1]
+        const lightHue = hueColor(values.lhue)
+        gl.uniform3fv(uniforms.tint, warmTint.map((channel, index) => channel + (lightHue[index] - channel) * values.lsat))
+        gl.uniform2fv(uniforms.rim, camera.uvToPlane([values.rimx, values.rimy]))
+        gl.uniform3fv(uniforms.rimc, hueColor(values.rimhue).map(channel => 0.35 + channel * 0.65))
+        gl.uniform1f(uniforms.rimpow, values.rimpow)
         gl.uniform2f(uniforms.tsz, this.#imageSize[0], this.#imageSize[1])
         for (const key of ["range", "spot", "boost", "lsize", "lpow", "amb", "sheen", "bgBlur", "bgBright", "shadow", "pix"] as const) {
             gl.uniform1f(uniforms[key], values[key])
@@ -271,7 +285,7 @@ export class Renderer {
         gl.generateMipmap(gl.TEXTURE_2D)
         this.#bindOverlays(uniforms, values, "screen")
         gl.uniform2f(uniforms.R, this.width, this.height)
-        for (const key of ["bloom", "expo", "vig", "ca", "grain", "con", "sat", "vib", "hue", "temp", "tint", "shd", "hil", "fade", "hal", "dist", "shp"] as const) {
+        for (const key of ["bloom", "expo", "vig", "ca", "grain", "con", "sat", "vib", "hue", "temp", "tint", "shd", "hil", "fade", "hal", "dist", "shp", "flash", "dip"] as const) {
             gl.uniform1f(uniforms[key], values[key])
         }
         gl.uniform1f(uniforms.seed, seed % 1024)
@@ -289,10 +303,15 @@ export class Renderer {
             transforms.set([values[overlayKey(index, "x")], values[overlayKey(index, "y")],
                 Math.max(1e-3, values[overlayKey(index, "s")]), values[overlayKey(index, "r")] * Math.PI / 180], index * 4)
             modes.set([overlay.aspect, active ? Math.max(0, Math.min(1, values[overlayKey(index, "a")])) : 0,
-                Math.max(0, Math.min(1, values[overlayKey(index, "w")])), RevealDirections.indexOf(overlay.reveal)], index * 4)
+                // words and letters are drawn into the text itself, the wipe stays open
+                overlay.reveal === "words" || overlay.reveal === "letters" ? 1 : Math.max(0, Math.min(1, values[overlayKey(index, "w")])),
+                RevealDirections.indexOf(overlay.reveal)], index * 4)
         })
         gl.uniform4fv(uniforms["oXf[0]"] ?? uniforms.oXf, transforms)
         gl.uniform4fv(uniforms["oM[0]"] ?? uniforms.oM, modes)
+        const blurs = new Float32Array(OverlayCount)
+        this.#overlays.forEach((_, index) => blurs[index] = Math.max(0, Math.min(1, values[overlayKey(index, "b")])))
+        gl.uniform1fv(uniforms["oB[0]"] ?? uniforms.oB, blurs)
     }
 
     #bindTexture(unit: int, texture: Nullable<WebGLTexture>, location: Nullable<WebGLUniformLocation>): void {

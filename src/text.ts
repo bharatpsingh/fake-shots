@@ -6,11 +6,19 @@ export type TextSpec = {
     color: string
     align: "left" | "center" | "right"
     italic: boolean
+    // style that keeps titles readable on a busy interface
+    shadow: number
+    glow: number
+    outline: number
+    outlineColor: string
 }
 export type TextFont = "Geist" | "Geist Mono" | "Serif" | "System"
 export const TextFonts: ReadonlyArray<TextFont> = ["Geist", "Geist Mono", "Serif", "System"]
 export const TextWeights: ReadonlyArray<readonly [number, string]> = [[300, "Light"], [400, "Regular"], [600, "Semibold"], [800, "Bold"]]
-export const DefaultText: Readonly<TextSpec> = {content: "Your text", font: "Geist", weight: 600, color: "#ffffff", align: "center", italic: false}
+export const DefaultText: Readonly<TextSpec> = {
+    content: "Your text", font: "Geist", weight: 600, color: "#ffffff", align: "center", italic: false,
+    shadow: 0, glow: 0, outline: 0, outlineColor: "#000000"
+}
 
 const family = (font: TextFont): string => ({
     "Geist": "Geist, sans-serif",
@@ -18,6 +26,8 @@ const family = (font: TextFont): string => ({
     "Serif": "Georgia, \"Times New Roman\", serif",
     "System": "system-ui, sans-serif"
 })[font]
+
+const unit = (value: unknown): number => typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0
 
 export const sanitizeText = (input: unknown): TextSpec | null => {
     if (typeof input !== "object" || input === null) {return null}
@@ -28,31 +38,107 @@ export const sanitizeText = (input: unknown): TextSpec | null => {
         weight: TextWeights.some(([weight]) => weight === record.weight) ? record.weight as number : DefaultText.weight,
         color: typeof record.color === "string" && /^#[0-9a-f]{6}$/i.test(record.color) ? record.color : DefaultText.color,
         align: record.align === "left" || record.align === "right" ? record.align : "center",
-        italic: record.italic === true
+        italic: record.italic === true,
+        shadow: unit(record.shadow),
+        glow: unit(record.glow),
+        outline: unit(record.outline),
+        outlineColor: typeof record.outlineColor === "string" && /^#[0-9a-f]{6}$/i.test(record.outlineColor) ? record.outlineColor : "#000000"
     }
 }
 
 // drawn large, so the text stays sharp when the camera pushes in close
 const Size = 180
 
-/** Draws the text with room around it, as a PNG with a transparent background */
-export const renderText = async (spec: Readonly<TextSpec>): Promise<Blob> => {
+/** How the text animates in when a text layer's Reveal is set to words or letters */
+export type TextUnits = "words" | "letters"
+
+type Layout = Readonly<{ font: string, lines: ReadonlyArray<string>, widths: ReadonlyArray<number>, width: number, height: number, pad: number, lineHeight: number }>
+
+const layout = (spec: Readonly<TextSpec>): Layout => {
     const font = `${spec.italic ? "italic " : ""}${spec.weight} ${Size}px ${family(spec.font)}`
-    try {await document.fonts.load(font, spec.content)} catch (_) {/* falls back to another font */}
     const lines = (spec.content.trim() === "" ? " " : spec.content).split("\n")
     const measure = document.createElement("canvas").getContext("2d")!
     measure.font = font
     const widths = lines.map(line => measure.measureText(line).width)
-    const pad = Size * 0.3, lineHeight = Size * 1.18
-    const canvas = document.createElement("canvas")
-    canvas.width = Math.max(2, Math.ceil(Math.max(...widths) + pad * 2))
-    canvas.height = Math.max(2, Math.ceil(lines.length * lineHeight + pad * 2 - (lineHeight - Size)))
+    // room for the glow, the shadow and the outline, so nothing is cut at the edges
+    const pad = Size * (0.3 + spec.glow * 0.5 + spec.shadow * 0.35 + spec.outline * 0.08), lineHeight = Size * 1.18
+    return {
+        font, lines, widths, pad, lineHeight,
+        width: Math.max(2, Math.ceil(Math.max(...widths) + pad * 2)),
+        height: Math.max(2, Math.ceil(lines.length * lineHeight + pad * 2 - (lineHeight - Size)))
+    }
+}
+
+/**
+ * Draws the text into a canvas of the layout's size. Progress below one shows only the first words or letters,
+ * each fading in, so a Reveal key from 0 to 1 types the text on.
+ */
+export const drawText = (canvas: HTMLCanvasElement, spec: Readonly<TextSpec>, progress: number = 1, units: TextUnits = "words"): void => {
+    const box = layout(spec)
+    if (canvas.width !== box.width || canvas.height !== box.height) {
+        canvas.width = box.width
+        canvas.height = box.height
+    }
     const context = canvas.getContext("2d")!
-    context.font = font
-    context.fillStyle = spec.color
+    context.clearRect(0, 0, canvas.width, canvas.height)
+    context.font = box.font
     context.textBaseline = "top"
-    context.textAlign = spec.align
-    const x = spec.align === "left" ? pad : spec.align === "right" ? canvas.width - pad : canvas.width / 2
-    lines.forEach((line, index) => context.fillText(line, x, pad + index * lineHeight))
+    context.textAlign = "left"
+    // split every line into the pieces that appear one after another, keeping the spaces with them
+    const pieces: Array<{ text: string, x: number, y: number }> = []
+    box.lines.forEach((line, row) => {
+        const lineWidth = box.widths[row]
+        let x = spec.align === "left" ? box.pad : spec.align === "right" ? box.width - box.pad - lineWidth : (box.width - lineWidth) / 2
+        const y = box.pad + row * box.lineHeight
+        const parts = units === "letters" ? Array.from(line) : line.split(/(?<=\s)/)
+        for (const part of parts) {
+            pieces.push({text: part, x, y})
+            x += context.measureText(part).width
+        }
+    })
+    const visible = pieces.filter(({text}) => text.trim() !== "")
+    const count = visible.length
+    const paint = (pass: "glow" | "shadow" | "outline" | "fill") => {
+        visible.forEach(({text, x, y}, index) => {
+            const alpha = progress >= 1 ? 1 : Math.max(0, Math.min(1, progress * count - index))
+            if (alpha <= 0) {return}
+            context.globalAlpha = alpha
+            if (pass === "outline") {context.strokeText(text, x, y)} else {context.fillText(text, x, y)}
+        })
+        context.globalAlpha = 1
+    }
+    context.lineJoin = "round"
+    if (spec.glow > 0) {
+        context.save()
+        context.shadowColor = spec.color
+        context.shadowBlur = Size * spec.glow * 0.45
+        context.fillStyle = spec.color
+        paint("glow")
+        paint("glow")
+        context.restore()
+    }
+    if (spec.shadow > 0) {
+        context.save()
+        context.shadowColor = `rgba(0, 0, 0, ${0.35 + spec.shadow * 0.5})`
+        context.shadowBlur = Size * spec.shadow * 0.25
+        context.shadowOffsetY = Size * spec.shadow * 0.12
+        context.fillStyle = spec.color
+        paint("shadow")
+        context.restore()
+    }
+    if (spec.outline > 0) {
+        context.strokeStyle = spec.outlineColor
+        context.lineWidth = Size * spec.outline * 0.16
+        paint("outline")
+    }
+    context.fillStyle = spec.color
+    paint("fill")
+}
+
+/** The full text as a PNG with a transparent background, the stored picture of a text layer */
+export const renderText = async (spec: Readonly<TextSpec>): Promise<Blob> => {
+    try {await document.fonts.load(layout(spec).font, spec.content)} catch (_) {/* falls back to another font */}
+    const canvas = document.createElement("canvas")
+    drawText(canvas, spec)
     return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob === null ? reject(new Error("Text too large")) : resolve(blob), "image/png"))
 }

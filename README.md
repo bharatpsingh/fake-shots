@@ -1,11 +1,11 @@
-# Fake Shots · GUIMESH build
+# Shotmesh by GUIMESH
 
 Turn any plugin UI into a cinematic product shot: real lens blur, light and camera moves on your interface,
 animated to music and rendered to video, all in the browser.
 
-The GUIMESH build is developed by Bharat Singh ([GUIMESH](https://www.guimesh.com)) on top of
+Shotmesh is developed by Bharat Singh ([GUIMESH](https://www.guimesh.com)) on top of
 [Fake Shots](https://github.com/andremichelle/fake-shots), the WebGL lens renderer created by André Michelle.
-His renderer is the heart of it; this build adds the studio around it: a pro workspace, animation, audio,
+His renderer is the heart of it; Shotmesh adds the studio around it: a pro workspace, animation, audio,
 layers and a render pipeline. Built with [Vite](https://vite.dev) and
 [@opendaw/lib-jsx](https://www.npmjs.com/package/@opendaw/lib-jsx).
 
@@ -163,7 +163,7 @@ to **GitHub Actions** once.
 
 ## License and credits
 
-Fake Shots is © André Michelle, the GUIMESH build's additions are © Bharat Singh (GUIMESH).
+Fake Shots is © André Michelle. Shotmesh, the additions and the name, are © Bharat Singh (GUIMESH). Shotmesh is not made or endorsed by André Michelle.
 Both are free software under the [GNU Affero General Public License v3.0 or later](LICENSE):
 you may use, study, change and share it, and anything built on it, including a version run as a website,
 must stay under the same license with its source available. See [NOTICE](NOTICE) for what changed and when.

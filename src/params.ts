@@ -3,7 +3,8 @@ import {clamp, Notifier, Observer, Subscription} from "@opendaw/lib-std"
 export type SliderKey =
     | "yaw" | "pitch" | "roll" | "zoom" | "fov" | "shake" | "shakeSpeed"
     | "ap" | "range" | "spot" | "boost" | "ca"
-    | "lx" | "ly" | "lsize" | "lpow" | "amb" | "warm" | "sheen"
+    | "lx" | "ly" | "lsize" | "lpow" | "amb" | "warm" | "sheen" | "lhue" | "lsat" | "rimx" | "rimy" | "rimpow" | "rimhue"
+    | "flash" | "dip" | "tspeed"
     | "expo" | "bloom" | "vig" | "grain"
     | "bgBlur" | "bgBright" | "bgZoom" | "bgPar" | "radius" | "shadow" | "vol"
     | "con" | "sat" | "vib" | "hue" | "temp" | "tint" | "shd" | "hil" | "fade"
@@ -13,10 +14,10 @@ export type SliderKey =
 /** Layers on top of the picture, each with its own animated numbers */
 export const OverlayCount = 5
 export type OverlayIndex = 0 | 1 | 2 | 3 | 4
-export type OverlayParam = "x" | "y" | "s" | "r" | "a" | "w"
+export type OverlayParam = "x" | "y" | "s" | "r" | "a" | "w" | "b"
 export type OverlayKey = `o${1 | 2 | 3 | 4 | 5}${OverlayParam}`
 export const overlayKey = (index: number, param: OverlayParam): OverlayKey => `o${index + 1}${param}` as OverlayKey
-export const isOverlayKey = (key: string): boolean => /^o[1-5][xysraw]$/.test(key)
+export const isOverlayKey = (key: string): boolean => /^o[1-5][xysrawb]$/.test(key)
 
 export type NumberKey = SliderKey | "x" | "y" | "fx" | "fy"
 export type Values = Record<NumberKey, number> & { fill: boolean, bgColor: string }
@@ -60,7 +61,13 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
             def("lpow", "Strength", 0, 3, 0.01),
             def("amb", "Ambient", 0, 1.5, 0.01),
             def("warm", "Cool to warm", -1, 1, 0.01),
-            def("sheen", "Glass sheen", 0, 2, 0.01)
+            def("sheen", "Glass sheen", 0, 2, 0.01),
+            def("lhue", "Light colour", 0, 360, 1),
+            def("lsat", "Colour amount", 0, 1, 0.01),
+            def("rimpow", "Rim light", 0, 3, 0.01),
+            def("rimx", "Rim left / right", -0.2, 1.2, 0.01),
+            def("rimy", "Rim up / down", -0.2, 1.2, 0.01),
+            def("rimhue", "Rim colour", 0, 360, 1)
         ]
     },
     {
@@ -80,7 +87,8 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
             def(overlayKey(index, "s"), "Size", 0.01, 2, 0.001),
             def(overlayKey(index, "r"), "Rotation", -180, 180, 0.5),
             def(overlayKey(index, "a"), "Opacity", 0, 1, 0.01),
-            def(overlayKey(index, "w"), "Reveal", 0, 1, 0.001)
+            def(overlayKey(index, "w"), "Reveal", 0, 1, 0.001),
+            def(overlayKey(index, "b"), "Blur", 0, 1, 0.005)
         ]
     })),
     {
@@ -114,7 +122,14 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
             def("expo", "Exposure", 0.3, 3, 0.01),
             def("bloom", "Bloom", 0, 1.5, 0.01),
             def("vig", "Vignette", 0, 1, 0.01),
-            def("grain", "Grain", 0, 1, 0.01)
+            def("grain", "Grain", 0, 1, 0.01),
+            def("flash", "Flash to white", 0, 1, 0.01),
+            def("dip", "Dip to black", 0, 1, 0.01)
+        ]
+    },
+    {
+        name: "Time", sliders: [
+            def("tspeed", "Speed ramp", 0.1, 3, 0.01)
         ]
     }
 ]
@@ -124,13 +139,14 @@ export const Defaults: Readonly<Values> = {
     yaw: 0, pitch: 0, roll: 0, zoom: 1, fov: 32, x: 0.5, y: 0.5, fx: 0.5, fy: 0.5, shake: 0, shakeSpeed: 1,
     ap: 0, range: 0.06, spot: 0.35, boost: 0, ca: 0,
     lx: 0.5, ly: 0.5, lsize: 0.55, lpow: 0, amb: 1, warm: 0, sheen: 0,
-    expo: 1, bloom: 0, vig: 0, grain: 0, fill: false,
+    expo: 1, bloom: 0, vig: 0, grain: 0, fill: false, flash: 0, dip: 0, tspeed: 1,
+    lhue: 30, lsat: 0, rimx: 1, rimy: 0, rimpow: 0, rimhue: 200,
     bgBlur: 0, bgBright: 1, bgZoom: 1, bgPar: 0, radius: 0, shadow: 0, vol: 1, bgColor: "#16191b",
     con: 1, sat: 1, vib: 0, hue: 0, temp: 0, tint: 0, shd: 0, hil: 0, fade: 0,
     pix: 0, hal: 0, dist: 0, shp: 0,
     ...Object.fromEntries(Array.from({length: OverlayCount}, (_, index) => [
         [overlayKey(index, "x"), 0.5], [overlayKey(index, "y"), 0.5], [overlayKey(index, "s"), 0.3],
-        [overlayKey(index, "r"), 0], [overlayKey(index, "a"), 1], [overlayKey(index, "w"), 1]
+        [overlayKey(index, "r"), 0], [overlayKey(index, "a"), 1], [overlayKey(index, "w"), 1], [overlayKey(index, "b"), 0]
     ]).flat()) as Record<OverlayKey, number>
 }
 
@@ -195,8 +211,16 @@ export const channelLabel = (key: NumberKey): string => {
     return key
 }
 
+/** A colour wheel position as RGB at full brightness, for light colours */
+export const hueColor = (hue: number): [number, number, number] => {
+    const h = ((hue % 360) + 360) % 360 / 60
+    const x = 1 - Math.abs(h % 2 - 1)
+    const [r, g, b] = h < 1 ? [1, x, 0] : h < 2 ? [x, 1, 0] : h < 3 ? [0, 1, x] : h < 4 ? [0, x, 1] : h < 5 ? [x, 0, 1] : [1, 0, x]
+    return [r, g, b]
+}
+
 // smooth noise from three sines at unrelated rates, between -1 and 1, the same every time it is asked
-const wobble = (t: number, seed: number): number =>
+export const wobble = (t: number, seed: number): number =>
     (Math.sin(t * 1.0 + seed) * 0.5 + Math.sin(t * 2.31 + seed * 1.7) * 0.3 + Math.sin(t * 4.77 + seed * 2.9) * 0.2)
 
 /**

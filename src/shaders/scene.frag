@@ -1,9 +1,9 @@
 #version 300 es
 precision highp float;
 uniform sampler2D T,Prev,BG; uniform vec2 R; uniform vec3 C,X,Y,F; uniform float tanV,asp,focus,ap,range,spot,boost,frame; uniform int N;
-uniform vec2 foc,light; uniform vec3 tint; uniform float lsize,lpow,amb,sheen;
+uniform vec2 foc,light,rim; uniform vec3 tint,rimc; uniform float lsize,lpow,amb,sheen,rimpow;
 uniform vec2 bgScale,bgOff,shOff; uniform float bgBlur,bgBright,bgLod,radius,shadow;
-uniform sampler2D O0,O1,O2,O3,O4; uniform vec4 oXf[5],oM[5];
+uniform sampler2D O0,O1,O2,O3,O4; uniform vec4 oXf[5],oM[5]; uniform float oB[5];
 uniform vec2 tsz; uniform float pix;
 out vec4 o;
 vec3 ray(vec2 p){return F+X*p.x*tanV*R.x/R.y+Y*p.y*tanV;}
@@ -15,13 +15,15 @@ float box(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(
 float along(vec2 l,float d){return d<.5?l.x:d<1.5?1.-l.x:d<2.5?1.-l.y:l.y;}
 float revealed(vec2 l,vec4 m){float e=m.z*1.04;return clamp((e-along(l,m.w))/.04,0.,1.);}
 // a layer on the picture: centre and size in picture coordinates (size is a share of the picture width), turned around its centre
-vec3 over(sampler2D S,vec4 xf,vec4 m,vec2 t,vec2 gx,vec2 gy,vec3 col){
+vec3 over(sampler2D S,vec4 xf,vec4 m,float b,vec2 t,vec2 gx,vec2 gy,vec3 col){
  if(m.y<=0.)return col;
  float c=cos(xf.w),s=sin(xf.w);mat2 M=mat2(c,-s,s,c);
  vec2 size=vec2(xf.z*asp,xf.z*asp/m.x);
  vec2 l=M*((t-vec2(xf.x,1.-xf.y))*vec2(asp,1.))/size+.5;
  if(l.x<0.||l.x>1.||l.y<0.||l.y>1.)return col;
- vec4 o=textureGrad(S,l,M*(gx*vec2(asp,1.))/size,M*(gy*vec2(asp,1.))/size);
+ // blur reads a smaller mip level, the lens jitter between passes smooths its steps
+ float k=1.+b*b*120.;
+ vec4 o=textureGrad(S,l,M*(gx*vec2(asp,1.))/size*k,M*(gy*vec2(asp,1.))/size*k);
  return mix(col,o.rgb,o.a*m.y*revealed(l,m));
 }
 void main(){
@@ -46,8 +48,8 @@ void main(){
    // the picture is in front, its own lens blur decides how far it spreads
    vec2 t=m/vec2(asp,1.)+.5;
    vec3 col=textureGrad(T,clamp(t,.0005,.9995),dx,dy).rgb;
-   col=over(O0,oXf[0],oM[0],t,dx,dy,col);col=over(O1,oXf[1],oM[1],t,dx,dy,col);col=over(O2,oXf[2],oM[2],t,dx,dy,col);
-   col=over(O3,oXf[3],oM[3],t,dx,dy,col);col=over(O4,oXf[4],oM[4],t,dx,dy,col);
+   col=over(O0,oXf[0],oM[0],oB[0],t,dx,dy,col);col=over(O1,oXf[1],oM[1],oB[1],t,dx,dy,col);col=over(O2,oXf[2],oM[2],oB[2],t,dx,dy,col);
+   col=over(O3,oXf[3],oM[3],oB[3],t,dx,dy,col);col=over(O4,oXf[4],oM[4],oB[4],t,dx,dy,col);
    if(pix>0.){
     // the RGB stripes and gaps of a real screen, they fade where a pixel gets smaller than a few screen pixels
     vec2 q=t*tsz; float dens=length(dx*tsz)/k;
@@ -58,7 +60,9 @@ void main(){
    }
    float l=max(col.r,max(col.g,col.b)); col*=1.+boost*l*l*smoothstep(0.,12.,cpx);
    vec2 dl=m-light; float pool=exp(-dot(dl,dl)/(lsize*lsize));
-   s+=col*(amb+lpow*pool*mix(vec3(1.),tint,.6))+tint*sheen*pool*.12;
+   // a second, narrower light from the side: an edge glow in its own colour
+   vec2 dr=m-rim; float rp=rimpow>0.?exp(-dot(dr,dr)/(lsize*lsize*.45)):0.;
+   s+=col*(amb+lpow*pool*mix(vec3(1.),tint,.6)+rimpow*rp*rimc)+tint*sheen*pool*.12+rimc*sheen*rp*.1;
   }else{
    // the background lies far behind, with a blur of its own and the shadow of the picture
    vec2 bp=p+j*one+disk*bgBlur;

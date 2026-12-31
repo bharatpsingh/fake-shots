@@ -3,7 +3,7 @@ import {Events} from "@opendaw/lib-dom"
 import {createElement} from "@opendaw/lib-jsx"
 import {FrameRates, Key, Preset, Presets} from "@/animation"
 import {ChannelGroups, channelLabel, NumberKey} from "@/params"
-import {Motion, Motions, Studio} from "@/studio"
+import {Motion, Motions, Studio, Transitions} from "@/studio"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
 
@@ -131,12 +131,13 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         </select>
     )
     const motion: HTMLSelectElement = (
-        <select aria-label="Motion preset" title="Keys a camera move from the playhead to the end of the range" onchange={() => {
+        <select className="moves" aria-label="Motion preset" title="Keys a camera move from the playhead to the end of the range" onchange={() => {
             if (motion.value !== "") {studio.applyMotion(motion.value as Motion)}
             motion.value = ""
         }}>
-            <option value="">Camera move</option>
-            {Motions.map(([kind, label]) => <option value={kind}>{label}</option>)}
+            <option value="">Moves</option>
+            <optgroup label="Camera">{Motions.map(([kind, label]) => <option value={kind}>{label}</option>)}</optgroup>
+            <optgroup label="Transitions at the playhead">{Transitions.map(([kind, label]) => <option value={kind}>{label}</option>)}</optgroup>
         </select>
     )
     const remove = button("Delete", "Delete the selected keys (Delete or X)", () => deleteSelected(), "quiet")
@@ -1003,7 +1004,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         {id: "snap", label: "Toggle snap to beats", group: "Audio", run: () => studio.snapBeats = !studio.snapBeats},
         {id: "fit-music", label: "Fit length to music", group: "Audio", run: () => studio.fitToMusic()},
         {id: "bars", label: "Round range to bars", group: "Audio", run: () => studio.roundToBars()},
-        ...Motions.map(([kind, label]) => ({
+        ...[...Motions, ...Transitions].map(([kind, label]) => ({
             id: `motion-${kind}`, label: `Motion: ${label}`, group: "Motion", keywords: "camera move preset", run: () => studio.applyMotion(kind)
         })),
         {id: "dope", label: "Dope sheet", group: "Timeline", shortcut: "Tab", run: () => setMode("dope")},

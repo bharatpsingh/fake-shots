@@ -2,7 +2,7 @@ import {clamp, Notifier, Nullable, Observer, Subscription} from "@opendaw/lib-st
 import {NumberKey, NumberKeys, sanitize, Values} from "@/params"
 
 /** How a key moves to the next one. Bezier follows the handles, elastic and bounce settle into the next key. */
-export type Interp = "bezier" | "linear" | "constant" | "elastic" | "bounce"
+export type Interp = "bezier" | "linear" | "constant" | "elastic" | "bounce" | "spring" | "softSpring"
 /** auto: shaped from the neighbours (Blender's auto clamped), aligned: both sides stay in line, free: independent */
 export type HandleMode = "auto" | "aligned" | "free"
 /** Offset of a handle from its key, in seconds and in the unit of the value */
@@ -17,13 +17,13 @@ export type AnimationData = Readonly<{
 }>
 
 export type Preset =
-    "auto" | "linear" | "constant" | "easeInOut" | "easeIn" | "easeOut" | "sine" | "cubic" | "expo" | "back" | "elastic" | "bounce"
+    "auto" | "linear" | "constant" | "easeInOut" | "easeIn" | "easeOut" | "sine" | "cubic" | "expo" | "back" | "elastic" | "bounce" | "spring" | "softSpring"
 
 export const Presets: ReadonlyArray<readonly [Preset, string]> = [
     ["auto", "Auto (smooth)"], ["linear", "Linear"], ["constant", "Constant"],
     ["easeInOut", "Ease in & out"], ["easeIn", "Ease in"], ["easeOut", "Ease out"],
     ["sine", "Sine"], ["cubic", "Cubic"], ["expo", "Expo"], ["back", "Back (overshoot)"],
-    ["elastic", "Elastic"], ["bounce", "Bounce"]
+    ["elastic", "Elastic"], ["bounce", "Bounce"], ["spring", "Spring"], ["softSpring", "Soft spring"]
 ]
 
 // CSS-style cubic-bezier control points of each ease, over the segment from 0 to 1
@@ -44,6 +44,18 @@ const bounce = (x: number): number => {
     return n * (x -= 2.625 / d) * x + 0.984375
 }
 
+/**
+ * A damped spring: overshoots and settles like something with weight, the motion of modern app promos.
+ * Shifted a hair so it lands exactly on the next key.
+ */
+const springCurve = (damping: number, wobbles: number) => {
+    const raw = (x: number) => 1 - Math.exp(-damping * x) * Math.cos(wobbles * Math.PI * x)
+    const end = raw(1)
+    return (x: number): number => x <= 0 ? 0 : x >= 1 ? 1 : raw(x) + (1 - end) * x
+}
+const spring = springCurve(6, 3)
+const softSpring = springCurve(5, 1.6)
+
 const cubic = (a: number, b: number, c: number, d: number, u: number): number => {
     const v = 1 - u
     return v * v * v * a + 3 * v * v * u * b + 3 * v * u * u * c + u * u * u * d
@@ -63,6 +75,10 @@ const segmentValue = (k0: Key, k1: Key, time: number): number => {
             return k0.value + (k1.value - k0.value) * elastic(x)
         case "bounce":
             return k0.value + (k1.value - k0.value) * bounce(x)
+        case "spring":
+            return k0.value + (k1.value - k0.value) * spring(x)
+        case "softSpring":
+            return k0.value + (k1.value - k0.value) * softSpring(x)
         case "bezier": {
             // handles longer than the segment are shortened, which keeps time running forward
             const out = Math.min(1, span / Math.max(1e-9, k0.right.dt))
@@ -290,7 +306,7 @@ export class Animation {
     static #shape(keys: Array<Key>, index: number, preset: Preset): void {
         const key = keys[index]
         const next = keys[index + 1]
-        if (preset === "linear" || preset === "constant" || preset === "elastic" || preset === "bounce") {
+        if (preset === "linear" || preset === "constant" || preset === "elastic" || preset === "bounce" || preset === "spring" || preset === "softSpring") {
             keys[index] = {...key, interp: preset}
             return
         }
@@ -408,7 +424,7 @@ export class Animation {
             return {dt: side * Math.abs(number(h.dt, 0)), dv: number(h.dv, 0)}
         }
         if (typeof record.time !== "number" || typeof record.value !== "number") {return []}
-        const interps: ReadonlyArray<Interp> = ["bezier", "linear", "constant", "elastic", "bounce"]
+        const interps: ReadonlyArray<Interp> = ["bezier", "linear", "constant", "elastic", "bounce", "spring", "softSpring"]
         const modes: ReadonlyArray<HandleMode> = ["auto", "aligned", "free"]
         return [{
             id: nextId++,

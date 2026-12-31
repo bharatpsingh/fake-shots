@@ -6,6 +6,7 @@ import {Defaults, lookOnly, NumberKey, OverlayCount, SliderGroups, Values} from 
 import {Placement, RevealDirection} from "@/renderer"
 import {LayerMove, LayerMoves, Studio} from "@/studio"
 import {DefaultText, TextFont, TextFonts, TextSpec, TextWeights} from "@/text"
+import {Modulator, ModulatorCount, ModulatorTargets} from "@/modulate"
 import {Slot} from "@/renderer"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
@@ -129,6 +130,71 @@ const AudioSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studi
 }
 
 /**
+ * What moves by itself: the speed ramp (slow motion into a detail), and up to four modulators,
+ * each moving one setting with a smooth wiggle or with the loudness of the music.
+ */
+const MotionSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studio }) => {
+    const ramp = SliderGroups.find(({name}) => name === "Time")!.sliders[0]
+    const rows = Array.from({length: ModulatorCount}, (_, index) => {
+        const target: HTMLSelectElement = (
+            <select aria-label={`Setting ${index + 1}`} onchange={() => studio.setModulator(index, {target: target.value as NumberKey | ""})}>
+                <option value="">Off</option>
+                {ModulatorTargets.map(([key, label]) => <option value={key}>{label}</option>)}
+            </select>
+        )
+        const kind: HTMLSelectElement = (
+            <select aria-label={`Source ${index + 1}`} onchange={() => studio.setModulator(index, {kind: kind.value as Modulator["kind"]})}>
+                <option value="wiggle">Wiggle</option>
+                <option value="audio">Music</option>
+            </select>
+        )
+        const range = (label: string, min: number, max: number, step: number, key: "amount" | "speed", unit: string) => {
+            const output: HTMLOutputElement = <output/>
+            const input: HTMLInputElement = (
+                <input type="range" min={String(min)} max={String(max)} step={String(step)} aria-label={label}
+                       oninput={() => studio.setModulator(index, {[key]: input.valueAsNumber})}/>
+            )
+            const row: HTMLElement = <label className="mod-range"><span>{label}</span>{input}{output}</label>
+            return {row, input, output, unit}
+        }
+        const amount = range("Amount", 0, 1, 0.01, "amount", "%")
+        const speed = range("Speed", 0.05, 8, 0.05, "speed", " Hz")
+        const card: HTMLElement = (
+            <div className="modulator">
+                <div className="row">{target}{kind}</div>
+                {amount.row}{speed.row}
+            </div>
+        )
+        const update = () => {
+            const modulator = studio.modulators[index]
+            target.value = modulator.target
+            kind.value = modulator.kind
+            amount.input.valueAsNumber = modulator.amount
+            amount.output.textContent = `${Math.round(modulator.amount * 100)}%`
+            amount.input.style.setProperty("--fill", `${modulator.amount * 100}%`)
+            speed.input.valueAsNumber = modulator.speed
+            speed.output.textContent = `${modulator.speed.toFixed(2)} Hz`
+            speed.input.style.setProperty("--fill", `${(modulator.speed - 0.05) / 7.95 * 100}%`)
+            speed.row.hidden = modulator.kind === "audio"
+            card.classList.toggle("off", modulator.target === "")
+        }
+        return {card, update}
+    })
+    const update = () => rows.forEach(({update}) => update())
+    lifecycle.own(studio.subscribeState(update))
+    update()
+    return (
+        <section className="motion">
+            <div className="sliders"><Slider lifecycle={lifecycle} studio={studio} def={ramp}/></div>
+            <p className="hint">Key the speed ramp below 1 to slow the camera into a detail, then back to 1. Videos and music keep their own speed.</p>
+            <h3 className="sub">Moves by itself</h3>
+            {rows.map(({card}) => card)}
+            <p className="hint">Wiggle drifts a setting smoothly, like a flickering light. Music pulses it with the loudness, so it hits on the beat.</p>
+        </section>
+    )
+}
+
+/**
  * Up to five pictures or videos on top of the main one. Each is a card: select it to edit,
  * Alt + drag on the picture moves the selected layer, Alt + scroll sizes it.
  */
@@ -218,11 +284,25 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             <input type="color" aria-label="Text colour" title="Text colour" onchange={() => studio.updateText(index, {color: color.value})}/>
         )
         const italic: HTMLInputElement = <input type="checkbox" onchange={() => studio.updateText(index, {italic: italic.checked})}/>
+        const styleRange = (label: string, key: "shadow" | "glow" | "outline") => {
+            const input: HTMLInputElement = (
+                <input type="range" min="0" max="1" step="0.01" aria-label={label}
+                       oninput={() => input.style.setProperty("--fill", `${input.valueAsNumber * 100}%`)}
+                       onchange={() => studio.updateText(index, {[key]: input.valueAsNumber})}/>
+            )
+            return {input, row: <label className="mod-range"><span>{label}</span>{input}</label> as HTMLElement}
+        }
+        const shadow = styleRange("Shadow", "shadow"), glow = styleRange("Glow", "glow"), outline = styleRange("Outline", "outline")
+        const outlineColor: HTMLInputElement = (
+            <input type="color" aria-label="Outline colour" title="Outline colour" onchange={() => studio.updateText(index, {outlineColor: outlineColor.value})}/>
+        )
         const textEditor: HTMLElement = (
             <div className="text-editor">
                 {content}
                 <div className="row">{font}{weight}</div>
                 <div className="row">{align}<label className="switch">Italic{italic}</label>{color}</div>
+                {shadow.row}{glow.row}
+                <div className="row outline-row">{outline.row}{outlineColor}</div>
             </div>
         )
         const reveal: HTMLSelectElement = (
@@ -230,6 +310,7 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
                     onchange={() => studio.setOverlayState(index, {reveal: reveal.value as RevealDirection})}>
                 <option value="left">Reveal from left</option><option value="right">Reveal from right</option>
                 <option value="top">Reveal from top</option><option value="bottom">Reveal from bottom</option>
+                <option value="words">Type on by words</option><option value="letters">Type on by letters</option>
             </select>
         )
         const animate: HTMLSelectElement = (
@@ -268,6 +349,10 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             body.hidden = !selected
             timing.hidden = !media.isAnimated
             reveal.value = state.reveal
+            // typing on by words or letters only makes sense for text
+            for (const option of Array.from(reveal.options)) {
+                if (option.value === "words" || option.value === "letters") {option.hidden = state.text === null}
+            }
             const text = state.text
             textEditor.hidden = text === null
             replaceLabel.hidden = text !== null
@@ -278,6 +363,11 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
                 align.value = text.align
                 color.value = text.color
                 italic.checked = text.italic
+                for (const [control, value] of [[shadow, text.shadow], [glow, text.glow], [outline, text.outline]] as const) {
+                    control.input.valueAsNumber = value
+                    control.input.style.setProperty("--fill", `${value * 100}%`)
+                }
+                outlineColor.value = text.outlineColor
             }
             const values = [state.timing.offset, state.timing.speed, state.timing.trimIn, state.timing.trimOut]
             fields.forEach(([input], position) => {
@@ -328,6 +418,7 @@ const Panels: ReadonlyArray<Panel> = [
     {name: "Color", icon: "color", group: "Grade", about: "Contrast, colour and tone", channels: groupKeys("Color")},
     {name: "Effects", icon: "effects", group: "Grade", about: "Screen pixels, halation, distortion, sharpening", channels: groupKeys("Effects")},
     {name: "Finish", icon: "finish", group: "Grade", about: "Exposure, bloom, vignette and grain", channels: groupKeys("Finish")},
+    {name: "Motion", icon: "spark", group: "Shot", about: "Speed ramps, wiggles and settings that follow the music", channels: ["tspeed"]},
     {name: "Audio", icon: "audio", group: "Sound", about: "Music that plays with the timeline and goes into the video", channels: ["vol"]}
 ]
 const PanelStorage = "guimeshPanel"
@@ -466,6 +557,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
             </section>
         ),
         Layers: <LayersSection lifecycle={lifecycle} studio={studio}/>,
+        Motion: <MotionSection lifecycle={lifecycle} studio={studio}/>,
         Audio: <AudioSection lifecycle={lifecycle} studio={studio}/>
     }
     for (const name of ["Background", "Camera", "Lens", "Light", "Color", "Effects", "Finish"]) {
@@ -477,7 +569,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
         savedLooks,
         <div className="look-actions">
             <button onclick={() => looks.add(params.values)}>Save current look</button>
-            <button className="quiet" onclick={() => Studio.download(looks.toFile(), "fake-shots-looks.json")}>Export</button>
+            <button className="quiet" onclick={() => Studio.download(looks.toFile(), "shotmesh-looks.json")}>Export</button>
             <label className="file quiet">Import{importLooks}</label>
         </div>
     )
@@ -507,7 +599,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
             </header>
             {scroll}
             <footer className="credit">
-                <span className="credit-line"><strong>GUIMESH</strong> build</span>
+                <span className="credit-line"><strong>Shotmesh</strong> by GUIMESH</span>
                 <span className="credit-line">Built on <a className="credit-link" href="https://github.com/andremichelle/fake-shots" target="_blank" rel="noopener">Fake Shots</a> by <a className="credit-link" href="https://github.com/andremichelle" target="_blank" rel="noopener">André Michelle</a></span>
                 <span className="credit-meta">Open source, <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL-3.0</a> · <a href="https://github.com/bharatpsingh/fake-shots" target="_blank" rel="noopener">Source code</a></span>
             </footer>
