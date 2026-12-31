@@ -164,7 +164,7 @@ export const Stage = ({lifecycle, studio, onToggleFocus}: Construct) => {
 
     const hudTimer = setInterval(() => {
         const progress = renderer.progress
-        sampleBar.style.width = `${Math.round(progress * 100)}%`
+        sampleBar.style.transform = `scaleX(${progress.toFixed(3)})`
         samples.textContent = progress >= 1 ? "Clean" : `Samples ${Math.round(progress * 48)}/48`
         hud.classList.toggle("done", progress >= 1)
         const {zoom, yaw, pitch, fov} = params.values

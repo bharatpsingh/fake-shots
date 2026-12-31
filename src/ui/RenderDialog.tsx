@@ -148,7 +148,7 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
         studio.animation.subscribeChanges(() => update()),
         studio.subscribeProgress(value => {
             progress.hidden = value <= 0
-            bar.style.width = `${(value * 100).toFixed(1)}%`
+            bar.style.transform = `scaleX(${value.toFixed(4)})`
         }),
         studio.subscribeMessage(text => {if (dialog.open) {status.textContent = text}})
     )

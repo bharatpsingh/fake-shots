@@ -151,7 +151,7 @@ button:disabled, select:disabled
     border-radius: 50%
     pointer-events: none
     opacity: 0
-    transition: opacity .5s
+    transition: opacity .3s var(--ease-out)
     box-shadow: 0 0 0 1px #0008
 
     &.visible
@@ -928,10 +928,9 @@ button:disabled, select:disabled
       border-radius: 50%
       background: #fff
       box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--line-strong)
-      transition: transform .12s
 
-    &:hover::-webkit-slider-thumb, &:focus-visible::-webkit-slider-thumb
-      transform: scale(1.15)
+    &:focus-visible::-webkit-slider-thumb
+      box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--ink)
 
     &::-moz-range-track
       height: 3px
@@ -974,7 +973,7 @@ button:disabled, select:disabled
         height: 14px
         border-radius: 50%
         background: var(--ink)
-        transition: transform .15s
+        transition: transform .15s var(--ease-out)
 
       &:checked
         background: var(--accent)
@@ -1217,7 +1216,7 @@ body.rail-open
     box-shadow: 0 0 0 2px var(--panel)
     opacity: 0
     transform: scale(.5)
-    transition: opacity .15s, transform .15s
+    transition: opacity .15s var(--ease-out), transform .15s var(--ease-out)
 
     &.on
       opacity: 1
@@ -1227,7 +1226,7 @@ body.rail-open
     position: absolute
     right: calc(100% + 10px)
     top: 50%
-    transform: translate(4px, -50%)
+    transform: translate(0, -50%)
     padding: 5px 9px
     border-radius: 7px
     background: var(--card-hi)
@@ -1237,7 +1236,7 @@ body.rail-open
     white-space: nowrap
     pointer-events: none
     opacity: 0
-    transition: opacity .12s, transform .12s
+    transition: opacity .1s var(--ease-out)
     z-index: 20
 
   &:hover .rail-label, &:focus-visible .rail-label
@@ -1419,8 +1418,11 @@ body.rail-open
   .hud-bar-fill
     position: absolute
     inset: 0 auto 0 0
+    width: 100%
     background: var(--accent)
-    transition: width .12s
+    transform-origin: left
+    transform: scaleX(0)
+    transition: transform .12s linear
 
   .hud.done
     .hud-bar-fill
@@ -1434,8 +1436,9 @@ body.rail-open
   // a fixed box: even a font without tabular figures cannot push the rest of the bar around while playing
   .timecode
     flex: none
-    width: 196px
+    width: 212px
     overflow: hidden
+    contain: layout paint
     display: flex
     flex-direction: column
     justify-content: center
@@ -1450,7 +1453,8 @@ body.rail-open
       min-height: 0
       padding: 0
       background: none !important
-      font: 600 15px var(--mono)
+      // timecode is measurement: a true monospace on every system, so no digit can change the width of anything
+      font: 600 15px ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace
       color: var(--ink)
 
       &::after
@@ -1653,8 +1657,11 @@ dialog
   .progress-fill
     position: absolute
     inset: 0 auto 0 0
+    width: 100%
     background: var(--accent)
-    transition: width .2s
+    transform-origin: left
+    transform: scaleX(0)
+    transition: transform .2s linear
 
   .render-status
     min-height: 18px
@@ -1763,7 +1770,7 @@ dialog
   padding: 24px
   overflow-y: auto
   background: #121212d9
-  transition: opacity .2s
+  transition: opacity .2s var(--ease-out)
 
   &.leaving
     opacity: 0
@@ -1975,6 +1982,17 @@ body.clean
   button, select, .file
     min-height: 40px
 
+// reduced motion: nothing moves or scales, fades and colour changes stay so state changes still read
 @media (prefers-reduced-motion: reduce)
-  *
-    transition: none !important
+  button:active:enabled, .switch input:checked::before
+    transform: none
+
+  .switch input::before, .rail-button .dot, .rail-button .rail-label
+    transition-property: opacity
+
+  dialog[open]
+    animation-name: fade
+
+@keyframes fade
+  from
+    opacity: 0
