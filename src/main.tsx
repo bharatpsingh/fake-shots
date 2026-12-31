@@ -22,6 +22,7 @@ const palette = Palette({lifecycle})
 const render = RenderDialog({lifecycle, studio})
 const controls = buildControls({lifecycle, studio})
 const stage = <Stage lifecycle={lifecycle} studio={studio} onToggleFocus={toggleFocus}/>
+stage.append(<StartScreen lifecycle={lifecycle} studio={studio}/>)
 
 replaceChildren(document.body,
     <TopBar lifecycle={lifecycle} studio={studio} onSearch={palette.open} onRender={render.open}/>,
@@ -32,8 +33,7 @@ replaceChildren(document.body,
     </div>,
     controls.inspector,
     render.dialog,
-    palette.dialog,
-    <StartScreen lifecycle={lifecycle} studio={studio}/>
+    palette.dialog
 )
 
 const isTyping = (target: EventTarget | null) =>

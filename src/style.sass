@@ -2,22 +2,24 @@
 // white for the main actions and a single accent for what matters most (swap --accent to rebrand)
 \:root
   color-scheme: dark
-  --bg: #0a0a0b
-  --panel: #111112
-  --card: #161617
-  --card-hi: #1c1c1e
-  --ink: #ededed
-  --dim: #8a8a8e
-  --faint: #5c5c61
-  --line: #ffffff12
-  --line-strong: #ffffff1f
-  --control: #1c1c1e
-  --control-hover: #262628
-  --accent: #ff7a2f
-  --accent-hi: #ff9a5c
-  --accent-ink: #1a0a00
+  --bg: #121212
+  --panel: #1b1b1b
+  --card: #222222
+  --card-hi: #2a2a2a
+  --ink: #ececec
+  --dim: #a3a3a3
+  --faint: #737373
+  --line: #ffffff10
+  --line-strong: #ffffff1e
+  --control: #242424
+  --control-hover: #2e2e2e
+  // neutral like a grading suite: the picture is the only colour on screen, white marks the main action and the selection
+  --accent: #ececec
+  --accent-hi: #ffffff
+  --accent-ink: #121212
   --sans: Inter, "Geist", "SF Pro Text", "Segoe UI Variable", system-ui, sans-serif
-  --mono: "JetBrains Mono", "Geist Mono", "SF Mono", "Cascadia Mono", ui-monospace, Menlo, Consolas, monospace
+  // numbers line up through tabular figures, no monospace costume
+  --mono: var(--sans)
   --radius: 10px
   --radius-card: 14px
 
@@ -38,6 +40,7 @@ body
   color: var(--ink)
   font: 14px/1.4 var(--sans)
   -webkit-font-smoothing: antialiased
+  font-variant-numeric: tabular-nums
   display: grid
   grid-template: "top top top" 52px "rail work inspector" minmax(0, 1fr) / 64px minmax(0, 1fr) 340px
   overflow: hidden
@@ -101,7 +104,7 @@ button:disabled, select:disabled
   cursor: default
 
 \:focus-visible, .file:focus-within
-  outline: 1.5px solid #ff7a2fb3
+  outline: 1.5px solid #ffffff59
   outline-offset: 2px
 
 .workspace
@@ -155,9 +158,8 @@ button:disabled, select:disabled
     margin: 0
     padding: 8px 14px
     border-radius: 12px
-    background: #121213d9
+    background: var(--card)
     box-shadow: inset 0 0 0 1px var(--line-strong)
-    backdrop-filter: blur(12px)
     color: var(--ink)
     font-size: 13px
     pointer-events: none
@@ -212,7 +214,7 @@ button:disabled, select:disabled
       background-color: var(--accent)
 
     .toggle.on
-      background-color: #ff7a2f1a
+      background-color: #ffffff0f
 
     .record.on
       background-color: #3a1517
@@ -226,9 +228,16 @@ button:disabled, select:disabled
     flex: 1
 
   .icon
+    display: inline-flex
+    align-items: center
+    gap: 4px
     padding: 0 8px
-    font-size: 11px
-    letter-spacing: -1px
+
+    .speed
+      font-size: 11px
+
+      &:empty
+        display: none
 
     &.active
       background: var(--accent)
@@ -266,7 +275,6 @@ button:disabled, select:disabled
   .time
     min-width: 136px
     font: 12px var(--mono)
-    letter-spacing: .02em
     font-variant-numeric: tabular-nums
     text-align: left
     color: var(--ink)
@@ -291,8 +299,8 @@ button:disabled, select:disabled
       font: 12px var(--mono)
 
   .toggle.on
-    background: #ff7a2f1a
-    box-shadow: inset 0 0 0 1px #ff7a2f80
+    background: #ffffff0f
+    box-shadow: inset 0 0 0 1px #ffffff40
     color: var(--accent-hi)
 
   .record.on
@@ -370,9 +378,8 @@ button:disabled, select:disabled
     overflow-y: auto
     padding: 16px 18px
     border-radius: var(--radius-card)
-    background: #161617f5
+    background: var(--card)
     box-shadow: inset 0 0 0 1px var(--line-strong)
-    backdrop-filter: blur(12px)
     font-size: 12px
 
     &[hidden]
@@ -381,8 +388,6 @@ button:disabled, select:disabled
     h3
       margin: 0 0 12px
       font: 500 11px var(--mono)
-      letter-spacing: .08em
-      text-transform: uppercase
       color: var(--dim)
 
     dl
@@ -478,8 +483,6 @@ button:disabled, select:disabled
   h3.sub
     margin: 10px 0 0
     font: 500 10px var(--mono)
-    letter-spacing: .1em
-    text-transform: uppercase
     color: var(--faint)
 
   .tips
@@ -508,13 +511,11 @@ button:disabled, select:disabled
     padding: 12px 22px 14px
     border-top: 1px solid var(--line)
     font: 10px/1.6 var(--mono)
-    letter-spacing: .02em
     color: var(--faint)
 
     strong
       color: var(--ink)
       font-weight: 600
-      letter-spacing: .08em
 
     a
       color: var(--dim)
@@ -542,6 +543,16 @@ button:disabled, select:disabled
   .source
     display: grid
     gap: 8px
+
+    .record-window::before
+      content: ""
+      display: inline-block
+      width: 7px
+      height: 7px
+      margin-right: 8px
+      border-radius: 50%
+      background: #ff5f57
+      vertical-align: 1px
 
     .record-window.on
       background: #3a1517
@@ -759,7 +770,7 @@ button:disabled, select:disabled
       display: none
 
     &.selected
-      box-shadow: inset 0 0 0 1px #ff7a2f99
+      box-shadow: inset 0 0 0 1px #ffffff4d
 
   .layer-head
     display: flex
@@ -940,7 +951,7 @@ button:disabled, select:disabled
         background: var(--accent)
 
         &::before
-          background: #fff
+          background: var(--accent-ink)
           transform: translateX(14px)
 
 
@@ -965,8 +976,8 @@ button:disabled, select:disabled
 
   .wordmark
     flex: none
-    font: 800 15px var(--sans)
-    letter-spacing: .22em
+    font: 700 14px var(--sans)
+    letter-spacing: .14em
     color: var(--ink)
 
   .divider
@@ -1100,8 +1111,6 @@ body.rail-open
     display: block
     padding: 6px 10px 8px
     font: 500 10px var(--mono)
-    letter-spacing: .1em
-    text-transform: uppercase
     color: var(--faint)
 
   .rail-button
@@ -1113,8 +1122,6 @@ body.rail-open
     gap: 12px
     padding: 0 10px
 
-    &.on::before
-      left: -10px
 
     .dot
       top: 50%
@@ -1155,15 +1162,6 @@ body.rail-open
     box-shadow: inset 0 0 0 1px var(--line-strong)
     color: var(--ink)
 
-    &::before
-      content: ""
-      position: absolute
-      left: -10px
-      top: 12px
-      bottom: 12px
-      width: 3px
-      border-radius: 0 3px 3px 0
-      background: var(--accent)
 
   .dot
     position: absolute
@@ -1223,7 +1221,7 @@ body.rail-open
 
     &:hover:enabled
       background: var(--card-hi)
-      box-shadow: inset 0 0 0 1px #ff7a2f80
+      box-shadow: inset 0 0 0 1px #ffffff40
 
   .look-text
     display: grid
@@ -1259,9 +1257,8 @@ body.rail-open
     gap: 6px
     padding: 4px
     border-radius: 12px
-    background: #121213cc
+    background: var(--panel)
     box-shadow: inset 0 0 0 1px var(--line-strong)
-    backdrop-filter: blur(14px)
     z-index: 3
 
   .chip-group
@@ -1339,7 +1336,7 @@ body.rail-open
         inset: 5%
       &.title
         inset: 10%
-        border-color: #ff7a2f80
+        border-color: #ffffff40
 
     &.safe .safe
       display: block
@@ -1356,9 +1353,8 @@ body.rail-open
     gap: 12px
     padding: 6px 10px
     border-radius: 10px
-    background: #121213b3
+    background: var(--panel)
     box-shadow: inset 0 0 0 1px var(--line)
-    backdrop-filter: blur(10px)
     font: 10.5px var(--mono)
     color: var(--dim)
     pointer-events: none
@@ -1409,7 +1405,6 @@ body.rail-open
       padding: 0
       background: none !important
       font: 600 15px var(--mono)
-      letter-spacing: .04em
       color: var(--ink)
 
       &::after
@@ -1511,12 +1506,12 @@ dialog
     background: var(--card)
 
     &.on
-      background: #ff7a2f14
-      box-shadow: inset 0 0 0 1px #ff7a2fb3
+      background: #ffffff0d
+      box-shadow: inset 0 0 0 1px #ffffff59
 
       .target-shape
         border-color: var(--accent)
-        background: #ff7a2f26
+        background: #ffffff14
 
   .target-frame
     height: 32px
@@ -1557,8 +1552,6 @@ dialog
 
       > span
         font: 500 10px var(--mono)
-        letter-spacing: .1em
-        text-transform: uppercase
         color: var(--faint)
 
   .segmented.wide
@@ -1635,7 +1628,7 @@ dialog
   width: min(620px, calc(100vw - 32px))
   margin-top: 12vh
   border-radius: 16px
-  background: #161617f7
+  background: var(--panel)
   box-shadow: inset 0 0 0 1px var(--line-strong)
   overflow: hidden
 
@@ -1665,8 +1658,6 @@ dialog
     .group
       padding: 10px 12px 4px
       font: 500 10px var(--mono)
-      letter-spacing: .1em
-      text-transform: uppercase
       color: var(--faint)
 
     .item
@@ -1711,117 +1702,117 @@ dialog
     font: 10.5px var(--mono)
     color: var(--dim)
 
-// ---------- start screen
+// ---------- start: a calm sheet over the viewport, not a landing page
 
 .start
-  position: fixed
+  position: absolute
   inset: 0
-  z-index: 50
+  z-index: 5
   display: grid
   place-items: center
   padding: 24px
   overflow-y: auto
-  background: #0a0a0bf2
-  backdrop-filter: blur(18px)
-  transition: opacity .25s
+  background: #121212d9
+  transition: opacity .2s
 
   &.leaving
     opacity: 0
 
   .start-card
-    width: min(720px, 100%)
+    width: min(520px, 100%)
     display: grid
-    gap: 16px
+    gap: 14px
+    padding: 20px
+    border-radius: 14px
+    background: var(--panel)
+    box-shadow: inset 0 0 0 1px var(--line-strong)
 
-  .eyebrow
+    > header
+      display: flex
+      align-items: center
+      justify-content: space-between
+
+    h2
+      margin: 0
+      font-size: 17px
+      font-weight: 600
+
+    h3
+      margin: 6px 0 0
+      font-size: 12px
+      font-weight: 500
+      color: var(--dim)
+
+  .icon-only
+    width: 30px
+    min-height: 30px
+    padding: 0
     margin: 0
-    font: 500 11px var(--mono)
-    letter-spacing: .18em
-    color: var(--accent-hi)
-
-  h1
-    margin: 0
-    font-size: clamp(28px, 4vw, 44px)
-    line-height: 1.05
-    letter-spacing: -.035em
-    font-weight: 700
-
-  .lede
-    margin: 0
-    max-width: 560px
-    font-size: 15px
-    line-height: 1.55
-    color: var(--dim)
-
-  .drop
     display: grid
-    justify-items: center
+    place-items: center
+
+  .start-options
+    display: grid
     gap: 6px
-    margin: 8px 0 10px
-    padding: 28px 20px
-    border-radius: 18px
-    border: 1.5px dashed #ffffff26
-    background: #ffffff05
-    text-align: center
-    color: var(--dim)
 
-    strong
-      color: var(--ink)
-      font-size: 15px
+  .start-option
+    min-height: 0
+    padding: 12px 14px
+    display: flex
+    align-items: center
+    gap: 14px
+    text-align: left
+    background: var(--card)
+    color: var(--dim)
 
     > span
-      font: 11px var(--mono)
+      display: grid
+      gap: 2px
+
+    strong
+      font-size: 13.5px
+      font-weight: 500
+      color: var(--ink)
+
+    span span
+      font-size: 12px
+      font-weight: 400
       color: var(--faint)
 
-  .drop-actions
-    display: flex
-    flex-wrap: wrap
-    justify-content: center
-    gap: 8px
-    margin-top: 12px
-
-  .primary-white
-    background: var(--ink)
-    color: var(--bg)
-    box-shadow: none
-    font-weight: 600
-
     &:hover:enabled
-      background: #fff
+      color: var(--ink)
 
   .quick-grid
     display: grid
     grid-template-columns: repeat(4, 1fr)
-    gap: 8px
+    gap: 6px
 
   .quick
     min-height: 0
-    padding: 0 0 12px
+    padding: 0 0 10px
     display: grid
-    gap: 4px
+    gap: 3px
     text-align: left
-    border-radius: 12px
+    border-radius: 10px
     overflow: hidden
     background: var(--card)
 
-    &:hover:enabled
-      box-shadow: inset 0 0 0 1px #ff7a2fb3
-      background: var(--card-hi)
-
     strong, > span
-      padding: 0 12px
+      padding: 0 10px
 
     strong
-      margin-top: 8px
-      font-size: 13px
+      margin-top: 6px
+      font-size: 12px
+      font-weight: 500
 
     > span
       font-size: 11px
+      line-height: 1.35
       font-weight: 400
       color: var(--faint)
 
   .quick-swatch
-    height: 56px
+    height: 52px
 
 // ---------- focus mode: only the picture
 

@@ -22,6 +22,15 @@ const paths: Record<string, string> = {
     close: "M6 6l12 12 M18 6L6 18",
     upload: "M12 16V4 M7 9l5-5 5 5 M4 16v4h16v-4",
     record: "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z",
+    "to-start": "M6 5v14 M18 6l-9 6 9 6z",
+    "to-end": "M18 5v14 M6 6l9 6-9 6z",
+    rewind: "M11 6l-8 6 8 6z M21 6l-8 6 8 6z",
+    forward: "M3 6l8 6-8 6z M13 6l8 6-8 6z",
+    undo: "M9 14L4 9l5-5 M4 9h11a5 5 0 0 1 0 10h-3",
+    redo: "M15 14l5-5-5-5 M20 9H9a5 5 0 0 0 0 10h3",
+    note: "M9 18V6l10-2v12 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z M19 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+    key: "M12 3l9 9-9 9-9-9z",
+    trash: "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13",
     sidebar: "M4 4h16v16H4z M9 4v16",
     spark: "M12 2v4 M12 18v4 M2 12h4 M18 12h4 M5 5l2.5 2.5 M16.5 16.5L19 19 M5 19l2.5-2.5 M16.5 7.5L19 5"
 }

@@ -35,29 +35,28 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
             <span>{entry.detail}</span>
         </button>
     ))
+    const option = (icon: string, title: string, hint: string, action: () => void) => (
+        <button className="start-option" onclick={() => {
+            action()
+            dismiss()
+        }}>
+            <Icon name={icon} size={18}/>
+            <span><strong>{title}</strong><span>{hint}</span></span>
+        </button>
+    )
     const element: HTMLElement = (
         <div className="start">
-            <div className="start-card">
-                <p className="eyebrow">FAKE SHOTS · GUIMESH</p>
-                <h1>Turn any plugin UI into a cinematic product shot.</h1>
-                <p className="lede">Real lens blur, light and camera moves on your interface, animated to music and rendered to video. Everything runs in your browser.</p>
-                <div className="drop">
-                    <Icon name="upload" size={28}/>
-                    <strong>Drop a screenshot, a recording or a video</strong>
-                    <span>PNG · JPG · WebP · GIF · MP4 · WebM, music too</span>
-                    <div className="drop-actions">
-                        <button className="primary-white" onclick={() => {
-                            Actions.run("open")
-                            dismiss()
-                        }}>Open a file</button>
-                        <button onclick={() => {
-                            Actions.run("record")
-                            dismiss()
-                        }}>● Record a window</button>
-                        <button className="quiet" onclick={dismiss}>Explore the example</button>
-                    </div>
+            <div className="start-card" role="dialog" aria-label="Start a shot">
+                <header>
+                    <h2>Start a shot</h2>
+                    <button className="quiet icon-only" aria-label="Close" onclick={dismiss}><Icon name="close" size={16}/></button>
+                </header>
+                <div className="start-options">
+                    {option("upload", "Open a screenshot or video", "Or drop it anywhere, music and saved projects too", () => Actions.run("open"))}
+                    {option("record", "Record a window", "Use your plugin while it records, the take becomes the picture", () => Actions.run("record"))}
+                    {option("picture", "Explore the example", "A DAW timeline to try the looks and moves on", () => {/* the example is already loaded */})}
                 </div>
-                <p className="eyebrow">QUICK START ON THE EXAMPLE</p>
+                <h3>Quick starts</h3>
                 <div className="quick-grid">{quick}</div>
             </div>
         </div>
@@ -73,7 +72,7 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
     Actions.add({id: "start", label: "Show the start screen", group: "Help", run: () => {
         element.hidden = false
         element.classList.remove("leaving")
-        if (!element.isConnected) {document.body.append(element)}
+        if (!element.isConnected) {document.querySelector(".stage")?.append(element)}
     }})
     return element
 }

@@ -5,6 +5,7 @@ import {FrameRates, Key, Preset, Presets} from "@/animation"
 import {ChannelGroups, channelLabel, NumberKey} from "@/params"
 import {Motion, Motions, Studio} from "@/studio"
 import {Actions} from "@/ui/actions"
+import {Icon} from "@/ui/icons"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio }
 
@@ -31,7 +32,7 @@ const Ruler = 26
 const RowHeight = 22
 const Palette = ["#ff7a6b", "#8ef0b5", "#7ab8ff", "#f5c542", "#d58cff", "#5fe0e0", "#ffa94d", "#b7e36b"]
 const Selected = "#f5c542"
-const Accent = "#ff7a2f"
+const Accent = "#ececec"
 const StorageKey = "fakeShotsEditorHeight"
 
 const isTyping = (target: EventTarget | null): boolean =>
@@ -63,11 +64,19 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
 
     const button = (label: string, title: string, action: () => void, className = "") =>
         <button className={className} title={title} onclick={action}>{label}</button> as HTMLButtonElement
-    const toStart = button("⏮", "Jump to the start of the range (Shift + Left)", () => animation.time = animation.start, "icon")
-    const back = button("◀◀", "Play backwards, again for faster (J)", () => studio.shuttle(-1), "icon")
+    const iconButton = (icon: string, title: string, action: () => void, className = "icon") => {
+        const element: HTMLButtonElement = (
+            <button className={className} title={title} aria-label={title.replace(/ \(.*\)$/, "")} onclick={action}>
+                <Icon name={icon} size={16}/><span className="speed"/>
+            </button>
+        )
+        return element
+    }
+    const toStart = iconButton("to-start", "Jump to the start of the range (Shift + Left)", () => animation.time = animation.start)
+    const back = iconButton("rewind", "Play backwards, again for faster (J)", () => studio.shuttle(-1))
     const play: HTMLButtonElement = <button className="play" aria-label="Play" title="Play or stop (Space)" onclick={() => studio.togglePlay()}/>
-    const forward = button("▶▶", "Play forwards, again for faster (L)", () => studio.shuttle(1), "icon")
-    const toEnd = button("⏭", "Jump to the end of the range (Shift + Right)", () => animation.time = animation.end, "icon")
+    const forward = iconButton("forward", "Play forwards, again for faster (L)", () => studio.shuttle(1))
+    const toEnd = iconButton("to-end", "Jump to the end of the range (Shift + Right)", () => animation.time = animation.end)
     const time: HTMLButtonElement = (
         <button className="time quiet" title="Timecode or frame number" onclick={() => {
             frames = !frames
@@ -107,7 +116,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         </select>
     )
     const loop = button("Loop", "Loop playback inside the range", () => studio.loop = !studio.loop, "toggle")
-    const record = button("● Auto-key", "Every change keys the numbers it touches at the playhead", () => studio.autoKey = !studio.autoKey, "toggle record")
+    const record = button("Auto-key", "Every change keys the numbers it touches at the playhead", () => studio.autoKey = !studio.autoKey, "toggle record")
     const keyAll = button("Key all", "Key every number at the playhead (I)", () => studio.keyAll())
     const interpolation: HTMLSelectElement = (
         <select aria-label="Interpolation" title="How the selected keys move to the next ones (T)" onchange={() => {
@@ -130,11 +139,11 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         </select>
     )
     const remove = button("Delete", "Delete the selected keys (Delete or X)", () => deleteSelected(), "quiet")
-    const snap = button("♪ Snap to beats", "Keys and the playhead snap to the beats of the music", () => studio.snapBeats = !studio.snapBeats, "toggle")
+    const snap = button("Snap to beats", "Keys and the playhead snap to the beats of the music", () => studio.snapBeats = !studio.snapBeats, "toggle")
     const dope = button("Dope sheet", "Keys of every channel over time (Tab)", () => setMode("dope"), "segment")
     const graph = button("Graph", "Curves and handles of the shown channels (Tab)", () => setMode("graph"), "segment")
-    const undo = button("↶", "Undo (Ctrl + Z)", () => studio.undo(), "icon")
-    const redo = button("↷", "Redo (Ctrl + Shift + Z)", () => studio.redo(), "icon")
+    const undo = iconButton("undo", "Undo (Ctrl + Z)", () => studio.undo())
+    const redo = iconButton("redo", "Redo (Ctrl + Shift + Z)", () => studio.redo())
     // the selected key, typed exactly
     const inspectorLabel: HTMLElement = <span className="inspector-label"/>
     const keyTime: HTMLInputElement = (
@@ -204,7 +213,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         help.hidden = !help.hidden
         helpButton.classList.toggle("on", !help.hidden)
     }
-    const helpButton = button("?", "Shortcuts (?)", () => toggleHelp(), "icon")
+    const helpButton = iconButton("help", "Shortcuts (?)", () => toggleHelp())
     // --- canvas
 
     const canvas: HTMLCanvasElement = <canvas tabindex="0" aria-label="Dope sheet and graph editor"/>
@@ -405,7 +414,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
 
         drawGutter(list, h)
         drawRuler(w)
-        context.strokeStyle = "#ff7a2f40"
+        context.strokeStyle = "#ffffff30"
         context.setLineDash([2, 3])
         for (const marker of studio.markers) {
             const mx = Math.round(timeToX(marker)) + 0.5
@@ -431,7 +440,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             context.beginPath()
             context.roundRect(x - labelWidth / 2, 3, labelWidth, 18, 4)
             context.fill()
-            context.fillStyle = "#1a0a00"
+            context.fillStyle = "#121212"
             context.textAlign = "center"
             context.fillText(label, x, 12.5)
             context.textAlign = "left"
@@ -521,7 +530,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         context.stroke()
         const step = tickStep()
         context.fillStyle = "#8a8a8e"
-        context.font = "10px \"JetBrains Mono\", \"SF Mono\", \"Cascadia Mono\", ui-monospace, Menlo, Consolas, monospace"
+        context.font = "10px Inter, \"Segoe UI Variable\", system-ui, sans-serif"
         for (let t = Math.ceil(viewStart / step) * step; t <= viewEnd + 1e-9; t += step) {
             const x = Math.round(timeToX(t)) + 0.5
             if (x < Gutter) {continue}
@@ -673,7 +682,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             const raw = (high - low) / 5
             const magnitude = 10 ** Math.floor(Math.log10(raw))
             const step = [1, 2, 5, 10].map(m => m * magnitude).find(s => s >= raw) ?? raw
-            context.font = "10px \"JetBrains Mono\", \"SF Mono\", \"Cascadia Mono\", ui-monospace, Menlo, Consolas, monospace"
+            context.font = "10px Inter, \"Segoe UI Variable\", system-ui, sans-serif"
             for (let v = Math.ceil(low / step) * step; v <= high; v += step) {
                 const y = Math.round(valueToY(channels[0], v)) + 0.5
                 context.strokeStyle = "#ffffff0d"
@@ -945,8 +954,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         play.setAttribute("aria-label", playing ? "Stop" : "Play")
         back.classList.toggle("active", studio.speed < 0)
         forward.classList.toggle("active", studio.speed > 1)
-        back.textContent = studio.speed < -1 ? `◀◀ ${-studio.speed}×` : "◀◀"
-        forward.textContent = studio.speed > 1 ? `▶▶ ${studio.speed}×` : "▶▶"
+        back.querySelector(".speed")!.textContent = studio.speed < -1 ? `${-studio.speed}×` : ""
+        forward.querySelector(".speed")!.textContent = studio.speed > 1 ? `${studio.speed}×` : ""
         time.textContent = clock(animation.time)
         time.dataset.total = clock(animation.duration)
         if (document.activeElement !== duration) {duration.value = String(animation.duration)}

@@ -298,14 +298,14 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
     capture.hidden = !Capture.isSupported()
     const record: HTMLButtonElement = (
         <button className="record-window" title="Record an app window while you use the plugin, it becomes the moving picture"
-                onclick={() => studio.toggleRecording()}>● Record</button>
+                onclick={() => studio.toggleRecording()}>Record</button>
     )
     record.hidden = !Capture.canRecord()
     let recordTimer: ReturnType<typeof setInterval> | undefined
     const updateRecord = () => {
         const seconds = studio.recordingSeconds
         record.textContent = studio.isRecording
-            ? `■ Stop  ${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}` : "● Record"
+            ? `Stop  ${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}` : "Record"
         record.classList.toggle("on", studio.isRecording)
     }
 
