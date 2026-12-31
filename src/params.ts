@@ -33,7 +33,7 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
             def("yaw", "Turn", -65, 65, 0.5),
             def("pitch", "Tilt", -65, 65, 0.5),
             def("roll", "Roll", -45, 45, 0.5),
-            def("zoom", "Zoom", 0.8, 6, 0.01),
+            def("zoom", "Zoom", 0.25, 6, 0.01),
             def("fov", "Perspective", 8, 70, 1)
         ]
     },
@@ -112,12 +112,13 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
     }
 ]
 
+/** Neutral: a straight front shot of the picture exactly as it is, nothing applied until you ask for it */
 export const Defaults: Readonly<Values> = {
-    yaw: -34, pitch: -30, roll: 14, zoom: 1.9, fov: 32, x: 0.36, y: 0.36, fx: 0.3, fy: 0.265,
-    ap: 0.14, range: 0.06, spot: 0.35, boost: 1.2, ca: 0.35,
-    lx: 0.3, ly: 0.22, lsize: 0.55, lpow: 1.5, amb: 0.34, warm: 0.25, sheen: 0.07,
-    expo: 1.25, bloom: 0.35, vig: 0.45, grain: 0.25, fill: true,
-    bgBlur: 0.05, bgBright: 0.8, bgZoom: 1, bgPar: 0.35, radius: 0, shadow: 0.6, vol: 1, bgColor: "#16191b",
+    yaw: 0, pitch: 0, roll: 0, zoom: 1, fov: 32, x: 0.5, y: 0.5, fx: 0.5, fy: 0.5,
+    ap: 0, range: 0.06, spot: 0.35, boost: 0, ca: 0,
+    lx: 0.5, ly: 0.5, lsize: 0.55, lpow: 0, amb: 1, warm: 0, sheen: 0,
+    expo: 1, bloom: 0, vig: 0, grain: 0, fill: false,
+    bgBlur: 0, bgBright: 1, bgZoom: 1, bgPar: 0, radius: 0, shadow: 0, vol: 1, bgColor: "#16191b",
     con: 1, sat: 1, vib: 0, hue: 0, temp: 0, tint: 0, shd: 0, hil: 0, fade: 0,
     pix: 0, hal: 0, dist: 0, shp: 0,
     ...Object.fromEntries(Array.from({length: OverlayCount}, (_, index) => [
@@ -191,7 +192,7 @@ export const channelLabel = (key: NumberKey): string => {
     return key
 }
 
-export const clampZoom = (value: number): number => clamp(value, 0.8, 6)
+export const clampZoom = (value: number): number => clamp(value, 0.25, 6)
 export const clampAngle = (value: number): number => clamp(value, -65, 65)
 
 const StorageKey = "uiShot"

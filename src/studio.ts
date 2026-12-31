@@ -184,10 +184,10 @@ export class Studio {
         const angle = (value: number) => clamp(value, -65, 65)
         switch (motion) {
             case "pushIn":
-                moves.push(["zoom", values.zoom, clamp(values.zoom * 1.5, 0.8, 6)])
+                moves.push(["zoom", values.zoom, clamp(values.zoom * 1.5, 0.25, 6)])
                 break
             case "pullOut":
-                moves.push(["zoom", clamp(values.zoom * 1.5, 0.8, 6), values.zoom])
+                moves.push(["zoom", clamp(values.zoom * 1.5, 0.25, 6), values.zoom])
                 break
             case "orbit":
                 moves.push(["yaw", angle(values.yaw - 18), angle(values.yaw + 18)])
@@ -746,6 +746,8 @@ export class Studio {
             if (store !== undefined) {MediaStore.save(slot, store)}
             this.showMessage(media.shortened
                 ? `${media.name} is too long to keep every frame in memory, it plays the first ${media.duration.toFixed(1)} s.` : "")
+            // a new picture on an untouched straight-on camera shows whole, edge to edge, exactly as it is
+            if (slot === "plugin" && store !== undefined) {this.#fitFront(media.aspect)}
             if (slot === "background" && this.params.values.fill && store !== undefined) {
                 this.params.update({fill: false})
                 this.showMessage("“Always fill the frame” is off now, so the background shows around the picture.")
@@ -759,6 +761,14 @@ export class Studio {
             this.showMessage(reason instanceof Error && reason.message.includes("format")
                 ? reason.message : "That file could not be loaded.")
         }
+    }
+
+    #fitFront(imageAspect: number): void {
+        const {yaw, pitch, roll} = this.params.values
+        const animated = (["yaw", "pitch", "roll", "zoom", "x", "y"] as const).some(key => this.animation.isAnimated(key))
+        if (animated || yaw !== 0 || pitch !== 0 || roll !== 0 || this.renderer === null) {return}
+        const viewAspect = this.renderer.width / this.renderer.height
+        this.params.update({x: 0.5, y: 0.5, fx: 0.5, fy: 0.5, zoom: Math.max(0.25, Math.min(1, viewAspect / imageAspect))})
     }
 
     #tick(renderer: Renderer): void {

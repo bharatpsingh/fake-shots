@@ -4,56 +4,97 @@ import {Studio} from "@/studio"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
 
-const Storage = "guimeshStarted"
+const HideStorage = "guimeshHideStart"
 
-/** The first thing a new visitor sees: where the picture comes from. Escape or the close button dismisses it. */
+/**
+ * The welcome at every start: carry on with the last shot or begin a new one, and who made what.
+ * Unticking "Show at start" keeps it away; the command palette brings it back.
+ */
 export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studio }) => {
     const dismiss = () => {
         element.classList.add("leaving")
-        setTimeout(() => element.remove(), 260)
-        try {localStorage.setItem(Storage, "1")} catch (_) {/* optional */}
+        setTimeout(() => {
+            element.hidden = true
+            element.classList.remove("leaving")
+        }, 200)
     }
-    const option = (icon: string, title: string, hint: string, action: () => void) => (
-        <button className="start-option" onclick={() => {
-            action()
-            dismiss()
-        }}>
-            <Icon name={icon} size={18}/>
-            <span><strong>{title}</strong><span>{hint}</span></span>
-        </button>
+    const row = (icon: string, title: string, hint: string, action: () => void, className = "") => {
+        const hintElement: HTMLElement = <span className="row-hint">{hint}</span>
+        const titleElement: HTMLElement = <strong>{title}</strong>
+        const button: HTMLButtonElement = (
+            <button className={`start-row ${className}`} onclick={() => {
+                action()
+                dismiss()
+            }}>
+                <Icon name={icon} size={18}/>
+                <span className="row-text">{titleElement}{hintElement}</span>
+            </button>
+        )
+        return {button, titleElement, hintElement}
+    }
+    const resume = row("render", "Continue", "", () => {/* the last shot is already loaded */}, "resume")
+    const open = row("upload", "New shot from an image or video", "PNG, JPG, WebP, GIF, MP4 or WebM. Dropping a file anywhere works too",
+        () => Actions.run("open"))
+    const record = row("record", "Record a window", "Use your plugin while it records, the take becomes the picture", () => Actions.run("record"))
+    const project = row("picture", "Open a saved project", "A .json file saved from Fake Shots", () => Actions.run("open-project"))
+    const show: HTMLInputElement = (
+        <input type="checkbox" onchange={() => {
+            try {localStorage.setItem(HideStorage, show.checked ? "0" : "1")} catch (_) {/* optional */}
+        }}/>
     )
     const element: HTMLElement = (
         <div className="start">
-            <div className="start-card" role="dialog" aria-label="Start a shot">
-                <header>
-                    <h2>Start a shot</h2>
-                    <button className="quiet icon-only" aria-label="Close" onclick={dismiss}><Icon name="close" size={16}/></button>
-                </header>
-                <div className="start-options">
-                    {option("upload", "Open a screenshot or video", "Or drop it anywhere, music and saved projects too", () => Actions.run("open"))}
-                    {option("record", "Record a window", "Use your plugin while it records, the take becomes the picture", () => Actions.run("record"))}
-                    {option("picture", "Explore the example", "A DAW timeline to try the camera moves on", () => {/* the example is already loaded */})}
+            <div className="start-card" role="dialog" aria-label="Welcome to Fake Shots">
+                <div className="start-intro">
+                    <h1>Fake Shots</h1>
+                    <p className="start-lede">Tilted macro shots of your interface, with real lens blur and light,
+                        animated to music and rendered to video in your browser.</p>
+                    <p className="start-credit">
+                        Created by <a href="https://github.com/andremichelle" target="_blank" rel="noopener">André Michelle</a>.
+                        This <strong>GUIMESH</strong> build adds animation, audio, layers and video export.
+                    </p>
+                    <p className="start-keys"><kbd>Ctrl</kbd> <kbd>K</kbd> finds any command, <kbd>?</kbd> lists the shortcuts</p>
+                </div>
+                <div className="start-actions">
+                    {resume.button}
+                    {open.button}
+                    {record.button}
+                    {project.button}
+                    <div className="start-foot">
+                        <label className="start-check">{show}Show at start</label>
+                        <button className="quiet" onclick={dismiss}>Close</button>
+                    </div>
                 </div>
             </div>
         </div>
     )
+    let hidden = false
+    try {hidden = localStorage.getItem(HideStorage) === "1"} catch (_) {/* optional */}
+    show.checked = !hidden
+    element.hidden = hidden
+
+    // "Continue" names the shot that is waiting, once the last session has been restored
+    const update = () => {
+        const picture = studio.media("plugin")
+        const own = (picture !== null && picture.name !== "Example") || !studio.animation.isEmpty || studio.audio !== null
+        resume.button.hidden = !own
+        resume.titleElement.textContent = `Continue “${studio.projectName}”`
+        resume.hintElement.textContent = [picture?.name ?? "", `${studio.animation.duration.toFixed(1)} s`,
+            studio.animation.isEmpty ? "" : "animated"].filter(part => part !== "").join(", ")
+    }
     const onKey = (event: KeyboardEvent) => {
-        if (event.key === "Escape" && element.isConnected && !element.hidden) {dismiss()}
+        if (event.key === "Escape" && !element.hidden) {dismiss()}
     }
     window.addEventListener("keydown", onKey)
-    lifecycle.own({terminate: () => window.removeEventListener("keydown", onKey)})
-    let started = false
-    try {started = localStorage.getItem(Storage) !== null} catch (_) {/* optional */}
-    if (started) {element.hidden = true}
-    // any picture the visitor brings in counts as started
-    lifecycle.own(studio.subscribeLayers(() => {
-        const name = studio.media("plugin")?.name
-        if (!element.hidden && element.isConnected && name !== undefined && name !== "Example") {dismiss()}
-    }))
-    Actions.add({id: "start", label: "Show the start screen", group: "Help", run: () => {
+    lifecycle.ownAll(
+        studio.subscribeLayers(update),
+        studio.subscribeState(update),
+        {terminate: () => window.removeEventListener("keydown", onKey)}
+    )
+    update()
+    Actions.add({id: "start", label: "Show the welcome", group: "Help", run: () => {
+        update()
         element.hidden = false
-        element.classList.remove("leaving")
-        if (!element.isConnected) {document.querySelector(".stage")?.append(element)}
     }})
     return element
 }

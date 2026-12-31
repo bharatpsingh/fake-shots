@@ -1772,7 +1772,7 @@ dialog
     font: 10.5px var(--mono)
     color: var(--dim)
 
-// ---------- start: a calm sheet over the viewport, not a landing page
+// ---------- welcome: two columns, who and what on the left, where to begin on the right
 
 .start
   position: absolute
@@ -1782,107 +1782,161 @@ dialog
   place-items: center
   padding: 24px
   overflow-y: auto
-  background: #121212d9
+  background: #121212e6
   transition: opacity .2s var(--ease-out)
 
   &.leaving
     opacity: 0
 
   .start-card
-    width: min(520px, 100%)
+    width: min(860px, 100%)
     display: grid
-    gap: 14px
-    padding: 20px
-    border-radius: 14px
+    grid-template-columns: 1fr 1.05fr
+    border-radius: 16px
     background: var(--panel)
     box-shadow: inset 0 0 0 1px var(--line-strong)
+    overflow: hidden
 
-    > header
-      display: flex
-      align-items: center
-      justify-content: space-between
-
-    h2
-      margin: 0
-      font-size: 17px
-      font-weight: 600
-
-    h3
-      margin: 6px 0 0
-      font-size: 12px
-      font-weight: 500
-      color: var(--dim)
-
-  .icon-only
-    width: 30px
-    min-height: 30px
-    padding: 0
-    margin: 0
-    display: grid
-    place-items: center
-
-  .start-options
-    display: grid
-    gap: 6px
-
-  .start-option
-    min-height: 0
-    padding: 12px 14px
+  .start-intro
     display: flex
-    align-items: center
+    flex-direction: column
     gap: 14px
-    text-align: left
-    background: var(--card)
+    padding: 32px 30px 28px
+
+    h1
+      margin: 0
+      font-size: 40px
+      line-height: 1
+      font-weight: 650
+      letter-spacing: -.035em
+
+  .start-lede
+    margin: 0
+    max-width: 34ch
+    font-size: 15px
+    line-height: 1.55
     color: var(--dim)
 
-    > span
-      display: grid
-      gap: 2px
+  .start-credit
+    margin: auto 0 0
+    padding-top: 18px
+    border-top: 1px solid var(--line)
+    font-size: 13px
+    line-height: 1.55
+    color: var(--dim)
+
+    a
+      color: var(--ink)
+      font-weight: 600
+      text-decoration: underline
+      text-decoration-color: var(--line-strong)
+      text-underline-offset: 3px
+
+      &:hover
+        text-decoration-color: var(--ink)
 
     strong
-      font-size: 13.5px
-      font-weight: 500
       color: var(--ink)
+      font-weight: 700
 
-    span span
-      font-size: 12px
-      font-weight: 400
-      color: var(--faint)
+  .start-keys
+    margin: 0
+    font-size: 12px
+    color: var(--faint)
+
+  kbd
+    padding: 1px 6px
+    border-radius: 5px
+    background: var(--bg)
+    box-shadow: inset 0 0 0 1px var(--line-strong)
+    font: 11px var(--sans)
+    color: var(--dim)
+
+  .start-actions
+    display: flex
+    flex-direction: column
+    gap: 6px
+    padding: 20px
+    background: var(--bg)
+    border-left: 1px solid var(--line)
+
+  .start-row
+    min-height: 0
+    padding: 14px 16px
+    display: flex
+    align-items: flex-start
+    gap: 14px
+    text-align: left
+    background: var(--panel)
+    color: var(--dim)
+
+    .icon-svg
+      flex: none
+      margin-top: 1px
 
     &:hover:enabled
       color: var(--ink)
 
-  .quick-grid
-    display: grid
-    grid-template-columns: repeat(4, 1fr)
-    gap: 6px
+    &.resume
+      background: var(--ink)
+      box-shadow: none
+      color: var(--bg)
 
-  .quick
-    min-height: 0
-    padding: 0 0 10px
+      strong, .row-hint
+        color: var(--bg)
+
+      .row-hint
+        opacity: .65
+
+      &:hover:enabled
+        background: #fff
+
+  .row-text
     display: grid
     gap: 3px
-    text-align: left
-    border-radius: 10px
-    overflow: hidden
-    background: var(--card)
-
-    strong, > span
-      padding: 0 10px
 
     strong
-      margin-top: 6px
-      font-size: 12px
-      font-weight: 500
+      font-size: 14px
+      font-weight: 550
+      color: var(--ink)
 
-    > span
-      font-size: 11px
-      line-height: 1.35
-      font-weight: 400
-      color: var(--faint)
+  .row-hint
+    font-size: 12px
+    line-height: 1.4
+    font-weight: 400
+    color: var(--faint)
 
-  .quick-swatch
-    height: 52px
+  .start-foot
+    display: flex
+    align-items: center
+    justify-content: space-between
+    margin-top: auto
+    padding-top: 10px
+
+    .quiet
+      margin: 0
+
+  .start-check
+    display: flex
+    align-items: center
+    gap: 8px
+    font-size: 12px
+    color: var(--dim)
+    cursor: pointer
+
+    input
+      accent-color: var(--ink)
+
+@media (max-width: 760px)
+  .start .start-card
+    grid-template-columns: 1fr
+
+  .start .start-actions
+    border-left: 0
+    border-top: 1px solid var(--line)
+
+  .start .start-intro h1
+    font-size: 30px
 
 // ---------- focus mode: only the picture
 
@@ -1973,7 +2027,7 @@ body.clean
     overflow-x: auto
     scrollbar-width: none
 
-  .render-dialog .target-grid, .start .quick-grid
+  .render-dialog .target-grid
     grid-template-columns: 1fr 1fr
 
   // one row that scrolls sideways beats four rows of squashed buttons

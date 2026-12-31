@@ -28,7 +28,7 @@ void main(){vec2 u=gl_FragCoord.xy/R,d=u-.5;
  // white balance before the tone curve
  c*=vec3(1.+temp*.18-tint*.04,1.+tint*.12,1.-temp*.22-tint*.04);
  c*=expo*mix(1.,exp(-r2*4.5),vig);
- c=mix(c,1.-exp(-(c-.7)/.3)*.3,step(.7,c));
+ if(expo>1.||bloom>0.||hal>0.){c=mix(c,1.-exp(-(c-.7)/.3)*.3,step(.7,c));}
  // grading on the tone mapped picture: shadows, highlights, contrast around mid grey, hue, saturation, vibrance
  float l=dot(c,vec3(.2126,.7152,.0722));
  c+=shd*.25*(1.-smoothstep(0.,.45,l))*max(c,vec3(.02));
