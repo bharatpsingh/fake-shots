@@ -7,11 +7,23 @@ import {Looks} from "@/looks"
 import {DefaultTiming, LayerTiming, Media, sanitizeTiming} from "@/media"
 import {AudioTrackConfig, Mp4Writer} from "@/mp4"
 import {WebmWriter} from "@/webm"
-import {Defaults, NumberKey, NumberKeys, Params, Values} from "@/params"
+import {Defaults, NumberKey, NumberKeys, OverlayCount, overlayKey, Params, Values} from "@/params"
 import {MediaStore, StoredFile} from "@/storage"
-import {Renderer, Slot} from "@/renderer"
+import {Placement, Renderer, Slot} from "@/renderer"
 
 export type VideoFormat = "mp4" | "webm" | "png"
+
+export type OverlayState = { placement: Placement, visible: boolean, timing: LayerTiming }
+const DefaultOverlay: Readonly<OverlayState> = {placement: "surface", visible: true, timing: {...DefaultTiming}}
+const sanitizeOverlay = (input: unknown): OverlayState => {
+    const record = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>
+    return {
+        placement: record.placement === "screen" ? "screen" : "surface",
+        visible: typeof record.visible === "boolean" ? record.visible : true,
+        timing: sanitizeTiming(record.timing)
+    }
+}
+const overlaySlot = (index: number) => `overlay${index + 1}` as `overlay${1 | 2 | 3 | 4 | 5}`
 
 /** One-click camera moves, written as keys from the playhead to the end of the play range. */
 export type Motion = "pushIn" | "pullOut" | "orbit" | "rackFocus" | "parallax" | "lightSweep" | "tiltReveal"
@@ -50,6 +62,9 @@ export class Studio {
     #lastFrame: number = 0
     #fillTipShown: boolean = false
     #snapBeats: boolean = false
+    readonly #overlays: Array<{ media: Nullable<Media>, state: OverlayState }> =
+        Array.from({length: OverlayCount}, () => ({media: null, state: {...DefaultOverlay, timing: {...DefaultTiming}}}))
+    #selectedOverlay: number = -1
     #lastScrub: number = 0
 
     #isBusy: boolean = false
@@ -67,7 +82,8 @@ export class Studio {
         this.#previous = {...this.params.values}
         this.history = new History(
             () => JSON.stringify({
-                values: this.params.values, animation: this.animation.toJSON(), timing: this.#timing, audio: this.#audioSettings
+                values: this.params.values, animation: this.animation.toJSON(), timing: this.#timing, audio: this.#audioSettings,
+                overlays: this.#overlays.map(({state}) => state)
             }),
             snapshot => this.#restore(JSON.parse(snapshot)))
         this.params.catchupAndSubscribe(() => renderer?.restart())
@@ -223,6 +239,10 @@ export class Studio {
         this.animation.time = 0
         this.removeBackground()
         this.removeAudio()
+        for (let index = 0; index < OverlayCount; index++) {
+            this.removeOverlay(index)
+            this.#overlays[index].state = {...DefaultOverlay, timing: {...DefaultTiming}}
+        }
         await MediaStore.remove("plugin")
         await this.loadUrl("plugin", "./ui.webp", "Example")
         this.history.commit()
@@ -365,6 +385,85 @@ export class Studio {
         this.#audioSource = null
     }
 
+    // --- layers on top
+
+    overlay(index: number): Readonly<{ media: Nullable<Media>, state: Readonly<OverlayState> }> {return this.#overlays[index]}
+    get selectedOverlay(): number {return this.#selectedOverlay}
+    get freeOverlay(): number {return this.#overlays.findIndex(({media}) => media === null)}
+
+    selectOverlay(index: number): void {
+        this.#selectedOverlay = index
+        this.#layers.notify(this)
+    }
+
+    /** Adds a picture or video on top, into the given layer or the first free one. */
+    async loadOverlay(file: File | undefined, index: number = this.freeOverlay): Promise<void> {
+        if (file === undefined || this.#isBusy) {return}
+        if (index < 0) {
+            this.showMessage(`All ${OverlayCount} layers are in use, remove one first.`)
+            return
+        }
+        if (!file.type.startsWith("image/") && !file.type.startsWith("video/") && !/\.(mp4|m4v|mov|webm)$/i.test(file.name)) {
+            this.showMessage("Use an image (PNG, JPG, WebP, GIF) or a video (MP4, WebM).")
+            return
+        }
+        await this.#loadOverlay(index, file, file.name, true)
+    }
+
+    async #loadOverlay(index: number, blob: Blob, name: string, store: boolean): Promise<void> {
+        try {
+            const media = await Media.fromBlob(blob, name)
+            const slot = this.#overlays[index]
+            slot.media?.dispose()
+            slot.media = media
+            media.timing = slot.state.timing
+            if (store) {
+                MediaStore.save(overlaySlot(index), {blob, name})
+                // a fresh layer starts centred and fully visible
+                this.params.update({
+                    [overlayKey(index, "x")]: 0.5, [overlayKey(index, "y")]: 0.5,
+                    [overlayKey(index, "s")]: 0.3, [overlayKey(index, "r")]: 0, [overlayKey(index, "a")]: 1
+                })
+                this.#selectedOverlay = index
+            }
+            this.#layers.notify(this)
+            this.renderer?.restart()
+        } catch (reason) {
+            console.warn(reason)
+            this.showMessage("That file could not be loaded as a layer.")
+        }
+    }
+
+    removeOverlay(index: number): void {
+        const slot = this.#overlays[index]
+        slot.media?.dispose()
+        slot.media = null
+        this.renderer?.clearOverlay(index)
+        MediaStore.remove(overlaySlot(index))
+        if (this.#selectedOverlay === index) {this.#selectedOverlay = -1}
+        this.#layers.notify(this)
+    }
+
+    setOverlayState(index: number, state: Partial<OverlayState>): void {
+        const slot = this.#overlays[index]
+        slot.state = sanitizeOverlay({...slot.state, ...state, timing: {...slot.state.timing, ...state.timing}})
+        if (slot.media !== null) {slot.media.timing = slot.state.timing}
+        this.renderer?.restart()
+        this.history.touch()
+        this.#layers.notify(this)
+    }
+
+    /** Moves the selected layer with the pointer, in the units of its placement. */
+    moveOverlay(index: number, dx: number, dy: number): void {
+        const values = this.params.values
+        this.params.update({[overlayKey(index, "x")]: values[overlayKey(index, "x")] + dx, [overlayKey(index, "y")]: values[overlayKey(index, "y")] + dy})
+    }
+
+    scaleOverlay(index: number, factor: number): void {
+        const key = overlayKey(index, "s")
+        this.params.update({[key]: Math.min(2, Math.max(0.01, this.params.values[key] * factor))})
+    }
+
     // --- layer timing
 
     timing(slot: Slot): Readonly<LayerTiming> {return this.#timing[slot]}
@@ -500,6 +599,10 @@ export class Studio {
         }
         if (this.#media.plugin === null) {await this.loadUrl("plugin", "./ui.webp", "Example")}
         if (background !== null) {await this.#load("background", () => Media.fromBlob(background.blob, background.name))}
+        for (let index = 0; index < OverlayCount; index++) {
+            const stored = await MediaStore.load(overlaySlot(index))
+            if (stored !== null) {await this.#loadOverlay(index, stored.blob, stored.name, false)}
+        }
         if (audio !== null) {
             try {
                 this.#audio = await AudioTrack.fromBlob(audio.blob, audio.name, this.#context())
@@ -560,6 +663,12 @@ export class Studio {
             const source = media.frame(animation.time, this.#speed === 1)
             if (source !== null) {renderer.setSource(slot, source, media.width, media.height)}
         }
+        this.#overlays.forEach(({media, state}, index) => {
+            renderer.setOverlayState(index, state.placement, state.visible)
+            if (media === null) {return}
+            const source = media.frame(animation.time, this.#speed === 1)
+            if (source !== null) {renderer.setOverlay(index, source, media.width, media.height)}
+        })
     }
 
     /** Shows the animated numbers at a time. */
@@ -597,7 +706,7 @@ export class Studio {
         this.#state.notify(this)
     }
 
-    #restore(snapshot: { values: unknown, animation: unknown, timing?: unknown, audio?: unknown }): void {
+    #restore(snapshot: { values: unknown, animation: unknown, timing?: unknown, audio?: unknown, overlays?: unknown }): void {
         this.#applying = true
         try {
             const timing = (snapshot.timing ?? {}) as Record<string, unknown>
@@ -607,6 +716,11 @@ export class Studio {
                 if (media !== null) {media.timing = this.#timing[slot]}
             }
             this.#audioSettings = sanitizeAudio(snapshot.audio)
+            const overlays = Array.isArray(snapshot.overlays) ? snapshot.overlays : []
+            this.#overlays.forEach((slot, index) => {
+                slot.state = sanitizeOverlay(overlays[index])
+                if (slot.media !== null) {slot.media.timing = slot.state.timing}
+            })
             this.params.update(snapshot.values as Partial<Values>)
             this.animation.load(snapshot.animation)
         } finally {
@@ -621,7 +735,7 @@ export class Studio {
     projectFile(): Blob {
         return new Blob([JSON.stringify({
             type: ProjectType, version: 2, values: this.params.values, animation: this.animation.toJSON(),
-            timing: this.#timing, audio: this.#audioSettings
+            timing: this.#timing, audio: this.#audioSettings, overlays: this.#overlays.map(({state}) => state)
         }, null, 2)], {type: "application/json"})
     }
 
@@ -631,7 +745,7 @@ export class Studio {
             const data = JSON.parse(await file.text())
             if (data?.type !== ProjectType) {throw new Error("not a project")}
             this.setSpeed(0)
-            this.#restore({values: data.values, animation: data.animation ?? data.timeline, timing: data.timing, audio: data.audio})
+            this.#restore({values: data.values, animation: data.animation ?? data.timeline, timing: data.timing, audio: data.audio, overlays: data.overlays})
             this.history.commit()
             this.showMessage("Project opened. Pictures, videos and audio are not part of it, add them again if needed.")
         } catch (reason) {
@@ -764,6 +878,11 @@ export class Studio {
                     const media = this.#media[slot]
                     if (media !== null) {renderer.setSource(slot, await media.frameAt(time), media.width, media.height)}
                 }
+                for (let layer = 0; layer < OverlayCount; layer++) {
+                    const {media, state} = this.#overlays[layer]
+                    renderer.setOverlayState(layer, state.placement, state.visible)
+                    if (media !== null && media.isAnimated) {renderer.setOverlay(layer, await media.frameAt(time), media.width, media.height)}
+                }
                 renderer.restart()
                 let png: Nullable<Promise<Nullable<Blob>>> = null
                 for (let pass = 1; pass <= passes; pass++) {
@@ -821,6 +940,7 @@ export class Studio {
             this.#isExporting = false
             this.#setBusy(false)
             for (const media of Object.values(this.#media)) {media?.invalidate()}
+            this.#overlays.forEach(({media}) => media?.invalidate())
             animation.time = restoreTime
             this.#apply(restoreTime)
             this.#layout.notify(this.#ratio)

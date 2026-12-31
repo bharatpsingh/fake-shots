@@ -13,6 +13,10 @@
   box-sizing: border-box
   min-width: 0
 
+// the hidden attribute wins over every display rule of the app
+[hidden]
+  display: none !important
+
 html, body
   height: 100%
 
@@ -382,7 +386,61 @@ button:disabled, select:disabled
     padding: 6px 20px 20px
 
   section + section
-    margin-top: 24px
+    margin-top: 6px
+    padding-top: 6px
+    border-top: 1px solid var(--line)
+
+  section.collapsed > :not(h2)
+    display: none !important
+
+  section > h2
+    margin: 0 0 6px
+
+  .section-toggle
+    width: 100%
+    min-height: 34px
+    padding: 0
+    display: flex
+    align-items: center
+    gap: 8px
+    background: none
+    font-size: 13px
+    font-weight: 600
+    text-align: left
+
+    &:hover:enabled
+      background: none
+
+    .chevron
+      width: 7px
+      height: 7px
+      border-right: 1.5px solid var(--dim)
+      border-bottom: 1.5px solid var(--dim)
+      transform: rotate(45deg) translate(-2px, -2px)
+      transition: transform .15s
+
+    .badge
+      margin-left: auto
+      font-size: 11px
+      font-weight: 500
+      color: #8ef0b5
+
+  .collapsed .section-toggle .chevron
+    transform: rotate(-45deg)
+
+  .source .open
+    min-height: 42px
+    background: var(--ink)
+    color: var(--bg)
+    font-weight: 600
+
+    &:hover
+      background: #fff
+
+  .source .pair
+    display: grid
+    grid-template-columns: 1fr 1fr
+    gap: 8px
 
   .source
     display: grid
@@ -394,13 +452,7 @@ button:disabled, select:disabled
       color: #ff8a84
 
     .capture
-      min-height: 42px
-      background: var(--ink)
-      color: var(--bg)
-      font-weight: 600
-
-      &:hover:enabled
-        background: #fff
+      font-size: 13px
 
   .hint
     color: var(--dim)
@@ -493,7 +545,7 @@ button:disabled, select:disabled
 
   .slider
     display: grid
-    grid-template-columns: 14px minmax(0, 1fr) 40px
+    grid-template-columns: 14px minmax(0, 1fr) 44px
     gap: 6px
     align-items: center
     min-height: 28px
@@ -515,6 +567,22 @@ button:disabled, select:disabled
       text-align: right
       color: var(--ink)
       font-variant-numeric: tabular-nums
+      cursor: text
+      border-radius: 4px
+
+      &:hover
+        background: var(--control)
+
+    .exact
+      width: 100%
+      min-height: 24px
+      padding: 0 4px
+      border: 0
+      border-radius: 4px
+      background: var(--control-hover)
+      color: var(--ink)
+      font: inherit
+      text-align: right
 
     // Blender's colours: green animated, yellow keyed on this frame, orange changed and not keyed
     &.animated output
@@ -534,8 +602,9 @@ button:disabled, select:disabled
       font-size: 12px
 
   .kf
-    width: 14px
-    height: 14px
+    width: 22px
+    height: 24px
+    margin: 0 -4px
     min-height: 0
     padding: 0
     border-radius: 0
@@ -572,6 +641,74 @@ button:disabled, select:disabled
   .audio .timing .switch
     font-size: 12px
 
+  .layers
+    display: grid
+    gap: 8px
+
+    h2
+      margin-bottom: 0
+
+  .layer
+    border-radius: 10px
+    background: #181c1e
+    box-shadow: inset 0 0 0 1px var(--line)
+
+    &[hidden]
+      display: none
+
+    &.selected
+      box-shadow: inset 0 0 0 1.5px var(--accent)
+
+  .layer-head
+    display: flex
+    align-items: center
+    gap: 8px
+    padding: 6px 6px 6px 10px
+    cursor: pointer
+    font-size: 12px
+
+    .layer-number
+      flex: none
+      width: 18px
+      height: 18px
+      border-radius: 5px
+      display: grid
+      place-items: center
+      background: var(--control-hover)
+      font-size: 11px
+      font-weight: 600
+
+    .layer-name
+      flex: 1
+      overflow: hidden
+      text-overflow: ellipsis
+      white-space: nowrap
+      color: var(--dim)
+
+    button
+      min-height: 26px
+      padding: 0 8px
+      margin: 0
+
+    .icon-toggle.off
+      opacity: .35
+
+  .layer-body
+    display: grid
+    gap: 2px
+    padding: 0 10px 10px
+
+    &[hidden]
+      display: none
+
+    .row
+      display: flex
+      gap: 8px
+      margin-bottom: 4px
+
+      > *
+        flex: 1
+
   .media-box, .audio-settings
     display: grid
     gap: 6px
@@ -586,6 +723,15 @@ button:disabled, select:disabled
 
       > button, > .file
         flex: 1
+
+  .timing.single
+    grid-template-columns: 1fr
+
+    input[type=number]
+      width: 84px
+
+  .layer.hidden-layer .layer-name
+    text-decoration: line-through
 
   .timing
     display: grid
@@ -691,7 +837,7 @@ button:disabled, select:disabled
   footer
     display: grid
     gap: 8px
-    padding: 14px 20px 18px
+    padding: 10px 20px 14px
     border-top: 1px solid var(--line)
 
     .primary, .video
@@ -728,6 +874,14 @@ button:disabled, select:disabled
   footer > select
     width: 100%
 
+  .captions
+    display: grid
+    grid-template-columns: 1fr 1fr
+    gap: 8px
+    margin-bottom: -4px
+    font-size: 11px
+    color: var(--dim)
+
 body.clean
   grid-template-columns: 1fr
 
@@ -742,9 +896,15 @@ body.clean
       opacity: 1
 
 @media (max-width: 760px)
+  .workspace
+    grid-template-rows: minmax(200px, 1fr) auto
+
+  .timeline
+    --editor-height: 130px !important
+
   body
     grid-template-columns: 1fr
-    grid-template-rows: 46% 54%
+    grid-template-rows: 62% 38%
 
     &.clean
       grid-template-rows: 1fr

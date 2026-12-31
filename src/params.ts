@@ -6,6 +6,17 @@ export type SliderKey =
     | "lx" | "ly" | "lsize" | "lpow" | "amb" | "warm" | "sheen"
     | "expo" | "bloom" | "vig" | "grain"
     | "bgBlur" | "bgBright" | "bgZoom" | "bgPar" | "radius" | "shadow" | "vol"
+    | "con" | "sat" | "vib" | "hue" | "temp" | "tint" | "shd" | "hil" | "fade"
+    | "pix" | "hal" | "dist" | "shp"
+    | OverlayKey
+
+/** Layers on top of the picture, each with its own animated numbers */
+export const OverlayCount = 5
+export type OverlayIndex = 0 | 1 | 2 | 3 | 4
+export type OverlayParam = "x" | "y" | "s" | "r" | "a"
+export type OverlayKey = `o${1 | 2 | 3 | 4 | 5}${OverlayParam}`
+export const overlayKey = (index: number, param: OverlayParam): OverlayKey => `o${index + 1}${param}` as OverlayKey
+export const isOverlayKey = (key: string): boolean => /^o[1-5][xysra]$/.test(key)
 
 export type NumberKey = SliderKey | "x" | "y" | "fx" | "fy"
 export type Values = Record<NumberKey, number> & { fill: boolean, bgColor: string }
@@ -56,9 +67,39 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
             def("shadow", "Shadow", 0, 1, 0.01)
         ]
     },
+    ...Array.from({length: OverlayCount}, (_, index) => ({
+        name: `Layer ${index + 1}`, sliders: [
+            def(overlayKey(index, "x"), "Left / right", -0.5, 1.5, 0.001),
+            def(overlayKey(index, "y"), "Up / down", -0.5, 1.5, 0.001),
+            def(overlayKey(index, "s"), "Size", 0.01, 2, 0.001),
+            def(overlayKey(index, "r"), "Rotation", -180, 180, 0.5),
+            def(overlayKey(index, "a"), "Opacity", 0, 1, 0.01)
+        ]
+    })),
     {
         name: "Audio", sliders: [
             def("vol", "Volume", 0, 2, 0.01)
+        ]
+    },
+    {
+        name: "Color", sliders: [
+            def("con", "Contrast", 0.5, 1.6, 0.01),
+            def("sat", "Saturation", 0, 2, 0.01),
+            def("vib", "Vibrance", -1, 1, 0.01),
+            def("hue", "Hue", -180, 180, 0.5),
+            def("temp", "Temperature", -1, 1, 0.01),
+            def("tint", "Tint", -1, 1, 0.01),
+            def("shd", "Shadows", -1, 1, 0.01),
+            def("hil", "Highlights", -1, 1, 0.01),
+            def("fade", "Fade", 0, 1, 0.01)
+        ]
+    },
+    {
+        name: "Effects", sliders: [
+            def("pix", "Screen pixels", 0, 1, 0.01),
+            def("hal", "Halation", 0, 1, 0.01),
+            def("dist", "Lens distortion", -0.5, 0.5, 0.005),
+            def("shp", "Sharpen", 0, 1, 0.01)
         ]
     },
     {
@@ -76,8 +117,18 @@ export const Defaults: Readonly<Values> = {
     ap: 0.14, range: 0.06, spot: 0.35, boost: 1.2, ca: 0.35,
     lx: 0.3, ly: 0.22, lsize: 0.55, lpow: 1.5, amb: 0.34, warm: 0.25, sheen: 0.07,
     expo: 1.25, bloom: 0.35, vig: 0.45, grain: 0.25, fill: true,
-    bgBlur: 0.05, bgBright: 0.8, bgZoom: 1, bgPar: 0.35, radius: 0, shadow: 0.6, vol: 1, bgColor: "#16191b"
+    bgBlur: 0.05, bgBright: 0.8, bgZoom: 1, bgPar: 0.35, radius: 0, shadow: 0.6, vol: 1, bgColor: "#16191b",
+    con: 1, sat: 1, vib: 0, hue: 0, temp: 0, tint: 0, shd: 0, hil: 0, fade: 0,
+    pix: 0, hal: 0, dist: 0, shp: 0,
+    ...Object.fromEntries(Array.from({length: OverlayCount}, (_, index) => [
+        [overlayKey(index, "x"), 0.5], [overlayKey(index, "y"), 0.5], [overlayKey(index, "s"), 0.3],
+        [overlayKey(index, "r"), 0], [overlayKey(index, "a"), 1]
+    ]).flat()) as Record<OverlayKey, number>
 }
+
+/** A look without the layers and the volume, for presets and saved looks that must not move them */
+export const lookOnly = (values: Readonly<Partial<Values>>): Partial<Values> =>
+    Object.fromEntries(Object.entries(values).filter(([key]) => !isOverlayKey(key) && key !== "vol")) as Partial<Values>
 
 /** Every key that holds a number, these are the ones that animate. */
 export const NumberKeys: ReadonlyArray<NumberKey> =

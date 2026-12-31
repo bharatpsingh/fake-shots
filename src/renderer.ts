@@ -1,8 +1,12 @@
 import {int, isDefined, Nullable, panic} from "@opendaw/lib-std"
 import {Camera} from "@/camera"
-import {Values} from "@/params"
+import {OverlayCount, overlayKey, Values} from "@/params"
 
 export type Slot = "plugin" | "background"
+/** "surface" sits on the tilted picture with its blur and light, "screen" stays flat and sharp on top */
+export type Placement = "surface" | "screen"
+
+type Overlay = { texture: WebGLTexture, aspect: number, placement: Placement, visible: boolean, loaded: boolean }
 import fullscreenSource from "@/shaders/fullscreen.vert?raw"
 import sceneSource from "@/shaders/scene.frag?raw"
 import brightSource from "@/shaders/bright.frag?raw"
@@ -35,11 +39,13 @@ export class Renderer {
 
     #image: Nullable<WebGLTexture> = null
     #imageAspect: number = 1.6
+    #imageSize: readonly [int, int] = [1, 1]
     readonly #background: WebGLTexture
     #backgroundAspect: number = 1
     #backgroundSize: readonly [int, int] = [1, 1]
     #backgroundColor: Nullable<string> = null
     #hasBackground: boolean = false
+    readonly #overlays: Array<Overlay>
     #accumulated: Nullable<WebGLTexture> = null
     #next: Nullable<WebGLTexture> = null
     #bloom: Nullable<WebGLTexture> = null
@@ -54,6 +60,39 @@ export class Renderer {
         this.#bright = this.#createProgram(brightSource)
         this.#output = this.#createProgram(outputSource)
         this.#background = gl.createTexture()
+        this.#overlays = Array.from({length: OverlayCount}, () => ({
+            texture: gl.createTexture(), aspect: 1, placement: "surface" as Placement, visible: true, loaded: false
+        }))
+        // empty layers still need a texture bound
+        this.#overlays.forEach(({texture}) => {
+            gl.bindTexture(gl.TEXTURE_2D, texture)
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
+        })
+    }
+
+    /** Uploads the picture of a layer on top. */
+    setOverlay(index: int, source: TexImageSource, width: int, height: int): void {
+        const overlay = this.#overlays[index]
+        const gl = this.#gl
+        const scale = Math.min(1, gl.getParameter(gl.MAX_TEXTURE_SIZE) / Math.max(width, height))
+        this.#upload(overlay.texture, scale < 1 ? Renderer.#downscale(source, width * scale, height * scale) : source)
+        overlay.aspect = width / height
+        overlay.loaded = true
+        this.restart()
+    }
+
+    clearOverlay(index: int): void {
+        this.#overlays[index].loaded = false
+        this.restart()
+    }
+
+    /** Where a layer sits and whether it shows. */
+    setOverlayState(index: int, placement: Placement, visible: boolean): void {
+        const overlay = this.#overlays[index]
+        if (overlay.placement === placement && overlay.visible === visible) {return}
+        overlay.placement = placement
+        overlay.visible = visible
+        this.restart()
     }
 
     get width(): int {return this.#canvas.width}
@@ -90,6 +129,7 @@ export class Renderer {
             if (this.#image === null) {this.#image = gl.createTexture()}
             this.#upload(this.#image, scale < 1 ? Renderer.#downscale(source, width * scale, height * scale) : source)
             this.#imageAspect = width / height
+            this.#imageSize = [width, height]
         } else {
             this.#upload(this.#background, scale < 1 ? Renderer.#downscale(source, width * scale, height * scale) : source)
             this.#backgroundAspect = width / height
@@ -154,6 +194,7 @@ export class Renderer {
         this.#bindTexture(0, this.#image, uniforms.T)
         this.#bindTexture(1, this.#accumulated, uniforms.Prev)
         this.#bindTexture(2, this.#background, uniforms.BG)
+        this.#bindOverlays(uniforms, values, "surface")
         this.#bindTarget(this.#next, this.width, this.height)
         gl.uniform2f(uniforms.R, this.width, this.height)
         gl.uniform3fv(uniforms.C, camera.position)
@@ -170,7 +211,8 @@ export class Renderer {
         gl.uniform2fv(uniforms.light, camera.uvToPlane([values.lx, values.ly]))
         gl.uniform3f(uniforms.tint,
             warm > 0 ? 1 : 1 + warm * 0.55, 1 - Math.abs(warm) * 0.22, warm > 0 ? 1 - warm * 0.6 : 1)
-        for (const key of ["range", "spot", "boost", "lsize", "lpow", "amb", "sheen", "bgBlur", "bgBright", "shadow"] as const) {
+        gl.uniform2f(uniforms.tsz, this.#imageSize[0], this.#imageSize[1])
+        for (const key of ["range", "spot", "boost", "lsize", "lpow", "amb", "sheen", "bgBlur", "bgBright", "shadow", "pix"] as const) {
             gl.uniform1f(uniforms[key], values[key])
         }
         // the background covers the frame like CSS "cover", zoom and parallax shift it
@@ -218,12 +260,29 @@ export class Renderer {
         this.#bindTexture(0, this.#accumulated, uniforms.A)
         this.#bindTexture(1, this.#bloom, uniforms.B)
         gl.generateMipmap(gl.TEXTURE_2D)
+        this.#bindOverlays(uniforms, values, "screen")
         gl.uniform2f(uniforms.R, this.width, this.height)
-        for (const key of ["bloom", "expo", "vig", "ca", "grain"] as const) {
+        for (const key of ["bloom", "expo", "vig", "ca", "grain", "con", "sat", "vib", "hue", "temp", "tint", "shd", "hil", "fade", "hal", "dist", "shp"] as const) {
             gl.uniform1f(uniforms[key], values[key])
         }
         gl.uniform1f(uniforms.seed, seed % 1024)
         gl.drawArrays(gl.TRIANGLES, 0, 3)
+    }
+
+    /** Binds the layers of one placement to units 3 to 7, with their transform and opacity. */
+    #bindOverlays(uniforms: Record<string, WebGLUniformLocation | null>, values: Readonly<Values>, placement: Placement): void {
+        const gl = this.#gl
+        const transforms = new Float32Array(OverlayCount * 4)
+        const modes = new Float32Array(OverlayCount * 4)
+        this.#overlays.forEach((overlay, index) => {
+            this.#bindTexture(3 + index, overlay.texture, uniforms[`O${index}`])
+            const active = overlay.loaded && overlay.visible && overlay.placement === placement
+            transforms.set([values[overlayKey(index, "x")], values[overlayKey(index, "y")],
+                Math.max(1e-3, values[overlayKey(index, "s")]), values[overlayKey(index, "r")] * Math.PI / 180], index * 4)
+            modes.set([overlay.aspect, active ? Math.max(0, Math.min(1, values[overlayKey(index, "a")])) : 0, 0, 0], index * 4)
+        })
+        gl.uniform4fv(uniforms["oXf[0]"] ?? uniforms.oXf, transforms)
+        gl.uniform4fv(uniforms["oM[0]"] ?? uniforms.oM, modes)
     }
 
     #bindTexture(unit: int, texture: Nullable<WebGLTexture>, location: Nullable<WebGLUniformLocation>): void {

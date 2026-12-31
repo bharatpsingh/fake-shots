@@ -102,6 +102,19 @@ export const Stage = ({lifecycle, studio, onShowControls}: Construct) => {
             }
             if (moved < ClickThreshold) {return}
             pointers.set(event.pointerId, event)
+            const layer = studio.selectedOverlay
+            if (event.altKey && layer >= 0) {
+                // the selected layer follows the pointer, on the picture or on screen
+                if (studio.overlay(layer).state.placement === "surface") {
+                    const camera = renderer.camera(params.values)
+                    const from = camera.ndcToUv(toNdc(last)), to = camera.ndcToUv(toNdc(event))
+                    if (from !== null && to !== null) {studio.moveOverlay(layer, to[0] - from[0], to[1] - from[1])}
+                } else {
+                    const [x0, y0] = toNdc(last), [x1, y1] = toNdc(event)
+                    studio.moveOverlay(layer, (x1 - x0) / 2, -(y1 - y0) / 2)
+                }
+                return
+            }
             if (event.shiftKey || event.buttons === 2) {
                 const {yaw, pitch} = params.values
                 params.update({yaw: clampAngle(yaw - dx * 0.2), pitch: clampAngle(pitch - dy * 0.2)})
@@ -121,6 +134,10 @@ export const Stage = ({lifecycle, studio, onShowControls}: Construct) => {
         Events.subscribe(canvas, "wheel", event => {
             event.preventDefault()
             if (studio.isBusy) {return}
+            if (event.altKey && studio.selectedOverlay >= 0) {
+                studio.scaleOverlay(studio.selectedOverlay, Math.exp(-event.deltaY * 0.0015))
+                return
+            }
             zoomBy(Math.exp(-event.deltaY * 0.0015))
         }, {passive: false})
     )

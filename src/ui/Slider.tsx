@@ -52,6 +52,26 @@ export const Slider = ({lifecycle, studio, def: {key, label, min, max, step}}: C
                oninput={() => params.update({[key]: input.valueAsNumber})}
                ondblclick={() => params.update({[key]: Defaults[key]})}/>
     )
+    // click the number to type an exact value, Enter sets it, Esc cancels
+    output.tabIndex = 0
+    output.title = "Click to type a value"
+    const edit = () => {
+        const field: HTMLInputElement = <input type="number" className="exact" step="any" value={String(params.values[key])}/>
+        const finish = (commit: boolean) => {
+            if (commit && Number.isFinite(field.valueAsNumber)) {params.update({[key]: field.valueAsNumber})}
+            field.replaceWith(output)
+        }
+        field.onkeydown = event => {
+            if (event.key === "Enter") {finish(true)} else if (event.key === "Escape") {finish(false)}
+            event.stopPropagation()
+        }
+        field.onblur = () => {if (field.isConnected) {finish(true)}}
+        output.replaceWith(field)
+        field.focus()
+        field.select()
+    }
+    output.onclick = edit
+    output.onkeydown = event => {if (event.key === "Enter") {edit()}}
     lifecycle.own(params.catchupAndSubscribe(values => {
         input.valueAsNumber = values[key]
         input.style.setProperty("--fill", `${(values[key] - min) / (max - min) * 100}%`)
