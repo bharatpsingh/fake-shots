@@ -77,7 +77,7 @@ body
   // so numbers that change while playing keep their width and nothing next to them moves
   font-feature-settings: "tnum" 1
   display: grid
-  grid-template: "top top top" 52px "work rail inspector" minmax(0, 1fr) / minmax(0, 1fr) 64px var(--tune-inspector, clamp(340px, 30vw, 480px))
+  grid-template: "top top top" 52px "work rail inspector" minmax(0, 1fr) / minmax(0, 1fr) 64px var(--tune-inspector, clamp(340px, 30vw, 484px))
   overflow: hidden
 
 button, select, .file
@@ -724,7 +724,7 @@ button:disabled, select:disabled
 
   .slider
     display: grid
-    grid-template: "name kf value" var(--tune-name-row, 21px) "track track track" var(--tune-track-row, 18px) / auto minmax(0, 1fr) auto
+    grid-template: "name kf value" var(--tune-name-row, 32px) "track track track" var(--tune-track-row, 18px) / auto minmax(0, 1fr) auto
     column-gap: 6px
     align-items: center
     padding: 2px 0
@@ -1199,7 +1199,7 @@ button.cta
   flex: 1
 
 body.rail-open
-  grid-template-columns: minmax(0, 1fr) 200px var(--tune-inspector, clamp(340px, 30vw, 480px))
+  grid-template-columns: minmax(0, 1fr) 200px var(--tune-inspector, clamp(340px, 30vw, 484px))
 
   .rail
     align-items: stretch
@@ -1465,7 +1465,7 @@ body.rail-open
   .output-bar
     position: absolute
     left: 50%
-    bottom: var(--tune-output-bottom, 17px)
+    bottom: var(--tune-output-bottom, 24px)
     transform: translateX(-50%)
     display: flex
     align-items: center
@@ -1545,7 +1545,7 @@ body.rail-open
       padding: 0
       background: none !important
       // timecode is measurement: a true monospace on every system, so no digit can change the width of anything
-      font: 600 var(--tune-timecode, 15px) "Geist Mono", ui-monospace, Consolas, monospace
+      font: 600 var(--tune-timecode, 13.5px) "Geist Mono", ui-monospace, Consolas, monospace
       color: var(--ink)
 
       &::after
