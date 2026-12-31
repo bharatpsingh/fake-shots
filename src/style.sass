@@ -42,7 +42,7 @@ body
   -webkit-font-smoothing: antialiased
   font-variant-numeric: tabular-nums
   display: grid
-  grid-template: "top top top" 52px "rail work inspector" minmax(0, 1fr) / 64px minmax(0, 1fr) 340px
+  grid-template: "top top top" 52px "work rail inspector" minmax(0, 1fr) / minmax(0, 1fr) 64px 340px
   overflow: hidden
 
 button, select, .file
@@ -426,6 +426,7 @@ button:disabled, select:disabled
   grid-area: inspector
   background: var(--panel)
   border-left: 1px solid var(--line)
+  // the rail and its panel read as one column
   display: flex
   flex-direction: column
   min-height: 0
@@ -1090,9 +1091,10 @@ button.cta
   gap: 4px
   padding: 12px 0
   background: var(--panel)
-  border-right: 1px solid var(--line)
-  overflow-y: auto
-  scrollbar-width: none
+  border-left: 1px solid var(--line)
+  // tooltips open towards the picture, so nothing may clip them
+  position: relative
+  z-index: 10
 
 .rail-caption
   display: none
@@ -1101,7 +1103,7 @@ button.cta
   flex: 1
 
 body.rail-open
-  grid-template-columns: 200px minmax(0, 1fr) 340px
+  grid-template-columns: minmax(0, 1fr) 200px 340px
 
   .rail
     align-items: stretch
@@ -1182,9 +1184,9 @@ body.rail-open
 
   .rail-label
     position: absolute
-    left: calc(100% + 10px)
+    right: calc(100% + 10px)
     top: 50%
-    transform: translate(-4px, -50%)
+    transform: translate(4px, -50%)
     padding: 5px 9px
     border-radius: 7px
     background: var(--card-hi)
