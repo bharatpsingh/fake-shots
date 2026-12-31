@@ -30,7 +30,7 @@ const Ruler = 26
 const RowHeight = 22
 const Palette = ["#ff7a6b", "#8ef0b5", "#7ab8ff", "#f5c542", "#d58cff", "#5fe0e0", "#ffa94d", "#b7e36b"]
 const Selected = "#f5c542"
-const Accent = "#8ef0b5"
+const Accent = "#ff7a2f"
 const StorageKey = "fakeShotsEditorHeight"
 
 const isTyping = (target: EventTarget | null): boolean =>
@@ -267,7 +267,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     const rowAt = (y: number) => Math.floor((y - Ruler + scroll) / RowHeight)
     const colorOf = (channel: NumberKey): string => {
         const found = rows().find(row => row.kind === "channel" && row.channel === channel)
-        return found?.kind === "channel" ? found.color : "#e6eaec"
+        return found?.kind === "channel" ? found.color : "#ededed"
     }
 
     /** Keys of a row grouped by frame, for the diamonds of the dope sheet. */
@@ -363,7 +363,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         }
         context.setTransform(ratio, 0, 0, ratio, 0, 0)
         context.clearRect(0, 0, w, h)
-        context.font = "12px Rubik, Inter, system-ui, sans-serif"
+        context.font = "12px Inter, \"Segoe UI Variable\", system-ui, sans-serif"
         context.textBaseline = "middle"
         const list = rows()
         const maxScroll = Math.max(0, list.length * RowHeight - (h - Ruler))
@@ -371,7 +371,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         currentRanges = mode === "graph" ? ranges() : currentRanges
 
         // content background and range shading
-        context.fillStyle = "#0b0d0e"
+        context.fillStyle = "#0a0a0b"
         context.fillRect(Gutter, Ruler, w - Gutter, h - Ruler)
         context.save()
         context.beginPath()
@@ -381,7 +381,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             list.forEach((row, index) => {
                 const y = rowY(index)
                 if (y + RowHeight < Ruler || y > h) {return}
-                context.fillStyle = row.kind === "channel" ? (index % 2 === 0 ? "#101315" : "#0d1012") : "#161a1c"
+                context.fillStyle = row.kind === "channel" ? (index % 2 === 0 ? "#101011" : "#0d0d0e") : "#161617"
                 context.fillRect(Gutter, y, w - Gutter, RowHeight)
             })
         }
@@ -418,18 +418,18 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             context.beginPath()
             context.roundRect(x - labelWidth / 2, 3, labelWidth, 18, 4)
             context.fill()
-            context.fillStyle = "#08130d"
+            context.fillStyle = "#1a0a00"
             context.textAlign = "center"
             context.fillText(label, x, 12.5)
             context.textAlign = "left"
         }
         if (drag?.kind === "move" || drag?.kind === "scale") {
-            context.fillStyle = "#e6eaec"
+            context.fillStyle = "#ededed"
             context.fillText(drag.kind === "move"
                 ? "Move: click or Enter to confirm, Esc cancels" : "Scale around the playhead: click or Enter, Esc cancels",
                 Gutter + 8, h - 10)
         } else if (animation.isEmpty) {
-            context.fillStyle = "#98a2a7"
+            context.fillStyle = "#8a8a8e"
             context.fillText("No keys yet. Click a ◆ next to a slider, turn on Auto-key, press I to key everything, or pick a Motion preset.",
                 Gutter + 12, mode === "dope" ? rowY(list.length) + RowHeight / 2 + 4 : Ruler + 34)
         }
@@ -481,7 +481,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         const {muted} = settings
         const middle = Ruler + (h - Ruler) / 2
         const scale = (h - Ruler) * 0.42
-        context.fillStyle = muted ? "#ffffff0a" : "#7ab8ff24"
+        context.fillStyle = muted ? "#ffffff08" : "#7ab8ff14"
         context.beginPath()
         context.moveTo(Gutter, middle)
         const points: Array<[number, number]> = []
@@ -497,18 +497,18 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     }
 
     const drawRuler = (w: number) => {
-        context.fillStyle = "#131618"
+        context.fillStyle = "#111112"
         context.fillRect(0, 0, w, Ruler)
-        context.fillStyle = "#0f1214"
+        context.fillStyle = "#0f0f10"
         context.fillRect(0, 0, Gutter, Ruler)
-        context.strokeStyle = "#23282b"
+        context.strokeStyle = "#232325"
         context.beginPath()
         context.moveTo(0, Ruler - 0.5)
         context.lineTo(w, Ruler - 0.5)
         context.stroke()
         const step = tickStep()
-        context.fillStyle = "#98a2a7"
-        context.font = "10px Rubik, Inter, system-ui, sans-serif"
+        context.fillStyle = "#8a8a8e"
+        context.font = "10px \"JetBrains Mono\", \"SF Mono\", \"Cascadia Mono\", ui-monospace, Menlo, Consolas, monospace"
         for (let t = Math.ceil(viewStart / step) * step; t <= viewEnd + 1e-9; t += step) {
             const x = Math.round(timeToX(t)) + 0.5
             if (x < Gutter) {continue}
@@ -521,7 +521,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         for (const edge of [animation.start, animation.end]) {
             const x = timeToX(edge)
             if (x < Gutter - 1 || x > w + 1) {continue}
-            context.fillStyle = "#e6eaec"
+            context.fillStyle = "#ededed"
             context.beginPath()
             context.moveTo(x, Ruler)
             context.lineTo(x + (edge === animation.start ? 7 : -7), Ruler)
@@ -529,8 +529,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             context.closePath()
             context.fill()
         }
-        context.font = "12px Rubik, Inter, system-ui, sans-serif"
-        context.fillStyle = "#98a2a7"
+        context.font = "12px Inter, \"Segoe UI Variable\", system-ui, sans-serif"
+        context.fillStyle = "#8a8a8e"
         context.fillText(mode === "dope" ? "Channels" : normalize ? "Channels · normalized" : "Channels · values", 12, Ruler / 2)
     }
 
@@ -539,7 +539,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         context.beginPath()
         context.rect(0, Ruler, Gutter, h - Ruler)
         context.clip()
-        context.fillStyle = "#131618"
+        context.fillStyle = "#111112"
         context.fillRect(0, Ruler, Gutter, h - Ruler)
         const showing = new Set(graphChannels())
         list.forEach((row, index) => {
@@ -547,32 +547,32 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             if (y + RowHeight < Ruler || y > h) {return}
             const middle = y + RowHeight / 2
             if (index === hoverRow) {
-                context.fillStyle = "#1c2124"
+                context.fillStyle = "#1c1c1e"
                 context.fillRect(0, y, Gutter, RowHeight)
             }
             if (row.kind === "audio") {
                 context.fillStyle = "#7ab8ff"
                 context.fillText(`♪  ${studio.audio?.name ?? "Music"}`.slice(0, 24), 12, middle)
             } else if (row.kind === "summary") {
-                context.fillStyle = "#e6eaec"
+                context.fillStyle = "#ededed"
                 context.fillText(mode === "dope" ? "Summary" : "All channels", 12, middle)
             } else if (row.kind === "group") {
-                context.fillStyle = "#e6eaec"
+                context.fillStyle = "#ededed"
                 context.fillText(`${collapsed.has(row.name) ? "▸" : "▾"}  ${row.name}`, 10, middle)
             } else {
                 const active = mode === "graph" && showing.has(row.channel)
                 context.fillStyle = row.color
                 context.fillRect(22, middle - 4, 8, 8)
-                context.fillStyle = shown.has(row.channel) || active ? "#e6eaec" : "#98a2a7"
+                context.fillStyle = shown.has(row.channel) || active ? "#ededed" : "#8a8a8e"
                 context.fillText(row.label, 38, middle)
                 if (index === hoverRow) {
-                    context.fillStyle = "#98a2a7"
+                    context.fillStyle = "#8a8a8e"
                     context.fillText("×", Gutter - 18, middle)
                 }
             }
         })
         context.restore()
-        context.fillStyle = "#23282b"
+        context.fillStyle = "#232325"
         context.fillRect(Gutter - 1, 0, 1, h)
     }
 
@@ -600,8 +600,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 const x = timeToX(frame / animation.fps)
                 const selected = keys.every(key => selection.has(key.id))
                 const size = row.kind === "channel" ? 5 : 5.5
-                const fill = selected ? Selected : row.kind === "channel" ? "#e6eaec" : row.kind === "group" ? "#c3cbcf" : "#98a2a7"
-                diamond(x, middle, size, fill, "#0b0d0e")
+                const fill = selected ? Selected : row.kind === "channel" ? "#ededed" : row.kind === "group" ? "#c8c8cc" : "#8a8a8e"
+                diamond(x, middle, size, fill, "#0a0a0b")
             }
         })
     }
@@ -615,23 +615,23 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         const x0 = Math.max(Gutter, timeToX(start))
         const x1 = Math.min(width(), Number.isFinite(end) ? timeToX(end) : width())
         if (x1 <= x0) {return}
-        context.fillStyle = settings.muted ? "#2a2f33" : "#1d3550"
+        context.fillStyle = settings.muted ? "#2a2a2d" : "#1b2a3d"
         context.beginPath()
         context.roundRect(x0, y + 2, x1 - x0, RowHeight - 4, 4)
         context.fill()
-        context.fillStyle = settings.muted ? "#5d676c" : "#7ab8ff"
+        context.fillStyle = settings.muted ? "#5c5c61" : "#7ab8ff"
         const middle = y + RowHeight / 2
         for (let x = Math.ceil(x0); x < x1; x++) {
             const peak = track.peakAt(settings, xToTime(x)) * (RowHeight / 2 - 4)
             context.fillRect(x, middle - peak, 1, peak * 2 || 1)
         }
         // trim handles
-        context.fillStyle = "#e6eaec"
+        context.fillStyle = "#ededed"
         if (timeToX(start) >= Gutter) {context.fillRect(timeToX(start), y + 2, 2, RowHeight - 4)}
         if (Number.isFinite(end) && timeToX(end) <= width()) {context.fillRect(timeToX(end) - 2, y + 2, 2, RowHeight - 4)}
         if (settings.loop) {
             const length = track.trimEnd(settings) - Math.min(settings.trimIn, track.duration)
-            context.fillStyle = "#e6eaec66"
+            context.fillStyle = "#ededed66"
             for (let loop = start + length; loop < viewEnd && length > 0.05; loop += length) {
                 context.fillRect(timeToX(loop), y + 4, 1, RowHeight - 8)
             }
@@ -646,7 +646,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             const raw = (high - low) / 5
             const magnitude = 10 ** Math.floor(Math.log10(raw))
             const step = [1, 2, 5, 10].map(m => m * magnitude).find(s => s >= raw) ?? raw
-            context.font = "10px Rubik, Inter, system-ui, sans-serif"
+            context.font = "10px \"JetBrains Mono\", \"SF Mono\", \"Cascadia Mono\", ui-monospace, Menlo, Consolas, monospace"
             for (let v = Math.ceil(low / step) * step; v <= high; v += step) {
                 const y = Math.round(valueToY(channels[0], v)) + 0.5
                 context.strokeStyle = "#ffffff0d"
@@ -654,10 +654,10 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 context.moveTo(Gutter, y)
                 context.lineTo(width(), y)
                 context.stroke()
-                context.fillStyle = "#5d676c"
+                context.fillStyle = "#5c5c61"
                 context.fillText(String(Math.round(v * 1000) / 1000), Gutter + 4, y - 6)
             }
-            context.font = "12px Rubik, Inter, system-ui, sans-serif"
+            context.font = "12px Inter, \"Segoe UI Variable\", system-ui, sans-serif"
         }
         for (const channel of channels) {
             const color = colorOf(channel)
@@ -681,19 +681,19 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                         if (!handleVisible(keys, index, side)) {continue}
                         const handle = key[side]
                         const hx = timeToX(key.time + handle.dt), hy = valueToY(channel, key.value + handle.dv)
-                        context.strokeStyle = "#e6eaec99"
+                        context.strokeStyle = "#ededed99"
                         context.lineWidth = 1
                         context.beginPath()
                         context.moveTo(x, y)
                         context.lineTo(hx, hy)
                         context.stroke()
-                        context.fillStyle = "#e6eaec"
+                        context.fillStyle = "#ededed"
                         context.beginPath()
                         context.arc(hx, hy, 3.5, 0, Math.PI * 2)
                         context.fill()
                     }
                 }
-                context.fillStyle = selected ? Selected : "#0b0d0e"
+                context.fillStyle = selected ? Selected : "#0a0a0b"
                 context.strokeStyle = selected ? Selected : color
                 context.lineWidth = 1.5
                 context.beginPath()

@@ -1,13 +1,25 @@
+// one neutral dark system: layered near-black surfaces, hairline borders, mono for labels and numbers,
+// white for the main actions and a single accent for what matters most (swap --accent to rebrand)
 \:root
   color-scheme: dark
-  --bg: #0b0d0e
-  --panel: #131618
-  --ink: #e6eaec
-  --dim: #98a2a7
-  --line: #23282b
-  --control: #23282b
-  --control-hover: #32393d
-  --accent: #8ef0b5
+  --bg: #0a0a0b
+  --panel: #111112
+  --card: #161617
+  --card-hi: #1c1c1e
+  --ink: #ededed
+  --dim: #8a8a8e
+  --faint: #5c5c61
+  --line: #ffffff12
+  --line-strong: #ffffff1f
+  --control: #1c1c1e
+  --control-hover: #262628
+  --accent: #ff7a2f
+  --accent-hi: #ff9a5c
+  --accent-ink: #1a0a00
+  --sans: Inter, "Geist", "SF Pro Text", "Segoe UI Variable", system-ui, sans-serif
+  --mono: "JetBrains Mono", "Geist Mono", "SF Mono", "Cascadia Mono", ui-monospace, Menlo, Consolas, monospace
+  --radius: 10px
+  --radius-card: 14px
 
 *
   box-sizing: border-box
@@ -24,9 +36,10 @@ body
   margin: 0
   background: var(--bg)
   color: var(--ink)
-  font: 14px/1.4 Rubik, Inter, system-ui, sans-serif
+  font: 14px/1.4 var(--sans)
+  -webkit-font-smoothing: antialiased
   display: grid
-  grid-template-columns: minmax(0, 1fr) 300px
+  grid-template-columns: minmax(0, 1fr) 320px
   overflow: hidden
 
 button, select, .file
@@ -35,38 +48,39 @@ button, select, .file
   color: var(--ink)
   background: var(--control)
   border: 0
-  border-radius: 8px
+  box-shadow: inset 0 0 0 1px var(--line)
+  border-radius: var(--radius)
   padding: 0 12px
   min-height: 34px
   cursor: pointer
-  transition: background-color .15s
+  transition: background-color .15s, box-shadow .15s, color .15s
 
 button:hover:enabled, select:hover:enabled, .file:hover
   background-color: var(--control-hover)
+  box-shadow: inset 0 0 0 1px var(--line-strong)
 
 select
   appearance: none
   padding-right: 30px
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%2398a2a7' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E")
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%238a8a8e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E")
   background-repeat: no-repeat
   background-position: right 12px center
 
 button.primary
-  background: var(--accent)
-  color: #08130d
+  background: var(--card-hi)
+  color: var(--ink)
   font-weight: 600
-
-  &:hover:enabled
-    background: #aef6ca
 
 button.quiet
   background: none
+  box-shadow: none
   color: var(--dim)
   padding: 0 8px
   margin-right: -8px
 
   &:hover:enabled
     background: none
+    box-shadow: none
     color: var(--ink)
 
 .file
@@ -87,7 +101,7 @@ button:disabled, select:disabled
   cursor: default
 
 \:focus-visible, .file:focus-within
-  outline: 2px solid var(--accent)
+  outline: 1.5px solid #ff7a2fb3
   outline-offset: 2px
 
 .workspace
@@ -101,6 +115,7 @@ button:disabled, select:disabled
   place-items: center
   overflow: hidden
   min-height: 0
+  background: radial-gradient(120% 90% at 50% 0%, #161617 0%, var(--bg) 70%)
 
   canvas
     display: block
@@ -108,11 +123,12 @@ button:disabled, select:disabled
     cursor: crosshair
 
   &.framed
-    background: #30373b
+    background: radial-gradient(#ffffff0f 1px, transparent 1px) 0 0 / 18px 18px, radial-gradient(120% 90% at 50% 0%, #19191b 0%, var(--bg) 75%)
 
     canvas
-      outline: 1px solid #ffffff59
-      box-shadow: 0 8px 32px #0006
+      border-radius: 6px
+      outline: 1px solid var(--line-strong)
+      box-shadow: 0 24px 64px #000a, 0 0 0 6px #ffffff05
 
   .mark
     position: absolute
@@ -133,11 +149,20 @@ button:disabled, select:disabled
   .message
     position: absolute
     left: 16px
-    bottom: 12px
+    bottom: 14px
+    max-width: calc(100% - 32px)
     margin: 0
-    color: #fff
-    text-shadow: 0 1px 4px #000
+    padding: 8px 14px
+    border-radius: 12px
+    background: #121213d9
+    box-shadow: inset 0 0 0 1px var(--line-strong), 0 8px 24px #0008
+    backdrop-filter: blur(12px)
+    color: var(--ink)
+    font-size: 13px
     pointer-events: none
+
+    &:empty
+      display: none
 
   .show
     display: none
@@ -148,7 +173,7 @@ button:disabled, select:disabled
 .timeline
   position: relative
   background: var(--panel)
-  border-top: 1px solid var(--line)
+  border-top: 1px solid var(--line-strong)
   display: grid
   grid-template-rows: auto var(--editor-height, 200px)
 
@@ -165,12 +190,32 @@ button:disabled, select:disabled
     display: flex
     flex-wrap: wrap
     align-items: center
-    gap: 6px 8px
-    padding: 8px 12px
+    gap: 6px 10px
+    padding: 10px 14px
+    background: linear-gradient(180deg, #ffffff05, transparent)
 
     button, select, .file
       min-height: 30px
       font-size: 13px
+      border-radius: 9px
+      background-color: transparent
+      white-space: nowrap
+      flex: none
+
+      &:hover:enabled
+        background-color: var(--card-hi)
+
+    .play, .play:hover:enabled
+      background-color: var(--ink)
+
+    .icon.active, .icon.active:hover:enabled
+      background-color: var(--accent)
+
+    .toggle.on
+      background-color: #ff7a2f1a
+
+    .record.on
+      background-color: #3a1517
 
   .group
     display: flex
@@ -187,14 +232,17 @@ button:disabled, select:disabled
 
     &.active
       background: var(--accent)
-      color: #08130d
+      color: var(--accent-ink)
+      box-shadow: none
 
   .play
-    width: 36px
+    width: 34px
     padding: 0
     display: grid
     place-items: center
+    border-radius: 50% !important
     background: var(--ink)
+    box-shadow: none
 
     &:hover:enabled
       background: #fff
@@ -216,9 +264,12 @@ button:disabled, select:disabled
       background: var(--bg)
 
   .time
-    min-width: 128px
+    min-width: 136px
+    font: 12px var(--mono)
+    letter-spacing: .02em
     font-variant-numeric: tabular-nums
     text-align: left
+    color: var(--ink)
 
   .length
     display: flex
@@ -232,14 +283,16 @@ button:disabled, select:disabled
       min-height: 30px
       padding: 0 8px
       border: 0
-      border-radius: 8px
+      border-radius: 9px
       background: var(--control)
+      box-shadow: inset 0 0 0 1px var(--line)
       color: var(--ink)
-      font: inherit
+      font: 12px var(--mono)
 
   .toggle.on
-    box-shadow: inset 0 0 0 1.5px var(--accent)
-    color: var(--accent)
+    background: #ff7a2f1a
+    box-shadow: inset 0 0 0 1px #ff7a2f80
+    color: var(--accent-hi)
 
   .record.on
     background: #3a1517
@@ -251,21 +304,26 @@ button:disabled, select:disabled
 
   .segmented
     display: flex
-    background: var(--control)
-    border-radius: 8px
+    background: var(--bg)
+    box-shadow: inset 0 0 0 1px var(--line)
+    border-radius: 10px
     padding: 2px
 
     .segment
       min-height: 26px
+      border-radius: 8px
       background: none
+      box-shadow: none
       color: var(--dim)
 
       &.on
-        background: var(--control-hover)
+        background: var(--card-hi)
+        box-shadow: inset 0 0 0 1px var(--line-strong)
         color: var(--ink)
 
   .file.quiet
     background: none
+    box-shadow: none
     color: var(--dim)
     padding: 0 8px
 
@@ -309,18 +367,22 @@ button:disabled, select:disabled
     width: min(440px, calc(100% - 24px))
     max-height: calc(100% - 24px)
     overflow-y: auto
-    padding: 14px 16px
-    border-radius: 10px
-    background: #1a1e21f2
-    box-shadow: 0 12px 40px #000a
+    padding: 16px 18px
+    border-radius: var(--radius-card)
+    background: #161617f5
+    box-shadow: inset 0 0 0 1px var(--line-strong), 0 16px 48px #000c
+    backdrop-filter: blur(12px)
     font-size: 12px
 
     &[hidden]
       display: none
 
     h3
-      margin: 0 0 10px
-      font-size: 13px
+      margin: 0 0 12px
+      font: 500 11px var(--mono)
+      letter-spacing: .08em
+      text-transform: uppercase
+      color: var(--dim)
 
     dl
       display: grid
@@ -330,7 +392,7 @@ button:disabled, select:disabled
 
     dt
       color: var(--ink)
-      font-weight: 600
+      font: 500 11px/1.6 var(--mono)
 
     dd
       margin: 0
@@ -365,12 +427,24 @@ button:disabled, select:disabled
     display: flex
     align-items: center
     justify-content: space-between
-    padding: 10px 20px 6px
+    padding: 14px 20px 10px
+    border-bottom: 1px solid var(--line)
 
   h1
+    display: flex
+    align-items: center
+    gap: 10px
     font-size: 15px
     margin: 0
     font-weight: 600
+    letter-spacing: -.01em
+
+    .logo
+      width: 26px
+      height: 26px
+      border-radius: 8px
+      background: radial-gradient(circle at 62% 38%, var(--bg) 0 22%, transparent 23%), radial-gradient(circle at 50% 50%, var(--accent) 0 56%, transparent 57%), var(--card-hi)
+      box-shadow: inset 0 0 0 1px var(--line-strong)
 
   h2
     font-size: 13px
@@ -386,8 +460,8 @@ button:disabled, select:disabled
     padding: 6px 20px 20px
 
   section + section
-    margin-top: 6px
-    padding-top: 6px
+    margin-top: 4px
+    padding-top: 4px
     border-top: 1px solid var(--line)
 
   section.collapsed > :not(h2)
@@ -398,18 +472,23 @@ button:disabled, select:disabled
 
   .section-toggle
     width: 100%
-    min-height: 34px
+    min-height: 38px
     padding: 0
     display: flex
     align-items: center
-    gap: 8px
+    gap: 10px
     background: none
-    font-size: 13px
-    font-weight: 600
+    box-shadow: none
+    font: 500 11px var(--mono)
+    letter-spacing: .08em
+    text-transform: uppercase
+    color: var(--dim)
     text-align: left
 
     &:hover:enabled
       background: none
+      box-shadow: none
+      color: var(--ink)
 
     .chevron
       width: 7px
@@ -421,9 +500,17 @@ button:disabled, select:disabled
 
     .badge
       margin-left: auto
-      font-size: 11px
-      font-weight: 500
+      padding: 2px 8px
+      border-radius: 999px
+      background: #8ef0b51a
+      box-shadow: inset 0 0 0 1px #8ef0b54d
+      font: 500 10px var(--mono)
+      letter-spacing: .02em
+      text-transform: none
       color: #8ef0b5
+
+      &:empty
+        display: none
 
   .collapsed .section-toggle .chevron
     transform: rotate(-45deg)
@@ -431,6 +518,7 @@ button:disabled, select:disabled
   .source .open
     min-height: 42px
     background: var(--ink)
+    box-shadow: none
     color: var(--bg)
     font-weight: 600
 
@@ -455,13 +543,14 @@ button:disabled, select:disabled
       font-size: 13px
 
   .hint
-    color: var(--dim)
+    color: var(--faint)
     font-size: 12px
+    line-height: 1.5
     margin: 4px 0 0
 
   .media-info
     margin: 0
-    font-size: 12px
+    font: 11px/1.5 var(--mono)
     color: var(--dim)
     overflow-wrap: anywhere
 
@@ -497,6 +586,7 @@ button:disabled, select:disabled
 
     .quiet, .file.quiet
       background: none
+      box-shadow: none
       color: var(--dim)
       margin: 0
       padding: 0 8px
@@ -566,6 +656,7 @@ button:disabled, select:disabled
     output
       text-align: right
       color: var(--ink)
+      font: 12px var(--mono)
       font-variant-numeric: tabular-nums
       cursor: text
       border-radius: 4px
@@ -581,7 +672,7 @@ button:disabled, select:disabled
       border-radius: 4px
       background: var(--control-hover)
       color: var(--ink)
-      font: inherit
+      font: 12px var(--mono)
       text-align: right
 
     // Blender's colours: green animated, yellow keyed on this frame, orange changed and not keyed
@@ -609,6 +700,7 @@ button:disabled, select:disabled
     padding: 0
     border-radius: 0
     background: none
+    box-shadow: none
     display: grid
     place-items: center
     opacity: .55
@@ -623,6 +715,7 @@ button:disabled, select:disabled
 
     &:hover:enabled
       background: none
+      box-shadow: none
       opacity: 1
 
     &.animated
@@ -649,15 +742,15 @@ button:disabled, select:disabled
       margin-bottom: 0
 
   .layer
-    border-radius: 10px
-    background: #181c1e
-    box-shadow: inset 0 0 0 1px var(--line)
+    border-radius: var(--radius-card)
+    background: linear-gradient(180deg, var(--card-hi), var(--card) 48px)
+    box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 #ffffff0a
 
     &[hidden]
       display: none
 
     &.selected
-      box-shadow: inset 0 0 0 1.5px var(--accent)
+      box-shadow: inset 0 0 0 1px #ff7a2f99, 0 0 0 3px #ff7a2f1a
 
   .layer-head
     display: flex
@@ -671,12 +764,12 @@ button:disabled, select:disabled
       flex: none
       width: 18px
       height: 18px
-      border-radius: 5px
+      border-radius: 6px
       display: grid
       place-items: center
-      background: var(--control-hover)
-      font-size: 11px
-      font-weight: 600
+      background: var(--bg)
+      box-shadow: inset 0 0 0 1px var(--line-strong)
+      font: 500 10px var(--mono)
 
     .layer-name
       flex: 1
@@ -755,10 +848,11 @@ button:disabled, select:disabled
       min-height: 28px
       padding: 0 6px
       border: 0
-      border-radius: 6px
+      border-radius: 8px
       background: var(--control)
+      box-shadow: inset 0 0 0 1px var(--line)
       color: var(--ink)
-      font: inherit
+      font: 12px var(--mono)
 
     .switch
       grid-column: 1 / -1
@@ -773,29 +867,35 @@ button:disabled, select:disabled
     cursor: pointer
 
     &::-webkit-slider-runnable-track
-      height: 4px
+      height: 3px
       border-radius: 2px
-      background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--control-hover) var(--fill, 0%))
+      background: linear-gradient(to right, #d4d4d8 var(--fill, 0%), #ffffff14 var(--fill, 0%))
 
     &::-webkit-slider-thumb
       appearance: none
-      width: 14px
-      height: 14px
+      width: 13px
+      height: 13px
       margin-top: -5px
       border-radius: 50%
-      background: var(--ink)
+      background: #fff
+      box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--line-strong)
+      transition: transform .12s
+
+    &:hover::-webkit-slider-thumb, &:focus-visible::-webkit-slider-thumb
+      transform: scale(1.15)
 
     &::-moz-range-track
-      height: 4px
+      height: 3px
       border-radius: 2px
-      background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--control-hover) var(--fill, 0%))
+      background: linear-gradient(to right, #d4d4d8 var(--fill, 0%), #ffffff14 var(--fill, 0%))
 
     &::-moz-range-thumb
-      width: 14px
-      height: 14px
+      width: 13px
+      height: 13px
       border: 0
       border-radius: 50%
-      background: var(--ink)
+      background: #fff
+      box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--line-strong)
 
   .switch
     display: flex
@@ -831,34 +931,42 @@ button:disabled, select:disabled
         background: var(--accent)
 
         &::before
-          background: #08130d
+          background: #fff
           transform: translateX(14px)
 
   footer
     display: grid
     gap: 8px
-    padding: 10px 20px 14px
-    border-top: 1px solid var(--line)
+    margin: 0 12px 12px
+    padding: 14px 14px 12px
+    border-radius: var(--radius-card)
+    background: linear-gradient(180deg, var(--card-hi), var(--card))
+    box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 #ffffff0a
 
     .primary, .video
       min-height: 40px
 
+    // the one bright button on the page: what this whole app is for
     .video
-      background: var(--ink)
-      color: var(--bg)
+      background: linear-gradient(180deg, var(--accent-hi), var(--accent))
+      box-shadow: inset 0 1px 0 #ffffff40, 0 6px 20px #ff7a2f33
+      color: var(--accent-ink)
       font-weight: 600
 
       &:hover:enabled
-        background: #fff
+        background: linear-gradient(180deg, #ffb07f, var(--accent-hi))
+        box-shadow: inset 0 1px 0 #ffffff40, 0 8px 28px #ff7a2f55
 
       &.cancel
         background: var(--control-hover)
+        box-shadow: inset 0 0 0 1px var(--line-strong)
         color: var(--ink)
 
     a
       justify-self: center
-      margin-top: 4px
-      font-size: 12px
+      margin-top: 2px
+      font: 10px var(--mono)
+      letter-spacing: .04em
       color: var(--dim)
       text-decoration: none
 
@@ -879,8 +987,10 @@ button:disabled, select:disabled
     grid-template-columns: 1fr 1fr
     gap: 8px
     margin-bottom: -4px
-    font-size: 11px
-    color: var(--dim)
+    font: 500 10px var(--mono)
+    letter-spacing: .08em
+    text-transform: uppercase
+    color: var(--faint)
 
 body.clean
   grid-template-columns: 1fr
@@ -911,6 +1021,29 @@ body.clean
 
   button, select, .file
     min-height: 44px
+
+  // one row that scrolls sideways beats four rows of squashed buttons
+  .timeline .bar
+    flex-wrap: nowrap
+    overflow-x: auto
+    scrollbar-width: none
+    padding: 8px 12px
+
+    &::-webkit-scrollbar
+      display: none
+
+    .group
+      flex: none
+
+    .gap
+      display: none
+
+  .controls footer
+    margin: 0 8px 8px
+    padding: 10px
+
+    .captions
+      display: none
 
 @media (prefers-reduced-motion: reduce)
   *

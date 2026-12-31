@@ -415,7 +415,7 @@ export const Controls = ({lifecycle, studio, onHide}: Construct) => {
     const aside: HTMLElement = (
         <aside className="controls">
             <header>
-                <h1>Fake Shots</h1>
+                <h1><span className="logo" aria-hidden="true"/>Fake Shots</h1>
                 <button className="quiet" onclick={onHide}>Hide controls</button>
             </header>
             <div className="scroll">
