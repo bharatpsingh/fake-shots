@@ -1027,7 +1027,9 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                     break
                 case "KeyT":
                     if (onCanvas && selection.size > 0) {
-                        try {interpolation.showPicker()} catch (_) {interpolation.focus()}
+                        // showPicker on a select is missing in older DOM typings
+                        const picker = (interpolation as HTMLSelectElement & { showPicker?: () => void }).showPicker
+                        try {picker === undefined ? interpolation.focus() : picker.call(interpolation)} catch (_) {interpolation.focus()}
                     }
                     break
                 case "Tab":
