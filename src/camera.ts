@@ -15,25 +15,46 @@ const NdcCorners: ReadonlyArray<Vec2> = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
  * "uv" are image coordinates (origin top-left), "ndc" are normalised device coordinates.
  */
 export class Camera {
-    /** Solves the camera. With "fill" it zooms in and shifts until no edge of the image is visible. */
+    /** Fill never zooms in further than this on top of the chosen zoom */
+    static readonly MaxFillScale = 6
+
+    /**
+     * Solves the camera. With "fill" it zooms in and shifts until no edge of the image is visible.
+     * Everything here changes smoothly with the camera, so an animated turn or tilt never makes the picture jump:
+     * corners that look past the horizon count as very far away, the zoom is the smallest that covers the frame
+     * (found by bisection, capped where no zoom can cover it), and the shift slides instead of switching sides.
+     */
     static solve(values: Readonly<Values>, imageAspect: number, viewAspect: number): Camera {
         const {x, y} = values
         const camera = new Camera(values, values.zoom, x, y, imageAspect, viewAspect)
         if (!values.fill) {return camera}
-        const corners = NdcCorners.map(ndc => camera.ndcToUv(ndc)).filter(uv => uv !== null)
-        // the view reaches the horizon, no zoom can fill it
-        if (corners.length < NdcCorners.length) {return camera}
-        const us = corners.map(([u]) => u)
-        const vs = corners.map(([_, v]) => v)
-        const u0 = Math.min(...us), u1 = Math.max(...us)
-        const v0 = Math.min(...vs), v1 = Math.max(...vs)
-        // the visible part shrinks around [x, y] in proportion to the zoom, which gives the exact zoom that fits.
-        // Approaching it in steps would let the picture jump while zooming.
-        const scale = Math.max(1, u1 - u0, v1 - v0)
+        const footprint = (scale: number): [number, number, number, number] => {
+            const test = scale === 1 ? camera : new Camera(values, values.zoom * scale, x, y, imageAspect, viewAspect)
+            const corners = NdcCorners.map(ndc => test.ndcToUvFar(ndc))
+            const us = corners.map(([u]) => u), vs = corners.map(([, v]) => v)
+            return [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)]
+        }
+        const fits = (scale: number): boolean => {
+            const [u0, u1, v0, v1] = footprint(scale)
+            return u1 - u0 <= 1 && v1 - v0 <= 1
+        }
+        let scale = 1
+        if (!fits(1)) {
+            let low = 1, high = Camera.MaxFillScale
+            if (fits(high)) {
+                for (let step = 0; step < 40; step++) {
+                    const middle = (low + high) / 2
+                    if (fits(middle)) {high = middle} else {low = middle}
+                }
+            }
+            scale = high
+        }
+        const [u0, u1, v0, v1] = footprint(scale)
         const shift = (center: number, min: number, max: number): number => {
-            const low = center + (min - center) / scale
-            const high = center + (max - center) / scale
-            return low < 0 ? center - low : high > 1 ? center + 1 - high : center
+            // too wide to fit: centred, which meets both one-sided cases exactly at a width of one
+            const moved = max - min > 1 ? center + 0.5 - (min + max) / 2
+                : min < 0 ? center - min : max > 1 ? center + 1 - max : center
+            return clamp(moved, 0, 1)
         }
         return new Camera(values, values.zoom * scale, shift(x, u0, u1), shift(y, v0, v1), imageAspect, viewAspect)
     }
@@ -68,6 +89,16 @@ export class Camera {
             combine(this.right, px * this.tan * this.viewAspect, this.up, py * this.tan), 1, this.forward, 1)
         if (direction[2] > -1e-3) {return null}
         const [x, y] = combine(this.position, 1, direction, -this.position[2] / direction[2])
+        return [x / this.imageAspect + 0.5, 0.5 - y]
+    }
+
+    /** Like ndcToUv, but a ray at or past the horizon lands very far away instead of nowhere. */
+    ndcToUvFar([px, py]: Vec2): Vec2 {
+        const direction = combine(
+            combine(this.right, px * this.tan * this.viewAspect, this.up, py * this.tan), 1, this.forward, 1)
+        const far = 1e4
+        const distance = direction[2] < -1e-9 ? Math.min(far, -this.position[2] / direction[2]) : far
+        const [x, y] = combine(this.position, 1, direction, distance)
         return [x / this.imageAspect + 0.5, 0.5 - y]
     }
 

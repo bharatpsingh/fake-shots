@@ -56,6 +56,63 @@ const LayerTiming = ({lifecycle, studio, slot}: { lifecycle: Lifecycle, studio: 
     return element
 }
 
+/** Music for the clip: plays with the timeline and goes into the exported video. */
+const AudioSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studio }) => {
+    const file: HTMLInputElement = (
+        <input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" onchange={async () => {
+            await studio.loadAudio(file.files?.[0])
+            file.value = ""
+        }}/>
+    )
+    const remove: HTMLButtonElement = <button className="quiet" onclick={() => studio.removeAudio()}>Remove</button>
+    const info: HTMLElement = <p className="media-info"/>
+    const field = (label: string, key: "offset" | "volume" | "fadeIn" | "fadeOut", step: string, title: string) => {
+        const input: HTMLInputElement = (
+            <input type="number" step={step} aria-label={label} title={title} onchange={() => {
+                if (Number.isFinite(input.valueAsNumber)) {studio.setAudio({[key]: input.valueAsNumber})}
+            }}/>
+        )
+        return [input, <label className="field"><span>{label}</span>{input}</label>] as const
+    }
+    const [offset, offsetField] = field("Offset s", "offset", "0.05", "Starts the music later on the timeline, negative skips its start")
+    const [volume, volumeField] = field("Volume", "volume", "0.05", "1 is the original level")
+    const [fadeIn, fadeInField] = field("Fade in s", "fadeIn", "0.1", "Fades in from the start of the play range")
+    const [fadeOut, fadeOutField] = field("Fade out s", "fadeOut", "0.1", "Fades out to the end of the play range")
+    const muted: HTMLInputElement = <input type="checkbox" onchange={() => studio.setAudio({muted: muted.checked})}/>
+    const settings: HTMLElement = (
+        <div className="timing">
+            {offsetField}{volumeField}{fadeInField}{fadeOutField}
+            <label className="switch">Mute, also in the export{muted}</label>
+        </div>
+    )
+    const update = () => {
+        const track = studio.audio
+        const values = studio.audioSettings
+        info.textContent = track?.label ?? "No audio. The music plays with the timeline and goes into the MP4."
+        remove.hidden = track === null
+        settings.hidden = track === null
+        for (const [input, value] of [[offset, values.offset], [volume, values.volume], [fadeIn, values.fadeIn], [fadeOut, values.fadeOut]] as const) {
+            if (document.activeElement !== input) {input.value = String(value)}
+        }
+        muted.checked = values.muted
+    }
+    lifecycle.ownAll(
+        studio.subscribeLayers(update),
+        studio.subscribeBusy(busy => file.disabled = busy)
+    )
+    update()
+    return (
+        <section className="audio">
+            <h2>Audio</h2>
+            <div className="background">
+                <div className="row"><label className="file">Open audio{file}</label>{remove}</div>
+                {info}
+                {settings}
+            </div>
+        </section>
+    )
+}
+
 export const Controls = ({lifecycle, studio, onHide}: Construct) => {
     const {params, looks} = studio
     const fill: HTMLInputElement = (
@@ -78,6 +135,7 @@ export const Controls = ({lifecycle, studio, onHide}: Construct) => {
     const format: HTMLSelectElement = (
         <select aria-label="Video format">
             <option value="mp4">MP4 video</option>
+            <option value="webm">WebM video</option>
             <option value="png">PNG sequence</option>
         </select>
     )
@@ -185,6 +243,7 @@ export const Controls = ({lifecycle, studio, onHide}: Construct) => {
                     <LayerTiming lifecycle={lifecycle} studio={studio} slot="plugin"/>
                     <p className="hint">Click the image to set focus. Drag to move, shift + drag to tilt, scroll to zoom.</p>
                 </section>
+                <AudioSection lifecycle={lifecycle} studio={studio}/>
                 <section>
                     <h2>Presets</h2>
                     <div className="presets">

@@ -297,6 +297,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             })
         }
         drawGrid(h)
+        drawWaveform(h)
         context.fillStyle = "#00000073"
         const startX = timeToX(animation.start), endX = timeToX(animation.end)
         context.fillRect(Gutter, Ruler, Math.max(0, startX - Gutter), h - Ruler)
@@ -372,6 +373,28 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         context.stroke()
     }
 
+    /** The music behind the keys, so moves can land on the beat. */
+    const drawWaveform = (h: number) => {
+        const track = studio.audio
+        if (track === null) {return}
+        const {offset, muted} = studio.audioSettings
+        const middle = Ruler + (h - Ruler) / 2
+        const scale = (h - Ruler) * 0.42
+        context.fillStyle = muted ? "#ffffff0a" : "#7ab8ff24"
+        context.beginPath()
+        context.moveTo(Gutter, middle)
+        const points: Array<[number, number]> = []
+        for (let x = Gutter; x <= width(); x += 1) {
+            const seconds = xToTime(x)
+            const peak = Math.max(track.peakAt(seconds, offset), track.peakAt(seconds + 0.5 / pixelsPerSecond(), offset))
+            points.push([x, peak * scale])
+        }
+        for (const [x, peak] of points) {context.lineTo(x, middle - peak)}
+        for (let index = points.length - 1; index >= 0; index--) {context.lineTo(points[index][0], middle + points[index][1])}
+        context.closePath()
+        context.fill()
+    }
+
     const drawRuler = (w: number) => {
         context.fillStyle = "#131618"
         context.fillRect(0, 0, w, Ruler)
@@ -389,7 +412,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             const x = Math.round(timeToX(t)) + 0.5
             if (x < Gutter) {continue}
             context.fillRect(x - 0.5, Ruler - 7, 1, 7)
-            const label = frames ? String(animation.frameOf(t)) : step < 1 ? `${t.toFixed(step < 0.1 ? 2 : 1)}s` : `${Math.round(t)}s`
+            const label = frames ? String(animation.frameOf(t))
+                : step >= 1 ? `${Math.round(t)}s` : `${t.toFixed(Math.abs(step * 2 - Math.round(step * 2)) < 1e-9 ? 1 : 2)}s`
             context.fillText(label, x + 3, 9)
         }
         // play range edges

@@ -20,7 +20,8 @@ The original makes still shots. This version turns them into short animated clip
 - **Dope sheet and graph editor** – move, scale, copy and paste keys, shape bezier curves and handles,
   twelve interpolation presets from linear to elastic and bounce
 - **Timeline** – play range, loop, J/K/L shuttle, frames or timecode, undo and redo
-- **Video export** – H.264 MP4 or PNG sequence, encoded in the browser, with motion blur
+- **Audio** – a music track that plays with the timeline, with offset, volume and fades, shown as a waveform behind the keys
+- **Video export** – H.264 MP4 with AAC audio, WebM, or PNG sequence with a WAV, encoded in the browser, with motion blur
 - **Looks and projects** – save looks of your own and share them as files, save and open whole projects
 
 ![openDAW timeline in perspective with shallow depth of field](docs/example.jpg)
@@ -68,6 +69,13 @@ Every number of the look is its own channel, like in Blender: animate as many as
 - Animated pictures and videos have **offset**, **speed**, **trim** and **loop** under their file name
 - **Save project** and **Open project** keep keys, look and layer timing in a file, pictures and videos are not part of it
 
+### Audio
+
+- **Open audio** loads MP3, WAV, M4A, AAC, OGG or FLAC. It plays with the timeline at normal speed, shuttling is silent
+- **Offset** moves it on the timeline, **Volume** sets its level, **Fade in** and **Fade out** run from the start and to the end of the play range
+- The waveform shows behind the dope sheet and the graph, so keys can land on the beat
+- **Mute** silences it in the preview and leaves it out of the export
+
 ### Looks
 
 - **Save look** under My looks keeps the current look in the browser, **Export** and **Import** share them as a file
@@ -75,12 +83,15 @@ Every number of the look is its own channel, like in Blender: animate as many as
 ### Video export
 
 - **Export video** renders the timeline frame by frame at the chosen size and aspect ratio
-- **MP4 video** is H.264, encoded in the browser, nothing is uploaded (Chrome or Edge recommended)
-- **PNG sequence** writes numbered PNG files into a folder you choose (Chrome or Edge on a desktop)
+- **MP4 video** is H.264 with AAC audio, encoded in the browser, nothing is uploaded (Chrome or Edge recommended).
+  Where a browser cannot encode H.264, like Brave, the export becomes a WebM video and says so
+- **WebM video** is VP9 with Opus audio, every Chromium browser can make it, Premiere and Final Cut cannot open it
+- **PNG sequence** writes numbered PNG files into a folder you choose, plus the music as a WAV (Chrome or Edge on a desktop)
 - **Draft**, **Good** and **Best** set the lens samples per frame, Best is the same quality as Save PNG
 - **Motion blur** spreads those samples over the shutter time of each frame, 180° looks like film.
   Use Good or Best with it, Draft shows separate copies on fast moves
-- There is no audio, add music in your video editor
+- **Always fill the frame** keeps every edge of the picture out of view and zooms in at most 6× for it.
+  For big camera moves turn it off and put a background behind the picture instead
 
 ## Develop
 

@@ -1,14 +1,16 @@
 import {clamp, int, Notifier, Nullable, Observer, Subscription} from "@opendaw/lib-std"
 import {Animation, Preset} from "@/animation"
+import {AudioSettings, AudioTrack, DefaultAudio, sanitizeAudio, toWav} from "@/audio"
 import {Capture} from "@/capture"
 import {History} from "@/history"
 import {Looks} from "@/looks"
 import {DefaultTiming, LayerTiming, Media, sanitizeTiming} from "@/media"
-import {Mp4Writer} from "@/mp4"
+import {AudioTrackConfig, Mp4Writer} from "@/mp4"
+import {WebmWriter} from "@/webm"
 import {NumberKey, NumberKeys, Params, Values} from "@/params"
 import {Renderer, Slot} from "@/renderer"
 
-export type VideoFormat = "mp4" | "png"
+export type VideoFormat = "mp4" | "webm" | "png"
 
 /** One-click camera moves, written as keys from the playhead to the end of the play range. */
 export type Motion = "pushIn" | "pullOut" | "orbit" | "rackFocus" | "parallax" | "lightSweep" | "tiltReveal"
@@ -38,6 +40,10 @@ export class Studio {
     readonly #media: Record<Slot, Nullable<Media>> = {plugin: null, background: null}
     readonly #timing: Record<Slot, LayerTiming> = {plugin: {...DefaultTiming}, background: {...DefaultTiming}}
     readonly #state = new Notifier<this>()
+    #audio: Nullable<AudioTrack> = null
+    #audioSettings: AudioSettings = {...DefaultAudio}
+    #audioContext: Nullable<AudioContext> = null
+    #audioSource: Nullable<AudioBufferSourceNode> = null
 
     #isBusy: boolean = false
     #isExporting: boolean = false
@@ -53,7 +59,9 @@ export class Studio {
     constructor(readonly canvas: HTMLCanvasElement, readonly renderer: Nullable<Renderer>) {
         this.#previous = {...this.params.values}
         this.history = new History(
-            () => JSON.stringify({values: this.params.values, animation: this.animation.toJSON(), timing: this.#timing}),
+            () => JSON.stringify({
+                values: this.params.values, animation: this.animation.toJSON(), timing: this.#timing, audio: this.#audioSettings
+            }),
             snapshot => this.#restore(JSON.parse(snapshot)))
         this.params.catchupAndSubscribe(() => renderer?.restart())
         this.params.subscribe(values => this.#onParams(values))
@@ -91,6 +99,8 @@ export class Studio {
         this.#speed = speed
         this.#lastTick = performance.now()
         if (speed === 0) {this.#apply(animation.time)}
+        // the music plays along at normal speed only, shuttling is silent
+        if (speed === 1) {this.#startAudio()} else {this.#stopAudio()}
         this.#state.notify(this)
     }
 
@@ -180,6 +190,63 @@ export class Studio {
 
     redo(): void {
         if (!this.history.redo()) {this.showMessage("Nothing to redo.")}
+    }
+
+    // --- audio
+
+    get audio(): Nullable<AudioTrack> {return this.#audio}
+    get audioSettings(): Readonly<AudioSettings> {return this.#audioSettings}
+
+    async loadAudio(file: File | undefined): Promise<void> {
+        if (file === undefined || this.#isBusy) {return}
+        try {
+            this.showMessage("Loading audio")
+            this.#audio = await AudioTrack.fromFile(file, this.#context())
+            this.showMessage("")
+            this.#layers.notify(this)
+            this.#state.notify(this)
+            if (this.playing) {this.#startAudio()}
+        } catch (reason) {
+            console.warn(reason)
+            this.showMessage("That audio file could not be loaded. Try MP3, WAV, M4A or OGG.")
+        }
+    }
+
+    removeAudio(): void {
+        this.#stopAudio()
+        this.#audio = null
+        this.#layers.notify(this)
+        this.#state.notify(this)
+    }
+
+    setAudio(settings: Partial<AudioSettings>): void {
+        this.#audioSettings = sanitizeAudio({...this.#audioSettings, ...settings})
+        if (this.playing) {this.#startAudio()}
+        this.history.touch()
+        this.#layers.notify(this)
+        this.#state.notify(this)
+    }
+
+    #context(): AudioContext {
+        if (this.#audioContext === null) {this.#audioContext = new AudioContext()}
+        return this.#audioContext
+    }
+
+    #startAudio(): void {
+        this.#stopAudio()
+        const track = this.#audio
+        if (track === null || this.#audioSettings.muted || this.#speed !== 1) {return}
+        const context = this.#context()
+        context.resume().catch(() => {/* resumes on the next click */})
+        const {animation} = this
+        this.#audioSource = track.schedule(context, this.#audioSettings, animation.time, context.currentTime + 0.02,
+            {start: animation.start, end: animation.end})
+    }
+
+    #stopAudio(): void {
+        try {this.#audioSource?.stop()} catch (_) {/* not started yet */}
+        this.#audioSource?.disconnect()
+        this.#audioSource = null
     }
 
     // --- layer timing
@@ -296,6 +363,8 @@ export class Studio {
                 if (this.#loop) {
                     const length = end - start
                     next = start + ((next - start) % length + length) % length
+                    animation.time = next
+                    this.#startAudio()
                 } else {
                     next = clamp(next, start, end)
                     this.setSpeed(0)
@@ -347,7 +416,7 @@ export class Studio {
         this.#state.notify(this)
     }
 
-    #restore(snapshot: { values: unknown, animation: unknown, timing?: unknown }): void {
+    #restore(snapshot: { values: unknown, animation: unknown, timing?: unknown, audio?: unknown }): void {
         this.#applying = true
         try {
             const timing = (snapshot.timing ?? {}) as Record<string, unknown>
@@ -356,6 +425,7 @@ export class Studio {
                 const media = this.#media[slot]
                 if (media !== null) {media.timing = this.#timing[slot]}
             }
+            this.#audioSettings = sanitizeAudio(snapshot.audio)
             this.params.update(snapshot.values as Partial<Values>)
             this.animation.load(snapshot.animation)
         } finally {
@@ -369,7 +439,8 @@ export class Studio {
 
     projectFile(): Blob {
         return new Blob([JSON.stringify({
-            type: ProjectType, version: 2, values: this.params.values, animation: this.animation.toJSON(), timing: this.#timing
+            type: ProjectType, version: 2, values: this.params.values, animation: this.animation.toJSON(),
+            timing: this.#timing, audio: this.#audioSettings
         }, null, 2)], {type: "application/json"})
     }
 
@@ -379,9 +450,9 @@ export class Studio {
             const data = JSON.parse(await file.text())
             if (data?.type !== ProjectType) {throw new Error("not a project")}
             this.setSpeed(0)
-            this.#restore({values: data.values, animation: data.animation ?? data.timeline, timing: data.timing})
+            this.#restore({values: data.values, animation: data.animation ?? data.timeline, timing: data.timing, audio: data.audio})
             this.history.commit()
-            this.showMessage("Project opened. Pictures and videos are not part of it, add them again if needed.")
+            this.showMessage("Project opened. Pictures, videos and audio are not part of it, add them again if needed.")
         } catch (reason) {
             console.warn(reason)
             this.showMessage("That is not a Fake Shots project file.")
@@ -455,17 +526,51 @@ export class Studio {
         try {
             const [width, height] = this.#resizeForOutput(renderer, longSide, true)
             const {fps, frameCount, start} = animation
-            let writer: Nullable<Mp4Writer> = null
+            let writer: Nullable<Mp4Writer | WebmWriter> = null
             let failure: Nullable<Error> = null
-            if (format === "mp4") {
-                const config = await Studio.#encoderConfig(width, height, fps)
+            // the music of exactly the rendered frames
+            const track = this.#audioSettings.muted ? null : this.#audio
+            const sound = track === null ? null : await track.render(this.#audioSettings, start, start + frameCount / fps, 48000)
+            if (sound !== null && folder !== null) {
+                const handle = await folder.getFileHandle("fake-shot-audio.wav", {create: true}) as WritableHandle
+                const writable = await handle.createWritable()
+                await writable.write(toWav(sound))
+                await writable.close()
+            }
+            let extension = "mp4"
+            let note = ""
+            if (format !== "png") {
+                // H.264 in MP4 opens everywhere, WebM with VP9 is the fallback that every Chromium browser can encode
+                let config = format === "mp4" ? await Studio.#encoderConfig(width, height, fps) : null
+                let container: "mp4" | "webm" = "mp4"
                 if (config === null) {
-                    this.showMessage("This browser cannot encode H.264 video at this size. Try Chrome or Edge, a smaller size, or a PNG sequence.")
+                    config = await Studio.#webmConfig(width, height, fps)
+                    container = "webm"
+                    if (format === "mp4" && config !== null) {
+                        note = " This browser cannot encode H.264, so it is a WebM video (VP9). For Premiere or Final Cut use Chrome or Edge, or a PNG sequence."
+                    }
+                }
+                if (config === null) {
+                    this.showMessage("This browser cannot encode video at this size. Try a smaller size, Chrome or Edge, or a PNG sequence.")
                     return
                 }
-                const mp4 = writer = new Mp4Writer(width, height, fps)
+                const audioConfig: Nullable<AudioTrackConfig> = sound === null ? null
+                    : container === "mp4" ? await Studio.#audioConfig() : await Studio.#opusConfig()
+                if (sound !== null && audioConfig === null) {
+                    Studio.download(toWav(sound), "fake-shot-audio.wav")
+                    note += " This browser cannot encode audio, the music is saved as a separate WAV file."
+                }
+                const target = writer = container === "mp4"
+                    ? new Mp4Writer(width, height, fps, audioConfig)
+                    : new WebmWriter(width, height, fps, config.codec.startsWith("vp8") ? "V_VP8" : "V_VP9",
+                        audioConfig === null ? null : {sampleRate: audioConfig.sampleRate, channels: audioConfig.channels})
+                extension = container
+                if (sound !== null && audioConfig !== null) {
+                    this.showMessage("Encoding the audio")
+                    await Studio.#encodeAudio(sound, target, audioConfig)
+                }
                 encoder = new VideoEncoder({
-                    output: (chunk, metadata) => mp4.add(chunk, metadata),
+                    output: (chunk, metadata) => target.add(chunk, metadata),
                     error: error => failure = error
                 })
                 encoder.configure(config)
@@ -523,9 +628,9 @@ export class Studio {
                 this.showMessage("Finishing the video")
                 await encoder.flush()
                 if (failure !== null) {throw failure}
-                Studio.download(writer.finish(), "fake-shot.mp4")
+                Studio.download(writer.finish(), `fake-shot.${extension}`)
             }
-            this.showMessage(`Exported ${frameCount} frames in ${Studio.#clock(Math.round((performance.now() - started) / 1000))}.`)
+            this.showMessage(`Exported ${frameCount} frames in ${Studio.#clock(Math.round((performance.now() - started) / 1000))}.${note}`)
         } catch (reason) {
             console.warn(reason)
             this.showMessage(`The export failed${reason instanceof Error ? `: ${reason.message}` : "."}`)
@@ -563,17 +668,83 @@ export class Studio {
         if (typeof VideoEncoder === "undefined") {return null}
         // about 0.15 bits per pixel, generous for grain and soft gradients
         const bitrate = Math.round(Math.min(80e6, Math.max(8e6, width * height * fps * 0.15)))
-        // High profile, from level 5.2 down, the encoder rejects levels too small for the size
-        for (const codec of ["avc1.640034", "avc1.640033", "avc1.640032", "avc1.64002A", "avc1.640028", "avc1.4D0034", "avc1.42E034"]) {
-            const config: VideoEncoderConfig = {
-                codec, width, height, bitrate, framerate: fps, avc: {format: "avc"}, latencyMode: "quality"
+        // High, Main and Baseline profile, from level 5.2 down, on the graphics card first and then in software
+        const codecs = ["avc1.640034", "avc1.640033", "avc1.640032", "avc1.64002A", "avc1.640028",
+            "avc1.4D0034", "avc1.4D0033", "avc1.4D002A", "avc1.42E034", "avc1.42E033", "avc1.42E02A", "avc1.42001F"]
+        for (const hardwareAcceleration of ["no-preference", "prefer-hardware", "prefer-software"] as const) {
+            for (const codec of codecs) {
+                const config: VideoEncoderConfig = {
+                    codec, width, height, bitrate, framerate: fps, avc: {format: "avc"}, latencyMode: "quality", hardwareAcceleration
+                }
+                try {
+                    const {supported} = await VideoEncoder.isConfigSupported(config)
+                    if (supported === true) {return config}
+                } catch (_) {/* try the next one */}
             }
+        }
+        return null
+    }
+
+    static async #webmConfig(width: int, height: int, fps: int): Promise<Nullable<VideoEncoderConfig>> {
+        if (typeof VideoEncoder === "undefined") {return null}
+        const bitrate = Math.round(Math.min(80e6, Math.max(8e6, width * height * fps * 0.12)))
+        for (const codec of ["vp09.00.51.08", "vp09.00.41.08", "vp09.00.31.08", "vp8"]) {
+            const config: VideoEncoderConfig = {codec, width, height, bitrate, framerate: fps, latencyMode: "quality"}
             try {
                 const {supported} = await VideoEncoder.isConfigSupported(config)
                 if (supported === true) {return config}
             } catch (_) {/* try the next one */}
         }
         return null
+    }
+
+    static async #opusConfig(): Promise<Nullable<AudioTrackConfig>> {
+        if (typeof AudioEncoder === "undefined") {return null}
+        try {
+            const {supported} = await AudioEncoder.isConfigSupported({codec: "opus", sampleRate: 48000, numberOfChannels: 2, bitrate: 160000})
+            return supported === true ? {codec: "opus", sampleRate: 48000, channels: 2, bitrate: 160000} : null
+        } catch (_) {
+            return null
+        }
+    }
+
+    /** AAC where the browser can, which every editor and player reads, else Opus. */
+    static async #audioConfig(): Promise<Nullable<AudioTrackConfig>> {
+        if (typeof AudioEncoder === "undefined") {return null}
+        for (const [codec, name, bitrate] of [["aac", "mp4a.40.2", 192000], ["opus", "opus", 160000]] as const) {
+            try {
+                const {supported} = await AudioEncoder.isConfigSupported({codec: name, sampleRate: 48000, numberOfChannels: 2, bitrate})
+                if (supported === true) {return {codec, sampleRate: 48000, channels: 2, bitrate}}
+            } catch (_) {/* try the next one */}
+        }
+        return null
+    }
+
+    static async #encodeAudio(sound: AudioBuffer, writer: Mp4Writer | WebmWriter, config: AudioTrackConfig): Promise<void> {
+        let failure: Nullable<Error> = null
+        const encoder = new AudioEncoder({output: (chunk, metadata) => writer.addAudio(chunk, metadata), error: error => failure = error})
+        encoder.configure({
+            codec: config.codec === "aac" ? "mp4a.40.2" : "opus",
+            sampleRate: config.sampleRate, numberOfChannels: config.channels, bitrate: config.bitrate,
+            ...(config.codec === "aac" ? {aac: {format: "aac"}} : {})
+        } as AudioEncoderConfig)
+        const channels = Array.from({length: config.channels}, (_, channel) =>
+            sound.getChannelData(Math.min(channel, sound.numberOfChannels - 1)))
+        const block = 4800
+        for (let position = 0; position < sound.length; position += block) {
+            const frames = Math.min(block, sound.length - position)
+            const data = new Float32Array(frames * config.channels)
+            channels.forEach((samples, channel) => data.set(samples.subarray(position, position + frames), channel * frames))
+            const audioData = new AudioData({
+                format: "f32-planar", sampleRate: config.sampleRate, numberOfFrames: frames,
+                numberOfChannels: config.channels, timestamp: Math.round(position * 1e6 / config.sampleRate), data
+            })
+            encoder.encode(audioData)
+            audioData.close()
+        }
+        await encoder.flush()
+        encoder.close()
+        if (failure !== null) {throw failure}
     }
 
     static #clock(seconds: number): string {
