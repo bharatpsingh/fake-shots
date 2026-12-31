@@ -7,7 +7,10 @@ Modified work: Copyright (C) 2026-2027 Bharat Singh (GUIMESH)
 https://github.com/bharatpsingh/fake-shots
 
 Modified from the original starting 31 December 2026: animation and video export, audio,
-layers, colour and effects, the GUIMESH workspace, looks, command palette and render dialog.
+layers, colour and effects, the GUIMESH workspace, command palette and render dialog.
+
+Fonts: Geist and Geist Mono, Copyright 2026 The Geist Project Authors, SIL Open Font License 1.1
+(src/fonts/OFL.txt).
 The commit history records every change.
 
 This program is free software: you can redistribute it and/or modify it under the terms of

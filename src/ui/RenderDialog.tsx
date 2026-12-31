@@ -75,13 +75,23 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
     const progress: HTMLElement = <div className="progress">{bar}</div>
     progress.hidden = true
     const status: HTMLElement = <p className="render-status"/>
+    // the frame of the chosen destination always wins, whatever the viewport was set to since
+    const applyFrame = () => {
+        const entry = target()
+        if (entry.ratio !== 0 && Math.abs(studio.ratio - entry.ratio) > 1e-6) {studio.ratio = entry.ratio}
+    }
     const still: HTMLButtonElement = (
-        <button onclick={() => studio.savePng(target().longSide)}>Save still PNG</button>
+        <button onclick={() => {
+            applyFrame()
+            studio.savePng(target().longSide)
+        }}>Save still PNG</button>
     )
     const render: HTMLButtonElement = (
-        <button className="cta" onclick={() => studio.isExporting
-            ? studio.cancelExport()
-            : studio.exportVideo(target().longSide, settings.format, settings.passes, settings.shutter)}>
+        <button className="cta" onclick={() => {
+            if (studio.isExporting) {return studio.cancelExport()}
+            applyFrame()
+            studio.exportVideo(target().longSide, settings.format, settings.passes, settings.shutter)
+        }}>
             <Icon name="render" size={16}/><span>Render video</span>
         </button>
     )
@@ -156,6 +166,14 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
 
     const open = () => {
         if (dialog.open) {return}
+        // follow the frame chosen in the viewport: keep the destination if it matches, else pick the one that does
+        if (Math.abs(target().ratio - studio.ratio) > 1e-6) {
+            const match = Targets.find(entry => Math.abs(entry.ratio - studio.ratio) < 1e-6)
+            if (match !== undefined) {
+                settings.target = match.id
+                save()
+            }
+        }
         status.textContent = ""
         update()
         dialog.showModal()

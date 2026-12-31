@@ -10,7 +10,6 @@ import {WebmWriter} from "@/webm"
 import {Defaults, NumberKey, NumberKeys, OverlayCount, overlayKey, Params, sanitize, Values} from "@/params"
 import {MediaStore, StoredFile} from "@/storage"
 import {Placement, Renderer, Slot} from "@/renderer"
-import {Look} from "@/presets"
 
 export type VideoFormat = "mp4" | "webm" | "png"
 
@@ -266,17 +265,6 @@ export class Studio {
 
     redo(): void {
         if (!this.history.redo()) {this.showMessage("Nothing to redo.")}
-    }
-
-    /** Applies a GUIMESH look, keeping the framing, the focus point, the background colour and the fill setting. */
-    applyLook(look: Look): void {
-        const {x, y, fx, fy, fill, bgColor} = this.params.values
-        const values: Partial<Values> = {...Defaults, ...look.values, x, y, fx, fy, fill, bgColor}
-        for (const key of Object.keys(values)) {
-            if (/^o[1-5][xysra]$/.test(key) || key === "vol") {delete (values as Record<string, unknown>)[key]}
-        }
-        this.params.update(values)
-        this.showMessage(`${look.name}: ${look.tag}.`)
     }
 
     // --- markers and the project name

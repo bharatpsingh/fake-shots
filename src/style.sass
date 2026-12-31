@@ -1,3 +1,18 @@
+// Geist and Geist Mono by Vercel, SIL Open Font License 1.1 (fonts/OFL.txt), served with the app
+@font-face
+  font-family: "Geist"
+  src: url("./fonts/Geist-Variable.woff2") format("woff2")
+  font-weight: 100 900
+  font-style: normal
+  font-display: swap
+
+@font-face
+  font-family: "Geist Mono"
+  src: url("./fonts/GeistMono-Variable.woff2") format("woff2")
+  font-weight: 100 900
+  font-style: normal
+  font-display: swap
+
 // one neutral dark system: layered near-black surfaces, hairline borders, mono for labels and numbers,
 // white for the main actions and a single accent for what matters most (swap --accent to rebrand)
 \:root
@@ -17,7 +32,7 @@
   --accent: #ececec
   --accent-hi: #ffffff
   --accent-ink: #121212
-  --sans: Inter, "Geist", "SF Pro Text", "Segoe UI Variable", system-ui, sans-serif
+  --sans: "Geist", "Segoe UI Variable", system-ui, sans-serif
   // numbers line up through tabular figures, no monospace costume
   --mono: var(--sans)
   --radius: 10px
@@ -1454,7 +1469,7 @@ body.rail-open
       padding: 0
       background: none !important
       // timecode is measurement: a true monospace on every system, so no digit can change the width of anything
-      font: 600 15px ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace
+      font: 600 15px "Geist Mono", ui-monospace, Consolas, monospace
       color: var(--ink)
 
       &::after

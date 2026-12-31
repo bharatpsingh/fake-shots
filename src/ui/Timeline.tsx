@@ -374,7 +374,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         }
         context.setTransform(ratio, 0, 0, ratio, 0, 0)
         context.clearRect(0, 0, w, h)
-        context.font = "12px Inter, \"Segoe UI Variable\", system-ui, sans-serif"
+        context.font = "12px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
         context.textBaseline = "middle"
         const list = rows()
         const maxScroll = Math.max(0, list.length * RowHeight - (h - Ruler))
@@ -530,7 +530,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         context.stroke()
         const step = tickStep()
         context.fillStyle = "#8a8a8e"
-        context.font = "10px Inter, \"Segoe UI Variable\", system-ui, sans-serif"
+        context.font = "10px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
         for (let t = Math.ceil(viewStart / step) * step; t <= viewEnd + 1e-9; t += step) {
             const x = Math.round(timeToX(t)) + 0.5
             if (x < Gutter) {continue}
@@ -565,7 +565,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             context.closePath()
             context.fill()
         }
-        context.font = "12px Inter, \"Segoe UI Variable\", system-ui, sans-serif"
+        context.font = "12px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
         context.fillStyle = "#8a8a8e"
         context.fillText(mode === "dope" ? "Channels" : normalize ? "Channels · normalized" : "Channels · values", 12, Ruler / 2)
     }
@@ -682,7 +682,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             const raw = (high - low) / 5
             const magnitude = 10 ** Math.floor(Math.log10(raw))
             const step = [1, 2, 5, 10].map(m => m * magnitude).find(s => s >= raw) ?? raw
-            context.font = "10px Inter, \"Segoe UI Variable\", system-ui, sans-serif"
+            context.font = "10px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
             for (let v = Math.ceil(low / step) * step; v <= high; v += step) {
                 const y = Math.round(valueToY(channels[0], v)) + 0.5
                 context.strokeStyle = "#ffffff0d"
@@ -693,7 +693,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 context.fillStyle = "#5c5c61"
                 context.fillText(String(Math.round(v * 1000) / 1000), Gutter + 4, y - 6)
             }
-            context.font = "12px Inter, \"Segoe UI Variable\", system-ui, sans-serif"
+            context.font = "12px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
         }
         for (const channel of channels) {
             const color = colorOf(channel)
@@ -1217,7 +1217,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             resize.addEventListener("pointerup", () => resize.removeEventListener("pointermove", move), {once: true})
         }),
         Events.subscribe(window, "keydown", event => {
-            if (studio.isBusy || isTyping(event.target)) {return}
+            // keys inside an open dialog belong to the dialog
+            if (studio.isBusy || isTyping(event.target) || document.querySelector("dialog[open]") !== null) {return}
             const command = event.ctrlKey || event.metaKey
             const onSlider = event.target instanceof HTMLInputElement && event.target.type === "range"
             if (command) {
@@ -1341,6 +1342,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             }
         })
     )
+    // the canvas draws with Geist once it has loaded
+    document.fonts?.ready.then(() => redraw()).catch(() => {/* system font stays */})
     const observer = new ResizeObserver(() => redraw())
     observer.observe(view)
     lifecycle.own({terminate: () => observer.disconnect()})

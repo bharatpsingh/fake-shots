@@ -3,7 +3,6 @@ import {Html} from "@opendaw/lib-dom"
 import {createElement} from "@opendaw/lib-jsx"
 import {Capture} from "@/capture"
 import {lookOnly, OverlayCount, SliderGroups} from "@/params"
-import {Looks} from "@/presets"
 import {Placement} from "@/renderer"
 import {Studio} from "@/studio"
 import {Slot} from "@/renderer"
@@ -253,7 +252,6 @@ const Panels: ReadonlyArray<Panel> = [
     {name: "Background", icon: "background", group: "Media", about: "What shows around and behind the picture", channels: groupKeys("Background")},
     {name: "Layers", icon: "layers", group: "Media", about: "Up to five images or videos on the picture or on screen",
         channels: SliderGroups.filter(group => group.name.startsWith("Layer ")).flatMap(group => group.sliders.map(({key}) => key))},
-    {name: "Looks", icon: "looks", group: "Shot", about: "Camera, lens, light and grade in one click", channels: []},
     {name: "Camera", icon: "camera", group: "Shot", about: "Angle, distance and perspective", channels: [...groupKeys("Camera"), "x", "y"]},
     {name: "Lens", icon: "lens", group: "Shot", about: "Depth of field, focus and bokeh", channels: [...groupKeys("Lens"), "fx", "fy"]},
     {name: "Light", icon: "light", group: "Shot", about: "The key light across the surface", channels: groupKeys("Light")},
@@ -312,15 +310,6 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
     }
 
     // --- looks
-    const lookCards = Looks.map(look => {
-        const card: HTMLButtonElement = (
-            <button className={`look-card look-${look.id}`} title={look.tag} onclick={() => studio.applyLook(look)}>
-                <span className="look-swatch" style={{"--swatch": `url("${new URL(`looks/${look.id}.webp`, document.baseURI).href}") center / cover`}}/>
-                <span className="look-text"><strong>{look.name}</strong><span>{look.tag}</span></span>
-            </button>
-        )
-        return card
-    })
     const savedLooks: HTMLElement = <div className="looks"/>
     const importLooks: HTMLInputElement = (
         <input type="file" accept=".json,application/json" onchange={async () => {
@@ -366,7 +355,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
         }),
         {terminate: () => clearInterval(recordTimer)},
         studio.subscribeBusy(busy => {
-            [file, backgroundFile, capture, color, ...lookCards].forEach(control => control.disabled = busy)
+            [file, backgroundFile, capture, color].forEach(control => control.disabled = busy)
             record.disabled = busy && !studio.isRecording
         })
     )
@@ -408,25 +397,22 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
                 </ul>
             </section>
         ),
-        Looks: (
-            <section className="looks-panel">
-                <div className="look-grid">{lookCards}</div>
-                <p className="hint">Looks change camera, lens, light and grade. Your framing and focus point stay.</p>
-                <h3 className="sub">Your looks</h3>
-                {savedLooks}
-                <div className="look-actions">
-                    <button onclick={() => looks.add(params.values)}>Save current look</button>
-                    <button className="quiet" onclick={() => Studio.download(looks.toFile(), "guimesh-looks.json")}>Export</button>
-                    <label className="file quiet">Import{importLooks}</label>
-                </div>
-            </section>
-        ),
         Layers: <LayersSection lifecycle={lifecycle} studio={studio}/>,
         Audio: <AudioSection lifecycle={lifecycle} studio={studio}/>
     }
     for (const name of ["Background", "Camera", "Lens", "Light", "Color", "Effects", "Finish"]) {
         bodies[name] = <section>{groupBody(name)}</section>
     }
+    // your own saved looks live with the last step of the look, nothing ready-made
+    bodies.Finish.append(
+        <h3 className="sub">Saved looks</h3>,
+        savedLooks,
+        <div className="look-actions">
+            <button onclick={() => looks.add(params.values)}>Save current look</button>
+            <button className="quiet" onclick={() => Studio.download(looks.toFile(), "fake-shots-looks.json")}>Export</button>
+            <label className="file quiet">Import{importLooks}</label>
+        </div>
+    )
     // the old sections still carry their own headings, the inspector has one title for all
     Object.values(bodies).forEach(body => body.querySelector(":scope > h2")?.remove())
 
@@ -517,10 +503,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
             id: `panel-${panel.name}`, label: `Show ${panel.name}`, group: "Panels", keywords: panel.about.toLowerCase(),
             shortcut: index < 9 ? `Alt ${index + 1}` : undefined, run: () => select(panel.name)
         })),
-        ...Looks.map(look => ({
-            id: `look-${look.id}`, label: `Look: ${look.name}`, group: "Looks", keywords: look.tag.toLowerCase(),
-            run: () => studio.applyLook(look)
-        })),
+
         {id: "open", label: "Open image or video…", group: "Picture", shortcut: "Ctrl O", run: () => file.click()},
         {id: "background", label: "Open background…", group: "Background", run: () => backgroundFile.click()},
         {id: "capture", label: "Capture an app window", group: "Picture", run: () => studio.captureScreen()},

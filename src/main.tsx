@@ -56,11 +56,15 @@ lifecycle.ownAll(
             const id = {KeyK: "palette", KeyE: "render", KeyS: "save-project", KeyO: "open"}[event.code]
             if (id !== undefined) {
                 event.preventDefault()
+                // a name being typed counts: commit the field before saving
+                if (document.activeElement instanceof HTMLInputElement && document.activeElement.type === "text") {
+                    document.activeElement.dispatchEvent(new Event("change"))
+                }
                 if (id === "palette") {palette.open()} else if (!studio.isBusy || id === "render") {Actions.run(id)}
                 return
             }
         }
-        if (isTyping(event.target) || studio.isBusy || command) {return}
+        if (isTyping(event.target) || studio.isBusy || command || document.querySelector("dialog[open]") !== null) {return}
         if (event.altKey && /^Digit[1-9]$/.test(event.code)) {
             event.preventDefault()
             const name = controls.panels[Number(event.code.slice(5)) - 1]

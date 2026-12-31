@@ -6,7 +6,7 @@ animated to music and rendered to video, all in the browser.
 The GUIMESH build is developed by Bharat Singh ([GUIMESH](https://www.guimesh.com)) on top of
 [Fake Shots](https://github.com/andremichelle/fake-shots), the WebGL lens renderer created by André Michelle.
 His renderer is the heart of it; this build adds the studio around it: a pro workspace, animation, audio,
-layers, GUIMESH looks and a render pipeline. Built with [Vite](https://vite.dev) and
+layers and a render pipeline. Built with [Vite](https://vite.dev) and
 [@opendaw/lib-jsx](https://www.npmjs.com/package/@opendaw/lib-jsx).
 
 **Try it:** [bharatpsingh.github.io/fake-shots](https://bharatpsingh.github.io/fake-shots/)
@@ -16,10 +16,8 @@ layers, GUIMESH looks and a render pipeline. Built with [Vite](https://vite.dev)
 The original makes still shots. This build turns them into finished, animated clips:
 
 - **A real workspace** – app bar, tool rail and one inspector panel at a time, a viewport with frame presets,
-  thirds and safe-area guides and a live render HUD, and a start screen with one-click quick starts
-- **GUIMESH looks** – fourteen tuned looks (Hero, Macro knob, Night neon, Golden hour, Analog film, Tilt-shift and more),
-  each previewed on its card
-- **Command palette** – Ctrl/⌘ + K finds every command, look, panel and camera move
+  thirds and safe-area guides and a live render HUD, and a start sheet for the first visit
+- **Command palette** – Ctrl/⌘ + K finds every command, panel and camera move
 - **Render dialog** – presets for Reels, Instagram, YouTube 4K, product pages and banners, with a live progress bar
 - **Timeline** – SMPTE timecode, markers (M), in and out points ([ and ]) and a music level meter
 
@@ -46,8 +44,8 @@ The original makes still shots. This build turns them into finished, animated cl
 
 ## Use
 
-- The **tool rail** on the left switches the inspector: Picture, Looks, Layers, Background, Camera, Lens, Light,
-  Color, Effects, Finish and Audio (Alt + 1 … 9). A dot marks a panel with animated settings,
+- The **panel rail** beside the inspector switches it, grouped the way a shot is made: Media (Picture, Background,
+  Layers), Shot (Camera, Lens, Light), Grade (Color, Effects, Finish) and Sound (Audio), Alt + 1 … 9. A dot marks a panel with animated settings,
   the bottom button expands the rail with labels
 - **Ctrl/⌘ + K** opens the command palette, **Ctrl/⌘ + E** the render dialog, **F** hides the interface
 - The viewport bar sets the frame (Fit, 16:9, 16:10, 4:5, 9:16, 1:1) and cycles guides: thirds, then safe areas
@@ -169,3 +167,4 @@ Fake Shots is © André Michelle, the GUIMESH build's additions are © Bharat Si
 Both are free software under the [GNU Affero General Public License v3.0 or later](LICENSE):
 you may use, study, change and share it, and anything built on it, including a version run as a website,
 must stay under the same license with its source available. See [NOTICE](NOTICE) for what changed and when.
+The interface uses [Geist and Geist Mono](https://github.com/vercel/geist-font), under the SIL Open Font License 1.1.
