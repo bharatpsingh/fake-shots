@@ -221,10 +221,27 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     const canvas: HTMLCanvasElement = <canvas tabindex="0" aria-label="Dope sheet and graph editor"/>
     const view: HTMLElement = <div className="view">{canvas}</div>
     const context = canvas.getContext("2d")!
-    const resize: HTMLElement = <div className="resize" title="Drag to resize"/>
+    const resize: HTMLElement = <div className="resize" title="Drag to resize the timeline, double-click to minimise it"/>
+    // the timeline's size is yours: drag its top edge, or minimise it to just the bar
+    const MinimizedKey = "shotmeshTimelineMinimized"
+    const minimize: HTMLButtonElement = (
+        <button className="icon minimize" aria-label="Minimise the timeline" title="Minimise the timeline (double-click its top edge)"
+                onclick={() => setMinimized(!section.classList.contains("minimized"))}>
+            <Icon name="chevron-down" size={14}/>
+        </button>
+    )
+    const setMinimized = (value: boolean) => {
+        section.classList.toggle("minimized", value)
+        minimize.replaceChildren(<Icon name={value ? "chevron-up" : "chevron-down"} size={14}/>)
+        minimize.setAttribute("aria-label", value ? "Show the timeline" : "Minimise the timeline")
+        minimize.title = value ? "Show the timeline" : "Minimise the timeline (double-click its top edge)"
+        try {localStorage.setItem(MinimizedKey, value ? "1" : "0")} catch (_) {/* optional */}
+        requestAnimationFrame(() => window.dispatchEvent(new Event("resize")))
+    }
     const section: HTMLElement = (
         <section className="timeline">
             {resize}
+            {minimize}
             <div className="bar">
                 <div className="group">{toStart}{back}{play}{forward}{toEnd}</div>
                 <div className="timecode">{time}{meter}</div>
@@ -241,6 +258,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         </section>
     )
     try {section.style.setProperty("--editor-height", `${Number(localStorage.getItem(StorageKey)) || 200}px`)} catch (_) {/* optional */}
+    try {if (localStorage.getItem(MinimizedKey) === "1") {setMinimized(true)}} catch (_) {/* optional */}
 
     const width = () => canvas.clientWidth
     const height = () => canvas.clientHeight
@@ -962,12 +980,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         if (document.activeElement !== duration) {duration.value = String(animation.duration)}
         fps.value = String(animation.fps)
         loop.classList.toggle("on", studio.loop)
-        // nothing on the timeline yet: a slim strip, the picture gets the room
-        const compact = animation.isEmpty && studio.audio === null && studio.markers.length === 0
-        if (section.classList.contains("compact") !== compact) {
-            section.classList.toggle("compact", compact)
-            requestAnimationFrame(() => window.dispatchEvent(new Event("resize")))
-        }
+
         snap.hidden = studio.audio?.beats == null
         snap.classList.toggle("on", studio.snapBeats)
         record.classList.toggle("on", studio.autoKey)
@@ -1211,12 +1224,21 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             }
             redraw()
         }, {passive: false}),
+        Events.subscribe(resize, "dblclick", () => setMinimized(!section.classList.contains("minimized"))),
         Events.subscribe(resize, "pointerdown", event => {
             resize.setPointerCapture(event.pointerId)
             const startY = event.clientY
-            const startHeight = view.clientHeight
+            const wasMinimized = section.classList.contains("minimized")
+            const startHeight = wasMinimized ? 0 : view.clientHeight
             const move = (moveEvent: PointerEvent) => {
-                const next = clamp(startHeight - (moveEvent.clientY - startY), 110, 560)
+                const pulled = startHeight - (moveEvent.clientY - startY)
+                // dragged nearly shut it minimises, pulled up again it opens
+                if (pulled < 60) {
+                    if (!section.classList.contains("minimized")) {setMinimized(true)}
+                    return
+                }
+                if (section.classList.contains("minimized")) {setMinimized(false)}
+                const next = clamp(pulled, 110, Math.round(window.innerHeight * 0.7))
                 section.style.setProperty("--editor-height", `${next}px`)
                 try {localStorage.setItem(StorageKey, String(next))} catch (_) {/* optional */}
             }

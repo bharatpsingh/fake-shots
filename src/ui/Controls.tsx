@@ -262,10 +262,19 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
         const timing: HTMLElement = (
             <div className="timing">{fields.map(([, field]) => field)}<label className="switch">Loop{loop}</label></div>
         )
+        let typing: ReturnType<typeof setTimeout> | undefined
         // text layers: what it says and how it looks, drawn again on every change
         const content: HTMLTextAreaElement = (
             <textarea className="text-content" aria-label="Text" rows={2} spellcheck={false}
-                      onchange={() => studio.updateText(index, {content: content.value})}
+                      oninput={() => {
+                          // the picture follows the typing, a moment after the last key
+                          clearTimeout(typing)
+                          typing = setTimeout(() => studio.updateText(index, {content: content.value}), 180)
+                      }}
+                      onchange={() => {
+                          clearTimeout(typing)
+                          studio.updateText(index, {content: content.value})
+                      }}
                       onkeydown={(event: KeyboardEvent) => event.stopPropagation()}/>
         )
         // your own fonts sit under the built-in ones, the last entry loads another
@@ -553,8 +562,27 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
             Html.empty(savedLooks)
             list.forEach((look, index) => savedLooks.append(
                 <span className="look">
-                    <button onclick={() => params.update(lookOnly(look.values))} title={`Apply ${look.name}`}>
-                        {look.thumb !== undefined && <img src={look.thumb} alt=""/>}<span>{look.name}</span>
+                    <button onclick={() => params.update(lookOnly(look.values))} title={`Apply ${look.name}, double-click the name to rename it`}
+                            ondblclick={(event: MouseEvent) => {
+                                // the name becomes a field: Enter keeps it, Esc cancels
+                                event.preventDefault()
+                                const label = (event.currentTarget as HTMLElement).querySelector(".look-name") as HTMLElement
+                                const field: HTMLInputElement = <input className="look-rename" value={look.name} maxLength={40} aria-label="Look name"/>
+                                const finish = (keep: boolean) => {
+                                    if (!field.isConnected) {return}
+                                    if (keep) {looks.rename(index, field.value)} else {field.replaceWith(label)}
+                                }
+                                field.onkeydown = key => {
+                                    key.stopPropagation()
+                                    if (key.key === "Enter") {finish(true)} else if (key.key === "Escape") {finish(false)}
+                                }
+                                field.onclick = click => click.stopPropagation()
+                                field.onblur = () => finish(true)
+                                label.replaceWith(field)
+                                field.focus()
+                                field.select()
+                            }}>
+                        {look.thumb !== undefined && <img src={look.thumb} alt=""/>}<span className="look-name">{look.name}</span>
                     </button>
                     <button className="remove" aria-label={`Delete ${look.name}`}
                             onclick={() => looks.remove(index)}>×</button>

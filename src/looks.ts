@@ -26,6 +26,14 @@ export class Looks {
         this.#changed()
     }
 
+    rename(index: number, name: string): void {
+        const look = this.#list[index]
+        const clean = name.trim().slice(0, 40)
+        if (look === undefined || clean === "") {return}
+        this.#list[index] = {...look, name: clean}
+        this.#changed()
+    }
+
     remove(index: number): void {
         this.#list.splice(index, 1)
         this.#changed()

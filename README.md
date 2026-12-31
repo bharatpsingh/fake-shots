@@ -81,6 +81,7 @@ Every number is its own channel, like in Blender: animate as many as you like, e
 - **Graph**: drag keys and bezier handles, Alt breaks the handles, N switches normalized and real values
 - **Interpolation** (T): auto, linear, constant, ease in & out, ease in, ease out, sine, cubic, expo, back,
   elastic, bounce, spring, soft spring
+- Drag the top edge of the timeline to size it, the tab on that edge (or a double-click) minimises it
 - Space plays, J K L shuttle, arrows step a frame, up and down jump between keys, Tab switches the editor
 
 ### Motion

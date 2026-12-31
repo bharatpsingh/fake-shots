@@ -2,6 +2,8 @@ import {createElement} from "@opendaw/lib-jsx"
 
 // Lucide icons (ISC licence, https://lucide.dev), stored as their SVG markup so each keeps its circles and rects
 const paths: Record<string, string> = {
+    "chevron-up": "<path d=\"m18 15-6-6-6 6\"/>",
+    "chevron-down": "<path d=\"m6 9 6 6 6-6\"/>",
     "shuffle": "<path d=\"m18 14 4 4-4 4\"/> <path d=\"m18 2 4 4-4 4\"/> <path d=\"M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22\"/> <path d=\"M2 6h1.972a4 4 0 0 1 3.6 2.2\"/> <path d=\"M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45\"/>",
     "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\"/> <path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>",
     "key-all": "<path d=\"M12 8v8\"/> <path d=\"M2.7 10.3a2.41 2.41 0 0 0 0 3.41l7.59 7.59a2.41 2.41 0 0 0 3.41 0l7.59-7.59a2.41 2.41 0 0 0 0-3.41L13.7 2.71a2.41 2.41 0 0 0-3.41 0z\"/> <path d=\"M8 12h8\"/>",
