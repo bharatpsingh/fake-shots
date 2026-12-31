@@ -38,7 +38,11 @@ The original makes still shots. This version turns them into short animated clip
 - Click the image to set the focus
 - Drag to move, shift + drag to tilt, scroll to zoom
 - Double-click a slider to reset it
-- Drop an image or video on the page, or choose **Open image or video**, to use your own
+- Drop an image or video on the page, or choose **Open image or video**, to use your own.
+  Dropping music loads it as the audio, dropping a saved `.json` project opens it
+- If the graphics card resets (a driver update, too many 4K videos), the page reloads by itself
+  and brings back the look, the keys and the files
+- Very long, large GIFs and animated WebPs keep as many frames as fit in about 1.5 GB of memory
 - Choose **Capture app window** to take a screenshot of any open app, screen or tab and use it right away
   (desktop browsers only, macOS asks once to allow screen recording for the browser)
 - **Save PNG** exports up to 3840 px on the long side

@@ -14,6 +14,8 @@ type ImageDecoderClass = {
 }
 
 const MaxFrames = 1200
+/** Decoded frames stay in memory, about 1.5 GB of them is where browsers start to drop the page */
+const FrameMemory = 1.5e9
 const DecodeBatch = 24
 const VideoTypes = /\.(mp4|m4v|mov|webm)$/i
 
@@ -74,24 +76,37 @@ export class Media {
         if (Decoder === undefined || !await Decoder.isTypeSupported(type)) {return null}
         const decoder = new Decoder({data: await blob.arrayBuffer(), type})
         const frames: Array<Frame> = []
+        let shortened = false
         try {
             await decoder.tracks.ready
             await decoder.completed
-            const count = Math.min(MaxFrames, decoder.tracks.selectedTrack?.frameCount ?? 0)
-            if (count < 2) {return null}
+            const total = Math.min(MaxFrames, decoder.tracks.selectedTrack?.frameCount ?? 0)
+            if (total < 2) {return null}
+            const first = await decoder.decode({frameIndex: 0})
+            const bytes = Math.max(1, first.image.displayWidth * first.image.displayHeight * 4)
+            first.image.close()
+            // a long, large animation would fill the memory, it keeps as many frames as fit
+            const count = Math.max(2, Math.min(total, Math.floor(FrameMemory / bytes)))
+            shortened = count < (decoder.tracks.selectedTrack?.frameCount ?? 0)
             let end = 0
             // decoded in batches, one by one waits for each frame in turn and takes many times longer
-            for (let first = 0; first < count; first += DecodeBatch) {
-                const indices = Array.from({length: Math.min(DecodeBatch, count - first)}, (_, offset) => first + offset)
+            for (let start = 0; start < count; start += DecodeBatch) {
+                const indices = Array.from({length: Math.min(DecodeBatch, count - start)}, (_, offset) => start + offset)
                 const decoded = await Promise.all(indices.map(frameIndex => decoder.decode({frameIndex})))
                 for (const {image} of decoded) {
-                    // browsers play frames that claim no duration at 10 fps
-                    const seconds = (image.duration ?? 0) / 1e6
-                    end += seconds > 0.011 ? seconds : 0.1
-                    frames.push({bitmap: await createImageBitmap(image), end})
-                    image.close()
+                    try {
+                        // browsers play frames that claim no duration at 10 fps
+                        const seconds = (image.duration ?? 0) / 1e6
+                        end += seconds > 0.011 ? seconds : 0.1
+                        frames.push({bitmap: await createImageBitmap(image), end})
+                    } finally {
+                        image.close()
+                    }
                 }
             }
+        } catch (reason) {
+            frames.forEach(({bitmap}) => bitmap.close())
+            throw reason
         } finally {
             decoder.close()
         }
@@ -99,7 +114,7 @@ export class Media {
         const canvas = document.createElement("canvas")
         canvas.width = width
         canvas.height = height
-        return new Media(name, width, height, frames[frames.length - 1].end, {kind: "frames", frames, canvas})
+        return new Media(name, width, height, frames[frames.length - 1].end, {kind: "frames", frames, canvas}, shortened)
     }
 
     static async #video(blob: Blob, name: string): Promise<Media> {
@@ -150,7 +165,9 @@ export class Media {
 
     private constructor(readonly name: string, readonly width: number, readonly height: number,
                         /** seconds, zero for a still */
-                        readonly duration: number, source: Source) {
+                        readonly duration: number, source: Source,
+                        /** true when an animation was too long to keep every frame */
+                        readonly shortened: boolean = false) {
         this.#source = source
         if (source.kind === "video") {source.video.onseeked = () => this.#fresh = true}
     }

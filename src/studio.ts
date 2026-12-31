@@ -7,7 +7,7 @@ import {Looks} from "@/looks"
 import {DefaultTiming, LayerTiming, Media, sanitizeTiming} from "@/media"
 import {AudioTrackConfig, Mp4Writer} from "@/mp4"
 import {WebmWriter} from "@/webm"
-import {Defaults, NumberKey, NumberKeys, OverlayCount, overlayKey, Params, Values} from "@/params"
+import {Defaults, NumberKey, NumberKeys, OverlayCount, overlayKey, Params, sanitize, Values} from "@/params"
 import {MediaStore, StoredFile} from "@/storage"
 import {Placement, Renderer, Slot} from "@/renderer"
 
@@ -449,6 +449,7 @@ export class Studio {
             slot.media?.dispose()
             slot.media = media
             media.timing = slot.state.timing
+            if (media.shortened) {this.showMessage(`${name} is too long to keep every frame in memory, it plays the first ${media.duration.toFixed(1)} s.`)}
             if (store) {
                 MediaStore.save(overlaySlot(index), {blob, name})
                 // a fresh layer starts centred and fully visible
@@ -563,6 +564,18 @@ export class Studio {
         await this.#load(slot, () => Media.fromBlob(file, file.name), {blob: file, name: file.name})
     }
 
+    /** A file dropped on the page: music goes to the audio, a project file opens, pictures and videos become the picture. */
+    async dropFile(file: File | undefined, behind: boolean): Promise<void> {
+        if (file === undefined || this.#isBusy) {return}
+        if (file.type.startsWith("audio/") || /\.(mp3|wav|m4a|aac|ogg|oga|flac|opus)$/i.test(file.name)) {
+            await this.loadAudio(file)
+        } else if (file.type === "application/json" || /\.json$/i.test(file.name)) {
+            await this.openProject(file)
+        } else {
+            await this.loadFile(behind ? "background" : "plugin", file)
+        }
+    }
+
     removeBackground(): void {
         this.#media.background?.dispose()
         this.#media.background = null
@@ -655,7 +668,8 @@ export class Studio {
             this.#media[slot] = media
             media.timing = this.#timing[slot]
             if (store !== undefined) {MediaStore.save(slot, store)}
-            this.showMessage("")
+            this.showMessage(media.shortened
+                ? `${media.name} is too long to keep every frame in memory, it plays the first ${media.duration.toFixed(1)} s.` : "")
             if (slot === "background" && this.params.values.fill && store !== undefined) {
                 this.params.update({fill: false})
                 this.showMessage("“Always fill the frame” is off now, so the background shows around the picture.")
@@ -755,7 +769,8 @@ export class Studio {
                 slot.state = sanitizeOverlay(overlays[index])
                 if (slot.media !== null) {slot.media.timing = slot.state.timing}
             })
-            this.params.update(snapshot.values as Partial<Values>)
+            // a hand-edited or broken file must not put text or infinity into the look
+            this.params.update(sanitize({...this.params.values, ...(typeof snapshot.values === "object" ? snapshot.values : {})}))
             this.animation.load(snapshot.animation)
         } finally {
             this.#applying = false
@@ -831,6 +846,10 @@ export class Studio {
     async exportVideo(longSide: int, format: VideoFormat, passes: int, shutter: number = 0): Promise<void> {
         const renderer = this.renderer
         if (renderer === null || !renderer.hasImage || this.#isBusy) {return}
+        if (this.#recording !== null) {
+            this.showMessage("Stop the recording first, then export.")
+            return
+        }
         let folder: Nullable<FileSystemDirectoryHandle> = null
         if (format === "png") {
             // the folder must be asked for first, while the click still counts as a user gesture

@@ -50,10 +50,15 @@ export class Renderer {
     #next: Nullable<WebGLTexture> = null
     #bloom: Nullable<WebGLTexture> = null
     #pass: int = 0
+    // asked once, a query per uploaded video frame stalls the graphics pipeline
+    #maxTextureSize: int = 4096
+    #anisotropic: Nullable<EXT_texture_filter_anisotropic> = null
 
     private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
         this.#canvas = canvas
         this.#gl = gl
+        this.#maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE)
+        this.#anisotropic = gl.getExtension("EXT_texture_filter_anisotropic")
         gl.bindVertexArray(gl.createVertexArray())
         this.#framebuffer = gl.createFramebuffer()
         this.#scene = this.#createProgram(sceneSource)
@@ -73,8 +78,7 @@ export class Renderer {
     /** Uploads the picture of a layer on top. */
     setOverlay(index: int, source: TexImageSource, width: int, height: int): void {
         const overlay = this.#overlays[index]
-        const gl = this.#gl
-        const scale = Math.min(1, gl.getParameter(gl.MAX_TEXTURE_SIZE) / Math.max(width, height))
+        const scale = Math.min(1, this.#maxTextureSize / Math.max(width, height))
         this.#upload(overlay.texture, scale < 1 ? Renderer.#downscale(source, width * scale, height * scale) : source)
         overlay.aspect = width / height
         overlay.loaded = true
@@ -124,7 +128,7 @@ export class Renderer {
     /** Uploads a picture for the tilted plugin surface or the flat background behind it. */
     setSource(slot: Slot, source: TexImageSource, width: int, height: int): void {
         const gl = this.#gl
-        const scale = Math.min(1, gl.getParameter(gl.MAX_TEXTURE_SIZE) / Math.max(width, height))
+        const scale = Math.min(1, this.#maxTextureSize / Math.max(width, height))
         if (slot === "plugin") {
             if (this.#image === null) {this.#image = gl.createTexture()}
             this.#upload(this.#image, scale < 1 ? Renderer.#downscale(source, width * scale, height * scale) : source)
@@ -157,7 +161,7 @@ export class Renderer {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-        const anisotropic = gl.getExtension("EXT_texture_filter_anisotropic")
+        const anisotropic = this.#anisotropic
         if (isDefined(anisotropic)) {
             gl.texParameterf(gl.TEXTURE_2D, anisotropic.TEXTURE_MAX_ANISOTROPY_EXT, 8)
         }

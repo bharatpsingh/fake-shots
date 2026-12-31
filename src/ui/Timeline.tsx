@@ -35,7 +35,7 @@ const StorageKey = "fakeShotsEditorHeight"
 
 const isTyping = (target: EventTarget | null): boolean =>
     target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement ||
-    (target instanceof HTMLInputElement && target.type !== "range" && target.type !== "checkbox" && target.type !== "color")
+    (target instanceof HTMLInputElement && !["range", "checkbox", "color", "file", "button"].includes(target.type))
 
 /**
  * Dope sheet and graph editor in one canvas, with the channel list in its left gutter.
@@ -431,7 +431,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         } else if (animation.isEmpty) {
             context.fillStyle = "#98a2a7"
             context.fillText("No keys yet. Click a ◆ next to a slider, turn on Auto-key, press I to key everything, or pick a Motion preset.",
-                Gutter + 12, Ruler + 34)
+                Gutter + 12, mode === "dope" ? rowY(list.length) + RowHeight / 2 + 4 : Ruler + 34)
         }
     }
 

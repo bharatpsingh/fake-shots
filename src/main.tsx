@@ -25,9 +25,25 @@ lifecycle.ownAll(
     Events.subscribe(window, "dragover", Events.PreventDefault),
     Events.subscribe(window, "drop", event => {
         event.preventDefault()
-        // shift + drop puts the file behind the picture
-        studio.loadFile(event.shiftKey ? "background" : "plugin", event.dataTransfer?.files[0])
+        // shift + drop puts a picture behind the tilted one, music and project files go where they belong
+        studio.dropFile(event.dataTransfer?.files[0], event.shiftKey)
     }),
+    // menus and file pickers give the keyboard back once used, so Space, J/K/L and Ctrl + Z work right away
+    Events.subscribe(document, "change", event => {
+        const target = event.target
+        if (target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type === "file")) {target.blur()}
+    }, {capture: true}),
+    // leaving mid-export or mid-recording loses the work
+    Events.subscribe(window, "beforeunload", event => {
+        if (studio.isExporting || studio.isRecording) {event.preventDefault()}
+    }),
+    // a graphics driver reset loses every texture; the look, keys and files are kept, so a reload brings it all back
+    Events.subscribeAny(canvas, "webglcontextlost", event => {
+        event.preventDefault()
+        studio.cancelExport()
+        studio.showMessage("The graphics card reset. Restoring your project…")
+    }),
+    Events.subscribeAny(canvas, "webglcontextrestored", () => setTimeout(() => location.reload(), 400)),
     AnimationFrame.add(() => studio.renderFrame())
 )
 AnimationFrame.start(window)
