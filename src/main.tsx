@@ -4,22 +4,43 @@ import {AnimationFrame, Events} from "@opendaw/lib-dom"
 import {createElement, replaceChildren} from "@opendaw/lib-jsx"
 import {Renderer} from "@/renderer"
 import {Studio} from "@/studio"
-import {Controls} from "@/ui/Controls"
+import {Actions} from "@/ui/actions"
+import {buildControls} from "@/ui/Controls"
+import {Palette} from "@/ui/Palette"
+import {RenderDialog} from "@/ui/RenderDialog"
 import {Stage} from "@/ui/Stage"
+import {StartScreen} from "@/ui/StartScreen"
 import {Timeline} from "@/ui/Timeline"
+import {TopBar} from "@/ui/TopBar"
 
 const lifecycle = new Terminator()
 const canvas: HTMLCanvasElement = <canvas aria-label="Tilted view of the user interface"/>
 const studio = new Studio(canvas, Renderer.create(canvas))
-const showControls = (visible: boolean) => document.body.classList.toggle("clean", !visible)
+const toggleFocus = () => document.body.classList.toggle("clean")
+
+const palette = Palette({lifecycle})
+const render = RenderDialog({lifecycle, studio})
+const controls = buildControls({lifecycle, studio})
+const stage = <Stage lifecycle={lifecycle} studio={studio} onToggleFocus={toggleFocus}/>
 
 replaceChildren(document.body,
+    <TopBar lifecycle={lifecycle} studio={studio} onSearch={palette.open} onRender={render.open}/>,
+    controls.rail,
     <div className="workspace">
-        <Stage lifecycle={lifecycle} studio={studio} onShowControls={() => showControls(true)}/>
+        {stage}
         <Timeline lifecycle={lifecycle} studio={studio}/>
     </div>,
-    <Controls lifecycle={lifecycle} studio={studio} onHide={() => showControls(false)}/>
+    controls.inspector,
+    render.dialog,
+    palette.dialog,
+    <StartScreen lifecycle={lifecycle} studio={studio}/>
 )
+
+const isTyping = (target: EventTarget | null) =>
+    target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement ||
+    (target instanceof HTMLInputElement && !["range", "checkbox", "color", "file", "button"].includes(target.type))
+
+Actions.add({id: "focus", label: "Hide the interface", group: "View", shortcut: "F", run: toggleFocus})
 
 lifecycle.ownAll(
     Events.subscribe(window, "dragover", Events.PreventDefault),
@@ -28,6 +49,28 @@ lifecycle.ownAll(
         // shift + drop puts a picture behind the tilted one, music and project files go where they belong
         studio.dropFile(event.dataTransfer?.files[0], event.shiftKey)
     }),
+    // app-wide shortcuts; the timeline handles the editing keys itself
+    Events.subscribe(window, "keydown", event => {
+        const command = event.ctrlKey || event.metaKey
+        if (command && !event.shiftKey && !event.altKey) {
+            const id = {KeyK: "palette", KeyE: "render", KeyS: "save-project", KeyO: "open"}[event.code]
+            if (id !== undefined) {
+                event.preventDefault()
+                if (id === "palette") {palette.open()} else if (!studio.isBusy || id === "render") {Actions.run(id)}
+                return
+            }
+        }
+        if (isTyping(event.target) || studio.isBusy || command) {return}
+        if (event.altKey && /^Digit[1-9]$/.test(event.code)) {
+            event.preventDefault()
+            const name = controls.panels[Number(event.code.slice(5)) - 1]
+            if (name !== undefined) {Actions.run(`panel-${name}`)}
+        } else if (event.code === "KeyF" && !event.altKey && !event.shiftKey) {
+            toggleFocus()
+        } else if (event.code === "KeyG" && event.shiftKey && document.activeElement?.tagName !== "CANVAS") {
+            Actions.run("guides")
+        }
+    }, {capture: true}),
     // menus and file pickers give the keyboard back once used, so Space, J/K/L and Ctrl + Z work right away
     Events.subscribe(document, "change", event => {
         const target = event.target

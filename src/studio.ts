@@ -10,6 +10,7 @@ import {WebmWriter} from "@/webm"
 import {Defaults, NumberKey, NumberKeys, OverlayCount, overlayKey, Params, sanitize, Values} from "@/params"
 import {MediaStore, StoredFile} from "@/storage"
 import {Placement, Renderer, Slot} from "@/renderer"
+import {Look} from "@/presets"
 
 export type VideoFormat = "mp4" | "webm" | "png"
 
@@ -67,6 +68,11 @@ export class Studio {
         Array.from({length: OverlayCount}, () => ({media: null, state: {...DefaultOverlay, timing: {...DefaultTiming}}}))
     #selectedOverlay: number = -1
     #lastScrub: number = 0
+    #markers: Array<number> = []
+    #projectName: string = "Untitled shot"
+    readonly #progress = new Notifier<number>()
+    #analyser: Nullable<AnalyserNode> = null
+    #meterData: Nullable<Float32Array<ArrayBuffer>> = null
 
     #isBusy: boolean = false
     #isExporting: boolean = false
@@ -85,7 +91,7 @@ export class Studio {
         this.history = new History(
             () => JSON.stringify({
                 values: this.params.values, animation: this.animation.toJSON(), timing: this.#timing, audio: this.#audioSettings,
-                overlays: this.#overlays.map(({state}) => state)
+                overlays: this.#overlays.map(({state}) => state), markers: this.#markers
             }),
             snapshot => this.#restore(JSON.parse(snapshot)))
         this.params.catchupAndSubscribe(() => renderer?.restart())
@@ -234,6 +240,8 @@ export class Studio {
             this.#timing.plugin = {...DefaultTiming}
             this.#timing.background = {...DefaultTiming}
             this.#audioSettings = {...DefaultAudio}
+            this.#markers = []
+            this.#projectName = "Untitled shot"
         } finally {
             this.#applying = false
         }
@@ -258,6 +266,77 @@ export class Studio {
 
     redo(): void {
         if (!this.history.redo()) {this.showMessage("Nothing to redo.")}
+    }
+
+    /** Applies a GUIMESH look, keeping the framing, the focus point, the background colour and the fill setting. */
+    applyLook(look: Look): void {
+        const {x, y, fx, fy, fill, bgColor} = this.params.values
+        const values: Partial<Values> = {...Defaults, ...look.values, x, y, fx, fy, fill, bgColor}
+        for (const key of Object.keys(values)) {
+            if (/^o[1-5][xysra]$/.test(key) || key === "vol") {delete (values as Record<string, unknown>)[key]}
+        }
+        this.params.update(values)
+        this.showMessage(`${look.name}: ${look.tag}.`)
+    }
+
+    // --- markers and the project name
+
+    get markers(): ReadonlyArray<number> {return this.#markers}
+
+    /** Adds a marker at a time, or removes the one already there. Markers are beats to cut on, notes for the edit. */
+    toggleMarker(time: number): void {
+        const frame = 0.5 / this.animation.fps
+        const existing = this.#markers.findIndex(marker => Math.abs(marker - time) < frame)
+        if (existing >= 0) {this.#markers.splice(existing, 1)} else {this.#markers.push(time)}
+        this.#markers.sort((a, b) => a - b)
+        this.history.touch()
+        this.#saveSettings()
+        this.#state.notify(this)
+    }
+
+    clearMarkers(): void {
+        this.#markers = []
+        this.history.touch()
+        this.#saveSettings()
+        this.#state.notify(this)
+    }
+
+    static #sanitizeMarkers(input: unknown): Array<number> {
+        return Array.isArray(input)
+            ? input.filter((value): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 600)
+                .slice(0, 500).sort((a, b) => a - b)
+            : []
+    }
+
+    get projectName(): string {return this.#projectName}
+    set projectName(value: string) {
+        const name = value.trim().slice(0, 80)
+        this.#projectName = name === "" ? "Untitled shot" : name
+        this.#saveSettings()
+        this.#state.notify(this)
+    }
+
+    /** A file name from the project name: letters, digits and dashes */
+    get fileStem(): string {
+        const stem = this.#projectName.normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-").toLowerCase()
+        return stem === "" ? "shot" : stem
+    }
+
+    /** Export progress from 0 to 1 while a video renders */
+    subscribeProgress(observer: Observer<number>): Subscription {return this.#progress.subscribe(observer)}
+
+    /** The loudest sample of the music just played, 0 to 1, for the level meter */
+    meterLevel(): number {
+        const analyser = this.#analyser
+        if (analyser === null || !this.playing) {return 0}
+        const data = this.#meterData ??= new Float32Array(analyser.fftSize)
+        analyser.getFloatTimeDomainData(data)
+        let peak = 0
+        for (let index = 0; index < data.length; index++) {
+            const value = Math.abs(data[index])
+            if (value > peak) {peak = value}
+        }
+        return peak
     }
 
     // --- audio
@@ -368,7 +447,12 @@ export class Studio {
     }
 
     #context(): AudioContext {
-        if (this.#audioContext === null) {this.#audioContext = new AudioContext()}
+        if (this.#audioContext === null) {
+            const context = this.#audioContext = new AudioContext()
+            const analyser = this.#analyser = context.createAnalyser()
+            analyser.fftSize = 2048
+            analyser.connect(context.destination)
+        }
         return this.#audioContext
     }
 
@@ -380,7 +464,7 @@ export class Studio {
         context.resume().catch(() => {/* resumes on the next click */})
         const {animation} = this
         this.#audioSource = track.schedule(context, this.#audioSettings, animation.time, context.currentTime + 0.02,
-            {start: animation.start, end: animation.end}, time => this.audioLevel(time))
+            {start: animation.start, end: animation.end}, time => this.audioLevel(time), this.#analyser ?? undefined)
     }
 
     #stopAudio(): void {
@@ -398,7 +482,8 @@ export class Studio {
         this.#settingsTimeout = setTimeout(() => {
             try {
                 localStorage.setItem(SettingsKey, JSON.stringify({
-                    timing: this.#timing, audio: this.#audioSettings, overlays: this.#overlays.map(({state}) => state)
+                    timing: this.#timing, audio: this.#audioSettings, overlays: this.#overlays.map(({state}) => state),
+                    markers: this.#markers, name: this.#projectName
                 }))
             } catch (_) {/* storage is optional */}
         }, 300)
@@ -414,6 +499,8 @@ export class Studio {
             this.#audioSettings = sanitizeAudio(data.audio)
             const overlays = Array.isArray(data.overlays) ? data.overlays : []
             this.#overlays.forEach((slot, index) => slot.state = sanitizeOverlay(overlays[index]))
+            this.#markers = Studio.#sanitizeMarkers(data.markers)
+            if (typeof data.name === "string" && data.name.trim() !== "") {this.#projectName = data.name.slice(0, 80)}
         } catch (_) {/* storage is optional */}
     }
 
@@ -754,7 +841,7 @@ export class Studio {
         this.#state.notify(this)
     }
 
-    #restore(snapshot: { values: unknown, animation: unknown, timing?: unknown, audio?: unknown, overlays?: unknown }): void {
+    #restore(snapshot: { values: unknown, animation: unknown, timing?: unknown, audio?: unknown, overlays?: unknown, markers?: unknown }): void {
         this.#applying = true
         try {
             const timing = (snapshot.timing ?? {}) as Record<string, unknown>
@@ -764,6 +851,7 @@ export class Studio {
                 if (media !== null) {media.timing = this.#timing[slot]}
             }
             this.#audioSettings = sanitizeAudio(snapshot.audio)
+            this.#markers = Studio.#sanitizeMarkers(snapshot.markers)
             const overlays = Array.isArray(snapshot.overlays) ? snapshot.overlays : []
             this.#overlays.forEach((slot, index) => {
                 slot.state = sanitizeOverlay(overlays[index])
@@ -784,8 +872,8 @@ export class Studio {
 
     projectFile(): Blob {
         return new Blob([JSON.stringify({
-            type: ProjectType, version: 2, values: this.params.values, animation: this.animation.toJSON(),
-            timing: this.#timing, audio: this.#audioSettings, overlays: this.#overlays.map(({state}) => state)
+            type: ProjectType, version: 3, name: this.#projectName, values: this.params.values, animation: this.animation.toJSON(),
+            timing: this.#timing, audio: this.#audioSettings, overlays: this.#overlays.map(({state}) => state), markers: this.#markers
         }, null, 2)], {type: "application/json"})
     }
 
@@ -795,7 +883,9 @@ export class Studio {
             const data = JSON.parse(await file.text())
             if (data?.type !== ProjectType) {throw new Error("not a project")}
             this.setSpeed(0)
-            this.#restore({values: data.values, animation: data.animation ?? data.timeline, timing: data.timing, audio: data.audio, overlays: data.overlays})
+            this.#restore({values: data.values, animation: data.animation ?? data.timeline, timing: data.timing, audio: data.audio,
+                overlays: data.overlays, markers: data.markers})
+            if (typeof data.name === "string" && data.name.trim() !== "") {this.projectName = data.name}
             this.history.commit()
             this.showMessage("Project opened. Pictures, videos and audio are not part of it, add them again if needed.")
         } catch (reason) {
@@ -826,7 +916,7 @@ export class Studio {
                 }
             }
             if (blob === null) {throw new Error("The canvas is too large")}
-            Studio.download(blob, `fake-shot-${Studio.#stamp()}.png`)
+            Studio.download(blob, `${this.fileStem}-${Studio.#stamp()}.png`)
             this.showMessage("")
         } catch (reason) {
             console.warn(reason)
@@ -974,6 +1064,7 @@ export class Studio {
                 const elapsed = (performance.now() - started) / 1000
                 const left = Math.round(elapsed / (index + 1) * (frameCount - index - 1))
                 this.showMessage(`Exporting frame ${index + 1} of ${frameCount} · about ${Studio.#clock(left)} left`)
+                this.#progress.notify((index + 1) / frameCount)
             }
             if (this.#cancelled) {
                 this.showMessage("Export cancelled.")
@@ -983,7 +1074,7 @@ export class Studio {
                 this.showMessage("Finishing the video")
                 await encoder.flush()
                 if (failure !== null) {throw failure}
-                Studio.download(writer.finish(), `fake-shot-${Studio.#stamp()}.${extension}`)
+                Studio.download(writer.finish(), `${this.fileStem}-${Studio.#stamp()}.${extension}`)
             }
             this.showMessage(`Exported ${frameCount} frames in ${Studio.#clock(Math.round((performance.now() - started) / 1000))}.${note}`)
         } catch (reason) {
@@ -992,6 +1083,7 @@ export class Studio {
         } finally {
             if (encoder !== null && encoder.state !== "closed") {encoder.close()}
             this.#isExporting = false
+            this.#progress.notify(0)
             this.#setBusy(false)
             for (const media of Object.values(this.#media)) {media?.invalidate()}
             this.#overlays.forEach(({media}) => media?.invalidate())

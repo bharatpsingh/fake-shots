@@ -137,7 +137,8 @@ export class AudioTrack {
      * "at" is the context time that matches "from", "level" gives the volume at a timeline time.
      */
     schedule(context: BaseAudioContext, settings: Readonly<AudioSettings>, from: number, at: number,
-             range: Readonly<{ start: number, end: number }>, level: (time: number) => number): Nullable<AudioBufferSourceNode> {
+             range: Readonly<{ start: number, end: number }>, level: (time: number) => number,
+             output: AudioNode = context.destination): Nullable<AudioBufferSourceNode> {
         const start = this.#start(settings)
         const end = this.trimEnd(settings)
         const [clipStart, clipEnd] = this.clip(settings)
@@ -145,7 +146,7 @@ export class AudioTrack {
         const source = context.createBufferSource()
         source.buffer = this.buffer
         const gain = context.createGain()
-        source.connect(gain).connect(context.destination)
+        source.connect(gain).connect(output)
         // volume keys and fades, written as a gain curve in steps of a 120th of a second
         const {fadeIn, fadeOut} = settings
         const fade = (time: number) => Math.max(0, Math.min(1,

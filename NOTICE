@@ -1,0 +1,16 @@
+Fake Shots · GUIMESH build
+
+Original work: Fake Shots, Copyright (C) 2026 André Michelle
+https://github.com/andremichelle/fake-shots
+
+Modified work: Copyright (C) 2026-2027 Bharat Singh (GUIMESH)
+https://github.com/bharatpsingh/fake-shots
+
+Modified from the original starting 31 December 2026: animation and video export, audio,
+layers, colour and effects, the GUIMESH workspace, looks, command palette and render dialog.
+The commit history records every change.
+
+This program is free software: you can redistribute it and/or modify it under the terms of
+the GNU Affero General Public License as published by the Free Software Foundation, either
+version 3 of the License, or (at your option) any later version. It is distributed WITHOUT
+ANY WARRANTY; see the LICENSE file for details.

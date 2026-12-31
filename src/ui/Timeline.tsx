@@ -4,6 +4,7 @@ import {createElement} from "@opendaw/lib-jsx"
 import {FrameRates, Key, Preset, Presets} from "@/animation"
 import {ChannelGroups, channelLabel, NumberKey} from "@/params"
 import {Motion, Motions, Studio} from "@/studio"
+import {Actions} from "@/ui/actions"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio }
 
@@ -68,11 +69,31 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     const forward = button("▶▶", "Play forwards, again for faster (L)", () => studio.shuttle(1), "icon")
     const toEnd = button("⏭", "Jump to the end of the range (Shift + Right)", () => animation.time = animation.end, "icon")
     const time: HTMLButtonElement = (
-        <button className="time quiet" title="Show frames or timecode" onclick={() => {
+        <button className="time quiet" title="Timecode or frame number" onclick={() => {
             frames = !frames
             update()
         }}/>
     )
+    const meterFill: HTMLElement = <span className="meter-fill"/>
+    const meterPeak: HTMLElement = <span className="meter-peak"/>
+    const meter: HTMLElement = <span className="meter" title="Music level">{meterFill}{meterPeak}</span>
+    let meterLevel = 0, meterHold = 0, meterHoldTime = 0
+    const meterTimer = setInterval(() => {
+        const level = studio.meterLevel()
+        meterLevel = Math.max(level, meterLevel * 0.86)
+        const now = performance.now()
+        if (level >= meterHold || now - meterHoldTime > 900) {
+            meterHold = level
+            meterHoldTime = now
+        }
+        // -48 dB to 0 dB across the meter
+        const toWidth = (value: number) => value <= 0 ? 0 : Math.max(0, Math.min(1, 1 + 20 * Math.log10(value) / 48))
+        meterFill.style.width = `${(toWidth(meterLevel) * 100).toFixed(1)}%`
+        meterPeak.style.left = `${(toWidth(meterHold) * 100).toFixed(1)}%`
+        meterPeak.classList.toggle("clip", meterHold >= 0.99)
+        meter.hidden = studio.audio === null
+    }, 33)
+    lifecycle.own({terminate: () => clearInterval(meterTimer)})
     const duration: HTMLInputElement = (
         <input type="number" min="0.5" max="120" step="0.5" aria-label="Length in seconds"
                onchange={() => {
@@ -150,8 +171,16 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 <dt>Space</dt><dd>Play or stop</dd>
                 <dt>J K L</dt><dd>Backwards, stop, forwards (again for faster)</dd>
                 <dt>← →</dt><dd>One frame, with Shift to the range ends</dd>
-                <dt>↑ ↓</dt><dd>Next or previous key</dd>
+                <dt>↑ ↓</dt><dd>Next or previous key or marker</dd>
                 <dt>I</dt><dd>Key every number at the playhead</dd>
+                <dt>M</dt><dd>Add or remove a marker at the playhead, ↑ ↓ jump to it</dd>
+                <dt>[ ]</dt><dd>Set the in and out point of the range at the playhead</dd>
+                <dt>Ctrl K</dt><dd>Command palette: every command, look and panel</dd>
+                <dt>Ctrl E</dt><dd>Render</dd>
+                <dt>Ctrl S / O</dt><dd>Save or open a project</dd>
+                <dt>F</dt><dd>Hide the interface, only the picture</dd>
+                <dt>Alt 1 … 9</dt><dd>Switch inspector panels</dd>
+                <dt>Shift G</dt><dd>Guides: thirds, safe areas</dd>
                 <dt>◆</dt><dd>Next to a slider: key it, again to remove</dd>
                 <dt>Click, Shift, drag</dt><dd>Select keys, add to the selection, box select</dd>
                 <dt>G / S</dt><dd>Grab or scale the selected keys, click to confirm, Esc cancels</dd>
@@ -176,36 +205,6 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         helpButton.classList.toggle("on", !help.hidden)
     }
     const helpButton = button("?", "Shortcuts (?)", () => toggleHelp(), "icon")
-    const fresh = button("New project", "Start over: no keys, default look, no background or music. Saved looks stay.", async () => {
-        if (window.confirm("Start a new project? Keys, background and music are cleared. Your saved looks stay, and Ctrl + Z brings the keys back.")) {
-            await studio.newProject()
-            selection.clear()
-            frameAll()
-        }
-    }, "quiet")
-    const project: HTMLInputElement = (
-        <input type="file" accept=".json,application/json" onchange={async () => {
-            await studio.openProject(project.files?.[0])
-            project.value = ""
-            frameAll()
-        }}/>
-    )
-    project.hidden = true
-    const projectMenu: HTMLSelectElement = (
-        <select aria-label="Project" title="Start, save or open a project" onchange={() => {
-            const choice = projectMenu.value
-            projectMenu.value = ""
-            if (choice === "new") {fresh.click()}
-            if (choice === "save") {Studio.download(studio.projectFile(), "fake-shots-project.json")}
-            if (choice === "open") {project.click()}
-        }}>
-            <option value="">Project</option>
-            <option value="new">New project</option>
-            <option value="save">Save project</option>
-            <option value="open">Open project…</option>
-        </select>
-    )
-
     // --- canvas
 
     const canvas: HTMLCanvasElement = <canvas tabindex="0" aria-label="Dope sheet and graph editor"/>
@@ -216,7 +215,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         <section className="timeline">
             {resize}
             <div className="bar">
-                <div className="group">{toStart}{back}{play}{forward}{toEnd}{time}</div>
+                <div className="group">{toStart}{back}{play}{forward}{toEnd}</div>
+                <div className="timecode">{time}{meter}</div>
                 <label className="length">Length{duration}s</label>
                 {fps}{loop}
                 <span className="gap"/>
@@ -225,11 +225,9 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 <span className="gap"/>
                 <div className="segmented">{dope}{graph}</div>
                 <div className="group">{undo}{redo}{helpButton}</div>
-                {projectMenu}
             </div>
             {view}
             {help}
-            {project}
         </section>
     )
     try {section.style.setProperty("--editor-height", `${Number(localStorage.getItem(StorageKey)) || 200}px`)} catch (_) {/* optional */}
@@ -240,10 +238,14 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     const timeToX = (seconds: number) => Gutter + (seconds - viewStart) / (viewEnd - viewStart) * plotWidth()
     const xToTime = (x: number) => viewStart + (x - Gutter) / plotWidth() * (viewEnd - viewStart)
     const pixelsPerSecond = () => plotWidth() / (viewEnd - viewStart)
+    /** SMPTE timecode, hours:minutes:seconds:frames, like every editor shows it */
     const clock = (seconds: number) => {
-        if (frames) {return String(animation.frameOf(seconds))}
-        const minutes = Math.floor(seconds / 60)
-        return `${minutes}:${(seconds - minutes * 60).toFixed(2).padStart(5, "0")}`
+        if (frames) {return String(animation.frameOf(seconds)).padStart(4, "0")}
+        const fps = animation.fps
+        const total = animation.frameOf(seconds)
+        const two = (value: number) => String(value).padStart(2, "0")
+        const frame = total % fps, whole = Math.floor(total / fps)
+        return `${two(Math.floor(whole / 3600))}:${two(Math.floor(whole / 60) % 60)}:${two(whole % 60)}:${two(frame)}`
     }
 
     const rows = (): Array<Row> => {
@@ -403,6 +405,17 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
 
         drawGutter(list, h)
         drawRuler(w)
+        context.strokeStyle = "#ff7a2f40"
+        context.setLineDash([2, 3])
+        for (const marker of studio.markers) {
+            const mx = Math.round(timeToX(marker)) + 0.5
+            if (mx < Gutter || mx > w) {continue}
+            context.beginPath()
+            context.moveTo(mx, Ruler)
+            context.lineTo(mx, h)
+            context.stroke()
+        }
+        context.setLineDash([])
         // playhead
         const x = Math.round(timeToX(animation.time)) + 0.5
         if (x >= Gutter && x <= w) {
@@ -516,6 +529,20 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             const label = frames ? String(animation.frameOf(t))
                 : step >= 1 ? `${Math.round(t)}s` : `${t.toFixed(Math.abs(step * 2 - Math.round(step * 2)) < 1e-9 ? 1 : 2)}s`
             context.fillText(label, x + 3, 9)
+        }
+        // markers: small flags on the ruler and a faint line through the editor
+        for (const marker of studio.markers) {
+            const x = Math.round(timeToX(marker)) + 0.5
+            if (x < Gutter || x > w) {continue}
+            context.fillStyle = Accent
+            context.beginPath()
+            context.moveTo(x - 4, Ruler - 12)
+            context.lineTo(x + 4, Ruler - 12)
+            context.lineTo(x + 4, Ruler - 6)
+            context.lineTo(x, Ruler - 2)
+            context.lineTo(x - 4, Ruler - 6)
+            context.closePath()
+            context.fill()
         }
         // play range edges
         for (const edge of [animation.start, animation.end]) {
@@ -878,7 +905,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     }
 
     const jumpKey = (direction: 1 | -1) => {
-        const times = animation.keyTimes()
+        const times = [...animation.keyTimes(), ...studio.markers].sort((a, b) => a - b)
         const now = animation.time
         const target = direction > 0
             ? times.find(t => t > now + 1e-6)
@@ -887,6 +914,21 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             studio.setSpeed(0)
             animation.time = target
         }
+    }
+
+    const snapToMarker = (time: number, tolerance: number) => {
+        const near = studio.markers.find(marker => Math.abs(marker - time) <= tolerance)
+        return near ?? time
+    }
+
+    const setRangeEdge = (edge: "start" | "end") => {
+        const time = animation.time
+        if (edge === "start") {
+            animation.setRange(Math.min(time, animation.end - 1 / animation.fps), animation.end)
+        } else {
+            animation.setRange(animation.start, Math.max(time, animation.start + 1 / animation.fps))
+        }
+        studio.showMessage(`${edge === "start" ? "In" : "Out"} point at ${clock(time)}.`)
     }
 
     const step = (count: number) => {
@@ -905,9 +947,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         forward.classList.toggle("active", studio.speed > 1)
         back.textContent = studio.speed < -1 ? `◀◀ ${-studio.speed}×` : "◀◀"
         forward.textContent = studio.speed > 1 ? `▶▶ ${studio.speed}×` : "▶▶"
-        time.textContent = frames
-            ? `f ${animation.frameOf(animation.time)} / ${animation.frameOf(animation.duration)}`
-            : `${clock(animation.time)} / ${clock(animation.duration)}`
+        time.textContent = clock(animation.time)
+        time.dataset.total = clock(animation.duration)
         if (document.activeElement !== duration) {duration.value = String(animation.duration)}
         fps.value = String(animation.fps)
         loop.classList.toggle("on", studio.loop)
@@ -917,6 +958,9 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         keyAll.classList.toggle("dirty", studio.hasUnkeyedChanges)
         interpolation.disabled = selection.size === 0 || studio.isBusy
         remove.disabled = selection.size === 0 || studio.isBusy
+        // key tools show up once there is something selected to use them on
+        interpolation.hidden = selection.size === 0
+        remove.hidden = selection.size === 0
         dope.classList.toggle("on", mode === "dope")
         graph.classList.toggle("on", mode === "graph")
         undo.disabled = studio.isBusy
@@ -936,21 +980,45 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         redraw()
     }
 
+    Actions.add(
+        {id: "play", label: "Play / stop", group: "Playback", shortcut: "Space", run: () => studio.togglePlay()},
+        {id: "to-start", label: "Go to the start of the range", group: "Playback", shortcut: "Shift ←", run: () => animation.time = animation.start},
+        {id: "to-end", label: "Go to the end of the range", group: "Playback", shortcut: "Shift →", run: () => animation.time = animation.end},
+        {id: "loop", label: "Toggle loop", group: "Playback", run: () => studio.loop = !studio.loop},
+        {id: "marker", label: "Add or remove a marker", group: "Timeline", shortcut: "M", run: () => studio.toggleMarker(animation.snap(animation.time))},
+        {id: "clear-markers", label: "Clear all markers", group: "Timeline", run: () => studio.clearMarkers()},
+        {id: "in", label: "Set in point at the playhead", group: "Timeline", shortcut: "[", run: () => setRangeEdge("start")},
+        {id: "out", label: "Set out point at the playhead", group: "Timeline", shortcut: "]", run: () => setRangeEdge("end")},
+        {id: "key-all", label: "Key every number", group: "Animation", shortcut: "I", run: () => studio.keyAll()},
+        {id: "auto-key", label: "Toggle auto-key", group: "Animation", run: () => studio.autoKey = !studio.autoKey},
+        {id: "snap", label: "Toggle snap to beats", group: "Audio", run: () => studio.snapBeats = !studio.snapBeats},
+        {id: "fit-music", label: "Fit length to music", group: "Audio", run: () => studio.fitToMusic()},
+        {id: "bars", label: "Round range to bars", group: "Audio", run: () => studio.roundToBars()},
+        ...Motions.map(([kind, label]) => ({
+            id: `motion-${kind}`, label: `Motion: ${label}`, group: "Motion", keywords: "camera move preset", run: () => studio.applyMotion(kind)
+        })),
+        {id: "dope", label: "Dope sheet", group: "Timeline", shortcut: "Tab", run: () => setMode("dope")},
+        {id: "graph", label: "Graph editor", group: "Timeline", shortcut: "Tab", run: () => setMode("graph")},
+        {id: "timeline-frame", label: "Show the whole timeline", group: "Timeline", shortcut: "Home", run: () => frameAll()},
+        {id: "undo", label: "Undo", group: "Edit", shortcut: "Ctrl Z", run: () => studio.undo()},
+        {id: "redo", label: "Redo", group: "Edit", shortcut: "Ctrl Shift Z", run: () => studio.redo()},
+        {id: "shortcuts", label: "Keyboard shortcuts", group: "Help", shortcut: "?", run: () => toggleHelp()}
+    )
+
     // --- events
 
     lifecycle.ownAll(
         animation.subscribeChanges(update),
         animation.subscribeTime(() => {
-            time.textContent = frames
-                ? `f ${animation.frameOf(animation.time)} / ${animation.frameOf(animation.duration)}`
-                : `${clock(animation.time)} / ${clock(animation.duration)}`
+            time.textContent = clock(animation.time)
+            time.dataset.total = clock(animation.duration)
             keyAll.classList.toggle("dirty", studio.hasUnkeyedChanges)
             redraw()
         }),
         studio.subscribeState(update),
         studio.subscribeLayers(update),
         studio.subscribeBusy(busy => {
-            [toStart, back, play, forward, toEnd, duration, fps, record, keyAll, motion, project, projectMenu].forEach(control => control.disabled = busy)
+            [toStart, back, play, forward, toEnd, duration, fps, record, keyAll, motion].forEach(control => control.disabled = busy)
             update()
         }),
         Events.subscribe(canvas, "pointerdown", event => {
@@ -974,7 +1042,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 case "ruler":
                     studio.setSpeed(0)
                     drag = {kind: "scrub"}
-                    animation.time = clamp(studio.snapTime(xToTime(point.x), 14 / pixelsPerSecond()), 0, animation.duration)
+                    animation.time = clamp(snapToMarker(studio.snapTime(xToTime(point.x), 14 / pixelsPerSecond()), 8 / pixelsPerSecond()), 0, animation.duration)
                     studio.scrubAudio(animation.time)
                     break
                 case "edge":
@@ -1195,6 +1263,15 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                     break
                 case "KeyI":
                     studio.keyAll()
+                    break
+                case "KeyM":
+                    studio.toggleMarker(animation.snap(animation.time))
+                    break
+                case "BracketLeft":
+                    setRangeEdge("start")
+                    break
+                case "BracketRight":
+                    setRangeEdge("end")
                     break
                 case "ArrowLeft":
                 case "ArrowRight":

@@ -1,16 +1,27 @@
-# Fake Shots
+# Fake Shots · GUIMESH build
 
-A WebGL studio for tilted macro shots of user interfaces, with real lens blur, a focus point and a light.
-Built with [Vite](https://vite.dev) and [@opendaw/lib-jsx](https://www.npmjs.com/package/@opendaw/lib-jsx).
+Turn any plugin UI into a cinematic product shot: real lens blur, light and camera moves on your interface,
+animated to music and rendered to video, all in the browser.
 
-This is a modified version of [Fake Shots by André Michelle](https://github.com/andremichelle/fake-shots),
-extended by Bharat Singh ([GUIMESH](https://www.guimesh.com)) with layers, keyframe animation and video export.
+The GUIMESH build is developed by Bharat Singh ([GUIMESH](https://www.guimesh.com)) on top of
+[Fake Shots](https://github.com/andremichelle/fake-shots), the WebGL lens renderer created by André Michelle.
+His renderer is the heart of it; this build adds the studio around it: a pro workspace, animation, audio,
+layers, GUIMESH looks and a render pipeline. Built with [Vite](https://vite.dev) and
+[@opendaw/lib-jsx](https://www.npmjs.com/package/@opendaw/lib-jsx).
 
 **Try it:** [bharatpsingh.github.io/fake-shots](https://bharatpsingh.github.io/fake-shots/)
 
-## What this fork adds
+## What the GUIMESH build adds
 
-The original makes still shots. This version turns them into short animated clips:
+The original makes still shots. This build turns them into finished, animated clips:
+
+- **A real workspace** – app bar, tool rail and one inspector panel at a time, a viewport with frame presets,
+  thirds and safe-area guides and a live render HUD, and a start screen with one-click quick starts
+- **GUIMESH looks** – fourteen tuned looks (Hero, Macro knob, Night neon, Golden hour, Analog film, Tilt-shift and more),
+  each previewed on its card
+- **Command palette** – Ctrl/⌘ + K finds every command, look, panel and camera move
+- **Render dialog** – presets for Reels, Instagram, YouTube 4K, product pages and banners, with a live progress bar
+- **Timeline** – SMPTE timecode, markers (M), in and out points ([ and ]) and a music level meter
 
 - **Layers** – the tilted picture and a new background can each be an image, an animated GIF or WebP, or a video,
   with offset, speed, trim and loop for anything that moves
@@ -35,6 +46,11 @@ The original makes still shots. This version turns them into short animated clip
 
 ## Use
 
+- The **tool rail** on the left switches the inspector: Picture, Looks, Layers, Background, Camera, Lens, Light,
+  Color, Effects, Finish and Audio (Alt + 1 … 9). A dot marks a panel with animated settings,
+  the bottom button expands the rail with labels
+- **Ctrl/⌘ + K** opens the command palette, **Ctrl/⌘ + E** the render dialog, **F** hides the interface
+- The viewport bar sets the frame (Fit, 16:9, 16:10, 4:5, 9:16, 1:1) and cycles guides: thirds, then safe areas
 - Click the image to set the focus
 - Drag to move, shift + drag to tilt, scroll to zoom
 - Double-click a slider to reset it
@@ -43,9 +59,9 @@ The original makes still shots. This version turns them into short animated clip
 - If the graphics card resets (a driver update, too many 4K videos), the page reloads by itself
   and brings back the look, the keys and the files
 - Very long, large GIFs and animated WebPs keep as many frames as fit in about 1.5 GB of memory
-- Choose **Capture app window** to take a screenshot of any open app, screen or tab and use it right away
+- Choose **Capture** to take a screenshot of any open app, screen or tab and use it right away
   (desktop browsers only, macOS asks once to allow screen recording for the browser)
-- **Save PNG** exports up to 3840 px on the long side
+- **Render** (top right) picks the destination, format, quality and motion blur; **Save still PNG** sits beside it
 
 ### Layers
 
@@ -147,6 +163,9 @@ npm run dev
 Every push to `main` deploys to GitHub Pages (`.github/workflows/pages.yml`). This needs **Settings > Pages > Source** set
 to **GitHub Actions** once.
 
-## License
+## License and credits
 
-[AGPL-3.0-or-later](LICENSE)
+Fake Shots is © André Michelle, the GUIMESH build's additions are © Bharat Singh (GUIMESH).
+Both are free software under the [GNU Affero General Public License v3.0 or later](LICENSE):
+you may use, study, change and share it, and anything built on it, including a version run as a website,
+must stay under the same license with its source available. See [NOTICE](NOTICE) for what changed and when.

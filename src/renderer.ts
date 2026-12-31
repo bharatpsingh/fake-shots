@@ -104,6 +104,8 @@ export class Renderer {
     get hasImage(): boolean {return this.#image !== null}
     get hasBackground(): boolean {return this.#hasBackground}
     get isComplete(): boolean {return this.#pass >= Renderer.Passes}
+    /** Lens samples gathered for the current picture, 0 to 1 */
+    get progress(): number {return Math.min(1, this.#pass / Renderer.Passes)}
 
     restart(): void {this.#pass = 0}
 

@@ -4,25 +4,96 @@ import {createElement} from "@opendaw/lib-jsx"
 import {Vec2} from "@/camera"
 import {clampAngle, clampZoom} from "@/params"
 import {Studio} from "@/studio"
+import {Actions} from "@/ui/actions"
+import {Icon} from "@/ui/icons"
 
-type Construct = { lifecycle: Lifecycle, studio: Studio, onShowControls: () => void }
+type Construct = { lifecycle: Lifecycle, studio: Studio, onToggleFocus: () => void }
 
 const ClickThreshold = 5
 // space around a picture with a fixed ratio, shows where it ends
-const FrameMargin = 32
+const FrameMargin = 40
+const Ratios: ReadonlyArray<readonly [string, number]> = [["Fit", 0], ["16:9", 16 / 9], ["16:10", 1.6], ["4:5", 0.8], ["9:16", 9 / 16], ["1:1", 1]]
+type Guides = "off" | "thirds" | "safe"
+const GuideStorage = "guimeshGuides"
+const RatioStorage = "guimeshRatio"
 
-export const Stage = ({lifecycle, studio, onShowControls}: Construct) => {
+export const Stage = ({lifecycle, studio, onToggleFocus}: Construct) => {
     const {canvas, params, renderer} = studio
     const mark: HTMLElement = <div className="mark"/>
     const message: HTMLElement = <p className="message" role="status">Loading</p>
+    // guides sit exactly over the picture: thirds for composition, safe areas for social overlays
+    const guides: HTMLElement = (
+        <div className="guides" aria-hidden="true">
+            <span className="third v1"/><span className="third v2"/><span className="third h1"/><span className="third h2"/>
+            <span className="safe action"/><span className="safe title"/>
+        </div>
+    )
+    const samples: HTMLElement = <span className="hud-samples"/>
+    const sampleBar: HTMLElement = <span className="hud-bar-fill"/>
+    const camera: HTMLElement = <span className="hud-camera"/>
+    const hud: HTMLElement = (
+        <div className="hud" aria-hidden="true">
+            {camera}
+            <span className="hud-render"><span className="hud-bar">{sampleBar}</span>{samples}</span>
+        </div>
+    )
+    const ratioButtons = Ratios.map(([label, value]) => {
+        const button: HTMLButtonElement = <button className="chip-button" onclick={() => {
+            studio.ratio = value
+            try {localStorage.setItem(RatioStorage, String(value))} catch (_) {/* optional */}
+        }}>{label}</button>
+        return {button, value}
+    })
+    let guideMode: Guides = "off"
+    try {guideMode = (localStorage.getItem(GuideStorage) as Guides) ?? "off"} catch (_) {/* optional */}
+    const guideButton: HTMLButtonElement = (
+        <button className="chip-button icon-chip" title="Guides: thirds, then safe areas for social apps" onclick={() => {
+            guideMode = guideMode === "off" ? "thirds" : guideMode === "thirds" ? "safe" : "off"
+            try {localStorage.setItem(GuideStorage, guideMode)} catch (_) {/* optional */}
+            updateGuides()
+        }}><Icon name="guides" size={16}/><span className="guide-label"/></button>
+    )
+    const focusButton: HTMLButtonElement = (
+        <button className="chip-button icon-chip" title="Hide the interface, only the picture (F)" onclick={onToggleFocus}>
+            <Icon name="hide" size={16}/>
+        </button>
+    )
+    const toolbar: HTMLElement = (
+        <div className="viewport-bar">
+            <div className="chip-group">{ratioButtons.map(({button}) => button)}</div>
+            <span className="sep"/>
+            {guideButton}
+            {focusButton}
+        </div>
+    )
     const element: HTMLElement = (
         <main className="stage">
             {canvas}
+            {guides}
             {mark}
+            {toolbar}
+            {hud}
             {message}
-            <button className="show" onclick={onShowControls}>Controls</button>
+            <button className="show" onclick={onToggleFocus}>Show interface</button>
         </main>
     )
+    const updateGuides = () => {
+        guides.className = `guides ${guideMode}`
+        guideButton.classList.toggle("on", guideMode !== "off")
+        guideButton.querySelector(".guide-label")!.textContent = guideMode === "off" ? "" : guideMode === "thirds" ? "Thirds" : "Safe"
+    }
+    const placeGuides = () => {
+        guides.style.left = `${canvas.offsetLeft}px`
+        guides.style.top = `${canvas.offsetTop}px`
+        guides.style.width = `${canvas.offsetWidth}px`
+        guides.style.height = `${canvas.offsetHeight}px`
+        ratioButtons.forEach(({button, value}) => button.classList.toggle("on", Math.abs(value - studio.ratio) < 1e-6))
+    }
+    updateGuides()
+    try {
+        const stored = Number(localStorage.getItem(RatioStorage))
+        if (Number.isFinite(stored) && stored > 0) {studio.ratio = stored}
+    } catch (_) {/* optional */}
     lifecycle.own(studio.subscribeMessage(text => message.textContent = text))
     if (renderer === null) {
         message.textContent = "This browser does not offer the WebGL 2 features this page needs."
@@ -34,7 +105,8 @@ export const Stage = ({lifecycle, studio, onShowControls}: Construct) => {
         const {ratio} = studio
         const margin = ratio === 0 ? 0 : FrameMargin * 2
         const availableWidth = Math.max(1, element.clientWidth - margin)
-        const availableHeight = Math.max(1, element.clientHeight - margin)
+        // a fixed frame sits below the viewport bar
+        const availableHeight = Math.max(1, element.clientHeight - margin - (ratio === 0 ? 0 : 44))
         const width = ratio === 0 ? availableWidth : Math.min(availableWidth, availableHeight * ratio)
         const height = ratio === 0 ? availableHeight : width / ratio
         element.classList.toggle("framed", ratio !== 0)
@@ -42,6 +114,7 @@ export const Stage = ({lifecycle, studio, onShowControls}: Construct) => {
         canvas.style.width = `${width}px`
         canvas.style.height = `${height}px`
         renderer.resize(Math.max(2, Math.round(width * density)), Math.max(2, Math.round(height * density)))
+        requestAnimationFrame(placeGuides)
     }
 
     let markTimeout: ReturnType<typeof setTimeout> | undefined
@@ -79,7 +152,23 @@ export const Stage = ({lifecycle, studio, onShowControls}: Construct) => {
         pinchDistance = distance
     }
 
+    const hudTimer = setInterval(() => {
+        const progress = renderer.progress
+        sampleBar.style.width = `${Math.round(progress * 100)}%`
+        samples.textContent = progress >= 1 ? "Clean" : `Samples ${Math.round(progress * 48)}/48`
+        hud.classList.toggle("done", progress >= 1)
+        const {zoom, yaw, pitch, fov} = params.values
+        camera.textContent = `${zoom.toFixed(2)}×  ·  ${Math.round(fov)}°  ·  ${yaw.toFixed(0)}° / ${pitch.toFixed(0)}°`
+    }, 120)
+    Actions.add(
+        {id: "guides", label: "Cycle guides (thirds, safe areas)", group: "View", shortcut: "Shift G", run: () => guideButton.click()},
+        ...Ratios.map(([label, value]) => ({
+            id: `ratio-${label}`, label: `Frame ${label}`, group: "View", keywords: "aspect ratio",
+            run: () => ratioButtons.find(entry => entry.value === value)?.button.click()
+        }))
+    )
     lifecycle.ownAll(
+        {terminate: () => clearInterval(hudTimer)},
         Html.watchResize(element, layout),
         studio.subscribeLayout(layout),
         Events.subscribe(canvas, "pointerdown", event => {

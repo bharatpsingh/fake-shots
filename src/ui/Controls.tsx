@@ -2,24 +2,18 @@ import {Lifecycle} from "@opendaw/lib-std"
 import {Html} from "@opendaw/lib-dom"
 import {createElement} from "@opendaw/lib-jsx"
 import {Capture} from "@/capture"
-import {Defaults, lookOnly, OverlayCount, Presets, SliderGroups} from "@/params"
+import {lookOnly, OverlayCount, SliderGroups} from "@/params"
+import {Looks} from "@/presets"
 import {Placement} from "@/renderer"
-import {Studio, VideoFormat} from "@/studio"
+import {Studio} from "@/studio"
 import {Slot} from "@/renderer"
+import {Actions} from "@/ui/actions"
+import {Icon} from "@/ui/icons"
 import {KeyRow, Slider} from "@/ui/Slider"
 
-type Construct = { lifecycle: Lifecycle, studio: Studio, onHide: () => void }
+type Construct = { lifecycle: Lifecycle, studio: Studio }
 
-const Ratios: ReadonlyArray<readonly [string, number]> = [
-    ["Window", 0], ["16:9", 16 / 9], ["16:10", 16 / 10], ["3:2", 3 / 2], ["4:3", 4 / 3],
-    ["1:1", 1], ["4:5", 4 / 5], ["9:16", 9 / 16]
-]
-const Sizes: ReadonlyArray<number> = [1280, 1920, 2880, 3840]
-const Qualities: ReadonlyArray<readonly [string, number]> = [["Draft", 8], ["Good", 24], ["Best", 48]]
-const MediaTypes = "image/*,video/*,.mp4,.m4v,.mov,.webm"
-const Shutters: ReadonlyArray<readonly [string, number]> = [
-    ["No motion blur", 0], ["Motion blur 90°", 90], ["Motion blur 180°", 180], ["Motion blur 270°", 270], ["Motion blur 360°", 360]
-]
+export const MediaTypes = "image/*,video/*,.mp4,.m4v,.mov,.webm"
 
 /** Offset, speed, trim and loop of a moving layer. Shown only for animated GIFs and videos. */
 const LayerTiming = ({lifecycle, studio, slot}: { lifecycle: Lifecycle, studio: Studio, slot: Slot }) => {
@@ -239,7 +233,7 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
     update()
     return (
         <section className="layers">
-            <h2>Layers on top</h2>
+            <h2>Layers</h2>
             {cards.map(({card}) => card)}
             {addLabel}
             {hint}
@@ -247,48 +241,35 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
     )
 }
 
-export const Controls = ({lifecycle, studio, onHide}: Construct) => {
+type Panel = Readonly<{ name: string, icon: string, about: string, channels: ReadonlyArray<string> }>
+
+const groupKeys = (name: string): ReadonlyArray<string> => SliderGroups.find(group => group.name === name)?.sliders.map(({key}) => key) ?? []
+
+/** The panels of the inspector, in the order of the work: picture, look, layers, then the fine controls. */
+const Panels: ReadonlyArray<Panel> = [
+    {name: "Picture", icon: "picture", about: "The UI to shoot: a screenshot, a recording or a video", channels: []},
+    {name: "Looks", icon: "looks", about: "GUIMESH looks: camera, lens, light and grade in one click", channels: []},
+    {name: "Layers", icon: "layers", about: "Up to five images or videos on the picture or on screen",
+        channels: SliderGroups.filter(group => group.name.startsWith("Layer ")).flatMap(group => group.sliders.map(({key}) => key))},
+    {name: "Background", icon: "background", about: "What shows around and behind the picture", channels: groupKeys("Background")},
+    {name: "Camera", icon: "camera", about: "Angle, distance and perspective", channels: [...groupKeys("Camera"), "x", "y"]},
+    {name: "Lens", icon: "lens", about: "Depth of field, focus and bokeh", channels: [...groupKeys("Lens"), "fx", "fy"]},
+    {name: "Light", icon: "light", about: "The key light across the surface", channels: groupKeys("Light")},
+    {name: "Color", icon: "color", about: "Grade: contrast, colour, tone", channels: groupKeys("Color")},
+    {name: "Effects", icon: "effects", about: "Screen pixels, halation, distortion, sharpening", channels: groupKeys("Effects")},
+    {name: "Finish", icon: "finish", about: "Exposure, bloom, vignette and grain", channels: groupKeys("Finish")},
+    {name: "Audio", icon: "audio", about: "Music that plays with the timeline and goes into the video", channels: ["vol"]}
+]
+const PanelStorage = "guimeshPanel"
+
+/**
+ * The left tool rail and the inspector beside it. One panel at a time, like a real DCC app,
+ * instead of one endless column; the rail shows a dot where something is animated.
+ */
+export const buildControls = ({lifecycle, studio}: Construct) => {
     const {params, looks} = studio
     const fill: HTMLInputElement = (
         <input type="checkbox" onchange={() => params.update({fill: fill.checked})}/>
-    )
-    const ratio: HTMLSelectElement = (
-        <select aria-label="Aspect ratio" onchange={() => studio.ratio = Number(ratio.value)}>
-            {Ratios.map(([label, value]) => <option value={String(value)}>{label}</option>)}
-        </select>
-    )
-    const size: HTMLSelectElement = (
-        <select aria-label="Export size">
-            {Sizes.map(value => <option value={String(value)}>{`${value} px`}</option>)}
-        </select>
-    )
-    size.value = "3840"
-    const save: HTMLButtonElement = (
-        <button className="primary" onclick={() => studio.savePng(Number(size.value))}>Save PNG</button>
-    )
-    const format: HTMLSelectElement = (
-        <select aria-label="Video format">
-            <option value="mp4">MP4 video</option>
-            <option value="webm">WebM video</option>
-            <option value="png">PNG sequence</option>
-        </select>
-    )
-    const quality: HTMLSelectElement = (
-        <select aria-label="Render quality" title="Lens samples per frame, more is smoother and slower">
-            {Qualities.map(([label, passes]) => <option value={String(passes)}>{label}</option>)}
-        </select>
-    )
-    quality.value = "24"
-    const shutter: HTMLSelectElement = (
-        <select aria-label="Motion blur" title="Blurs what moves during a frame, like the shutter of a film camera">
-            {Shutters.map(([label, angle]) => <option value={String(angle)}>{label}</option>)}
-        </select>
-    )
-    shutter.value = "180"
-    const exportVideo: HTMLButtonElement = (
-        <button className="video" onclick={() => studio.isExporting
-            ? studio.cancelExport()
-            : studio.exportVideo(Number(size.value), format.value as VideoFormat, Number(quality.value), Number(shutter.value))}>Export video</button>
     )
     const file: HTMLInputElement = (
         <input type="file" accept={MediaTypes} onchange={async () => {
@@ -328,7 +309,17 @@ export const Controls = ({lifecycle, studio, onHide}: Construct) => {
         record.classList.toggle("on", studio.isRecording)
     }
 
-    const lookButtons: HTMLElement = <div className="looks"/>
+    // --- looks
+    const lookCards = Looks.map(look => {
+        const card: HTMLButtonElement = (
+            <button className={`look-card look-${look.id}`} title={look.tag} onclick={() => studio.applyLook(look)}>
+                <span className="look-swatch" style={{"--swatch": `url("./looks/${look.id}.webp") center / cover`}}/>
+                <span className="look-text"><strong>{look.name}</strong><span>{look.tag}</span></span>
+            </button>
+        )
+        return card
+    })
+    const savedLooks: HTMLElement = <div className="looks"/>
     const importLooks: HTMLInputElement = (
         <input type="file" accept=".json,application/json" onchange={async () => {
             const picked = importLooks.files?.[0]
@@ -356,8 +347,8 @@ export const Controls = ({lifecycle, studio, onHide}: Construct) => {
             color.value = values.bgColor
         }),
         looks.catchupAndSubscribe(list => {
-            Html.empty(lookButtons)
-            list.forEach((look, index) => lookButtons.append(
+            Html.empty(savedLooks)
+            list.forEach((look, index) => savedLooks.append(
                 <span className="look">
                     <button onclick={() => params.update(lookOnly(look.values))}>{look.name}</button>
                     <button className="remove" aria-label={`Delete ${look.name}`}
@@ -373,139 +364,166 @@ export const Controls = ({lifecycle, studio, onHide}: Construct) => {
         }),
         {terminate: () => clearInterval(recordTimer)},
         studio.subscribeBusy(busy => {
-            [save, ratio, size, file, backgroundFile, capture, format, quality, shutter, color].forEach(control => control.disabled = busy)
+            [file, backgroundFile, capture, color, ...lookCards].forEach(control => control.disabled = busy)
             record.disabled = busy && !studio.isRecording
-            exportVideo.textContent = studio.isExporting ? "Cancel export" : "Export video"
-            exportVideo.classList.toggle("cancel", studio.isExporting)
-            exportVideo.disabled = busy && !studio.isExporting
         })
     )
     updateLayers()
 
-    const groupSection = (groupName: string) => {
+    const groupBody = (groupName: string) => {
         const {name, sliders} = SliderGroups.find(group => group.name === groupName)!
-        return (
-            <section data-group={name}>
-                <h2>{name}</h2>
-                {name === "Background" && (
-                    <div className="background">
-                        <div className="row">
-                            <label className="file">Open background{backgroundFile}</label>
-                            {color}
-                        </div>
-                        <div className="row">{backgroundInfo}{removeBackground}</div>
-                        <LayerTiming lifecycle={lifecycle} studio={studio} slot="background"/>
+        return [
+            name === "Background" && (
+                <div className="background">
+                    <div className="row">
+                        <label className="file">Open background{backgroundFile}</label>
+                        {color}
                     </div>
-                )}
-                {sliders.map(def => <Slider lifecycle={lifecycle} studio={studio} def={def}/>)}
-                {name === "Camera" && (
-                    <KeyRow lifecycle={lifecycle} studio={studio} label="Position" hint="drag the picture" channels={["x", "y"]}/>
-                )}
-                {name === "Lens" && (
-                    <KeyRow lifecycle={lifecycle} studio={studio} label="Focus point" hint="click the picture" channels={["fx", "fy"]}/>
-                )}
-                {name === "Camera" && <label className="switch">Always fill the frame{fill}</label>}
-                {name === "Background" && (
-                    <p className="hint">Shows around the picture when “Always fill the frame” is off.</p>
-                )}
-            </section>
-        )
+                    <div className="row">{backgroundInfo}{removeBackground}</div>
+                    <LayerTiming lifecycle={lifecycle} studio={studio} slot="background"/>
+                </div>
+            ),
+            <div className="sliders">{sliders.map(def => <Slider lifecycle={lifecycle} studio={studio} def={def}/>)}</div>,
+            name === "Camera" && <KeyRow lifecycle={lifecycle} studio={studio} label="Position" hint="drag the picture" channels={["x", "y"]}/>,
+            name === "Lens" && <KeyRow lifecycle={lifecycle} studio={studio} label="Focus point" hint="click the picture" channels={["fx", "fy"]}/>,
+            name === "Camera" && <label className="switch">Always fill the frame{fill}</label>,
+            name === "Background" && <p className="hint">Shows around the picture when “Always fill the frame” is off.</p>
+        ].filter(part => part !== false)
     }
 
-    const aside: HTMLElement = (
-        <aside className="controls">
+    const bodies: Record<string, HTMLElement> = {
+        Picture: (
+            <section className="source">
+                <label className="file open"><Icon name="upload" size={18}/>Open image or video{file}</label>
+                <div className="pair">{capture}{record}</div>
+                {pluginInfo}
+                <LayerTiming lifecycle={lifecycle} studio={studio} slot="plugin"/>
+                <ul className="tips">
+                    <li><kbd>Click</kbd> the picture to set the focus</li>
+                    <li><kbd>Drag</kbd> to move, <kbd>Shift</kbd> + drag to tilt, <kbd>Scroll</kbd> to zoom</li>
+                    <li>Drop music or a saved project anywhere on the page</li>
+                    <li>Your files stay here after a reload</li>
+                </ul>
+            </section>
+        ),
+        Looks: (
+            <section className="looks-panel">
+                <div className="look-grid">{lookCards}</div>
+                <p className="hint">Looks change camera, lens, light and grade. Your framing and focus point stay.</p>
+                <h3 className="sub">Your looks</h3>
+                {savedLooks}
+                <div className="look-actions">
+                    <button onclick={() => looks.add(params.values)}>Save current look</button>
+                    <button className="quiet" onclick={() => Studio.download(looks.toFile(), "guimesh-looks.json")}>Export</button>
+                    <label className="file quiet">Import{importLooks}</label>
+                </div>
+            </section>
+        ),
+        Layers: <LayersSection lifecycle={lifecycle} studio={studio}/>,
+        Audio: <AudioSection lifecycle={lifecycle} studio={studio}/>
+    }
+    for (const name of ["Background", "Camera", "Lens", "Light", "Color", "Effects", "Finish"]) {
+        bodies[name] = <section>{groupBody(name)}</section>
+    }
+    // the old sections still carry their own headings, the inspector has one title for all
+    Object.values(bodies).forEach(body => body.querySelector(":scope > h2")?.remove())
+
+    const title: HTMLElement = <h2 className="inspector-title"/>
+    const about: HTMLElement = <p className="inspector-about"/>
+    const count: HTMLElement = <span className="chip"/>
+    const scroll: HTMLElement = <div className="scroll"/>
+    const inspector: HTMLElement = (
+        <aside className="inspector" aria-label="Inspector">
             <header>
-                <h1><span className="logo" aria-hidden="true"/>Fake Shots</h1>
-                <button className="quiet" onclick={onHide}>Hide controls</button>
+                <div className="inspector-head">{title}{count}</div>
+                {about}
             </header>
-            <div className="scroll">
-                <section className="source" data-group="Picture">
-                    <h2>Picture</h2>
-                    <label className="file open">Open image or video{file}</label>
-                    <div className="pair">{capture}{record}</div>
-                    {pluginInfo}
-                    <LayerTiming lifecycle={lifecycle} studio={studio} slot="plugin"/>
-                    <p className="hint">Click the image to set focus. Drag to move, shift + drag to tilt, scroll to zoom.
-                        Your files stay here after a reload.</p>
-                </section>
-                <section data-group="Presets & looks">
-                    <h2>Presets & looks</h2>
-                    <div className="presets">
-                        {Presets.map((preset, index) => (
-                            <button aria-label={`Preset ${index + 1}`}
-                                    onclick={() => params.update(lookOnly({...Defaults, ...preset}))}>{String(index + 1)}</button>
-                        ))}
-                    </div>
-                    {lookButtons}
-                    <div className="look-actions">
-                        <button onclick={() => looks.add(params.values)}>Save look</button>
-                        <button className="quiet" onclick={() => Studio.download(looks.toFile(), "fake-shots-looks.json")}>Export</button>
-                        <label className="file quiet">Import{importLooks}</label>
-                    </div>
-                </section>
-                <LayersSection lifecycle={lifecycle} studio={studio}/>
-                {["Background", "Camera", "Lens", "Light", "Color", "Effects", "Finish"].map(groupSection)}
-                <AudioSection lifecycle={lifecycle} studio={studio}/>
-            </div>
-            <footer>
-                <div className="captions"><span>Frame</span><span>Long side</span></div>
-                <div className="output">{ratio}{size}</div>
-                <div className="captions"><span>Video</span><span>Quality</span></div>
-                <div className="output">{format}{quality}</div>
-                {shutter}
-                <div className="output">{save}{exportVideo}</div>
-                <a href="https://github.com/andremichelle/fake-shots" target="_blank" rel="noopener">Based on Fake Shots by André Michelle</a>
+            {scroll}
+            <footer className="credit">
+                <span><strong>GUIMESH</strong> build of <a href="https://github.com/andremichelle/fake-shots" target="_blank" rel="noopener">Fake Shots</a> by André Michelle</span>
+                <span>Open source · <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL-3.0</a> · <a href="https://github.com/bharatpsingh/fake-shots" target="_blank" rel="noopener">Source</a></span>
             </footer>
         </aside>
     )
-    makeCollapsible(lifecycle, studio, aside)
-    return aside
-}
-
-const SectionStorage = "fakeShotsSections"
-const OpenByDefault = new Set(["Picture", "Layers on top", "Camera"])
-
-/**
- * Every section of the panel folds away by its heading, which remembers its state and shows
- * how many of its numbers are animated, so a long panel stays easy to find your way in.
- */
-const makeCollapsible = (lifecycle: Lifecycle, studio: Studio, aside: HTMLElement) => {
-    let stored: Record<string, boolean> = {}
-    try {stored = JSON.parse(localStorage.getItem(SectionStorage) ?? "{}")} catch (_) {/* optional */}
-    const badges: Array<() => void> = []
-    aside.querySelectorAll<HTMLElement>(".scroll > section").forEach(section => {
-        const heading = section.querySelector<HTMLElement>(":scope > h2")
-        if (heading === null) {return}
-        const name = heading.textContent ?? ""
-        const badge: HTMLElement = <span className="badge"/>
-        heading.textContent = ""
-        const toggle: HTMLButtonElement = (
-            <button className="section-toggle" aria-expanded="true">
-                <span className="chevron"/>{name}{badge}
+    const railButtons = Panels.map(panel => {
+        const dot: HTMLElement = <span className="dot"/>
+        const button: HTMLButtonElement = (
+            <button className="rail-button" title={panel.name} aria-label={panel.name} onclick={() => select(panel.name)}>
+                <Icon name={panel.icon}/>{dot}<span className="rail-label">{panel.name}</span>
             </button>
         )
-        heading.append(toggle)
-        const apply = (open: boolean) => {
-            section.classList.toggle("collapsed", !open)
-            toggle.setAttribute("aria-expanded", String(open))
-        }
-        apply(stored[name] ?? OpenByDefault.has(name))
-        toggle.onclick = () => {
-            const open = section.classList.contains("collapsed")
-            apply(open)
-            stored[name] = open
-            try {localStorage.setItem(SectionStorage, JSON.stringify(stored))} catch (_) {/* optional */}
-        }
-        const channels = name === "Layers on top"
-            ? SliderGroups.filter(group => group.name.startsWith("Layer ")).flatMap(group => group.sliders.map(({key}) => key))
-            : [...(SliderGroups.find(group => group.name === name)?.sliders.map(({key}) => key) ?? []),
-                ...(name === "Camera" ? ["x", "y"] as const : name === "Lens" ? ["fx", "fy"] as const : [])]
-        badges.push(() => {
-            const count = channels.filter(channel => studio.animation.isAnimated(channel)).length
-            badge.textContent = count > 0 ? `${count} animated` : ""
-        })
+        return {panel, button, dot}
     })
-    const update = () => badges.forEach(update => update())
-    lifecycle.own(studio.animation.subscribeChanges(update))
-    update()
+    const RailStorage = "guimeshRailOpen"
+    const setRailOpen = (open: boolean) => {
+        document.body.classList.toggle("rail-open", open)
+        expand.setAttribute("aria-label", open ? "Collapse the sidebar" : "Expand the sidebar")
+        expand.title = open ? "Collapse the sidebar" : "Expand the sidebar"
+        expand.querySelector(".rail-label")!.textContent = open ? "Collapse" : "Expand"
+        try {localStorage.setItem(RailStorage, open ? "1" : "0")} catch (_) {/* optional */}
+    }
+    const expand: HTMLButtonElement = (
+        <button className="rail-button rail-expand" onclick={() => setRailOpen(!document.body.classList.contains("rail-open"))}>
+            <Icon name="sidebar"/><span className="rail-label">Collapse</span>
+        </button>
+    )
+    const rail: HTMLElement = (
+        <nav className="rail" aria-label="Panels">
+            <span className="rail-caption">Panels</span>
+            {railButtons.map(({button}) => button)}
+            <span className="rail-gap"/>
+            {expand}
+        </nav>
+    )
+    let railOpen = false
+    try {railOpen = localStorage.getItem(RailStorage) === "1"} catch (_) {/* optional */}
+    setRailOpen(railOpen)
+
+    let current = ""
+    const select = (name: string) => {
+        const panel = Panels.find(entry => entry.name === name) ?? Panels[0]
+        current = panel.name
+        Html.empty(scroll)
+        scroll.append(bodies[panel.name])
+        scroll.scrollTop = 0
+        title.textContent = panel.name
+        about.textContent = panel.about
+        railButtons.forEach(({panel: entry, button}) => {
+            button.classList.toggle("on", entry.name === panel.name)
+            button.setAttribute("aria-current", String(entry.name === panel.name))
+        })
+        updateCounts()
+        try {localStorage.setItem(PanelStorage, panel.name)} catch (_) {/* optional */}
+    }
+    const updateCounts = () => {
+        railButtons.forEach(({panel, dot}) => {
+            const animated = panel.channels.filter(channel => studio.animation.isAnimated(channel as never)).length
+            dot.classList.toggle("on", animated > 0)
+            if (panel.name === current) {
+                count.textContent = animated > 0 ? `${animated} animated` : ""
+            }
+        })
+    }
+    lifecycle.own(studio.animation.subscribeChanges(updateCounts))
+    let stored = "Picture"
+    try {stored = localStorage.getItem(PanelStorage) ?? "Picture"} catch (_) {/* optional */}
+    select(stored)
+
+    Actions.add(
+        ...Panels.map((panel, index) => ({
+            id: `panel-${panel.name}`, label: `Show ${panel.name}`, group: "Panels", keywords: panel.about.toLowerCase(),
+            shortcut: index < 9 ? `Alt ${index + 1}` : undefined, run: () => select(panel.name)
+        })),
+        ...Looks.map(look => ({
+            id: `look-${look.id}`, label: `Look: ${look.name}`, group: "Looks", keywords: look.tag.toLowerCase(),
+            run: () => studio.applyLook(look)
+        })),
+        {id: "open", label: "Open image or video…", group: "Picture", shortcut: "Ctrl O", run: () => file.click()},
+        {id: "background", label: "Open background…", group: "Background", run: () => backgroundFile.click()},
+        {id: "capture", label: "Capture an app window", group: "Picture", run: () => studio.captureScreen()},
+        {id: "record", label: "Record an app window", group: "Picture", run: () => studio.toggleRecording()},
+        {id: "save-look", label: "Save current look", group: "Looks", run: () => looks.add(params.values)},
+        {id: "fill", label: "Toggle “Always fill the frame”", group: "Camera", run: () => params.update({fill: !params.values.fill})}
+    )
+    return {rail, inspector, select, panels: Panels.map(({name}) => name)}
 }
