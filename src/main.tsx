@@ -24,6 +24,9 @@ const controls = buildControls({lifecycle, studio})
 const stage = <Stage lifecycle={lifecycle} studio={studio} onToggleFocus={toggleFocus} onRender={render.open}/>
 stage.append(<StartScreen lifecycle={lifecycle} studio={studio}/>)
 
+// development only: live layout controls, dropped from the production build
+if (import.meta.env.DEV) {void import("@/dev/tuning").then(module => module.startTuning())}
+
 replaceChildren(document.body,
     <TopBar lifecycle={lifecycle} studio={studio} onSearch={palette.open}/>,
     controls.rail,
