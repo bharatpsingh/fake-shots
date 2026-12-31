@@ -23,6 +23,7 @@ const sanitizeOverlay = (input: unknown): OverlayState => {
         timing: sanitizeTiming(record.timing)
     }
 }
+const SettingsKey = "fakeShotsSettings"
 const overlaySlot = (index: number) => `overlay${index + 1}` as `overlay${1 | 2 | 3 | 4 | 5}`
 
 /** One-click camera moves, written as keys from the playhead to the end of the play range. */
@@ -80,6 +81,7 @@ export class Studio {
 
     constructor(readonly canvas: HTMLCanvasElement, readonly renderer: Nullable<Renderer>) {
         this.#previous = {...this.params.values}
+        this.#restoreSettings()
         this.history = new History(
             () => JSON.stringify({
                 values: this.params.values, animation: this.animation.toJSON(), timing: this.#timing, audio: this.#audioSettings,
@@ -246,6 +248,7 @@ export class Studio {
         await MediaStore.remove("plugin")
         await this.loadUrl("plugin", "./ui.webp", "Example")
         this.history.commit()
+        this.#saveSettings()
         this.showMessage("New project. Your saved looks are kept, Ctrl + Z brings the keys back.")
     }
 
@@ -359,6 +362,7 @@ export class Studio {
         this.#audioSettings = sanitizeAudio({...this.#audioSettings, ...settings})
         if (this.playing) {this.#startAudio()}
         this.history.touch()
+        this.#saveSettings()
         this.#layers.notify(this)
         this.#state.notify(this)
     }
@@ -383,6 +387,34 @@ export class Studio {
         try {this.#audioSource?.stop()} catch (_) {/* not started yet */}
         this.#audioSource?.disconnect()
         this.#audioSource = null
+    }
+
+    // --- settings between visits: layer timing, music placement and layer placement
+
+    #settingsTimeout: ReturnType<typeof setTimeout> | undefined
+
+    #saveSettings(): void {
+        clearTimeout(this.#settingsTimeout)
+        this.#settingsTimeout = setTimeout(() => {
+            try {
+                localStorage.setItem(SettingsKey, JSON.stringify({
+                    timing: this.#timing, audio: this.#audioSettings, overlays: this.#overlays.map(({state}) => state)
+                }))
+            } catch (_) {/* storage is optional */}
+        }, 300)
+    }
+
+    #restoreSettings(): void {
+        try {
+            const data = JSON.parse(localStorage.getItem(SettingsKey) ?? "null")
+            if (typeof data !== "object" || data === null) {return}
+            const timing = (data.timing ?? {}) as Record<string, unknown>
+            this.#timing.plugin = sanitizeTiming(timing.plugin)
+            this.#timing.background = sanitizeTiming(timing.background)
+            this.#audioSettings = sanitizeAudio(data.audio)
+            const overlays = Array.isArray(data.overlays) ? data.overlays : []
+            this.#overlays.forEach((slot, index) => slot.state = sanitizeOverlay(overlays[index]))
+        } catch (_) {/* storage is optional */}
     }
 
     // --- layers on top
@@ -450,6 +482,7 @@ export class Studio {
         if (slot.media !== null) {slot.media.timing = slot.state.timing}
         this.renderer?.restart()
         this.history.touch()
+        this.#saveSettings()
         this.#layers.notify(this)
     }
 
@@ -474,6 +507,7 @@ export class Studio {
         if (media !== null) {media.timing = this.#timing[slot]}
         this.renderer?.restart()
         this.history.touch()
+        this.#saveSettings()
         this.#layers.notify(this)
     }
 
@@ -727,6 +761,7 @@ export class Studio {
             this.#applying = false
         }
         this.#apply(this.animation.time)
+        this.#saveSettings()
         this.#layers.notify(this)
     }
 

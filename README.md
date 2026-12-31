@@ -14,6 +14,10 @@ The original makes still shots. This version turns them into short animated clip
 
 - **Layers** – the tilted picture and a new background can each be an image, an animated GIF or WebP, or a video,
   with offset, speed, trim and loop for anything that moves
+- **Layers on top** – up to five images or videos over the picture, on the tilted surface (with its blur and light)
+  or flat on screen, each with position, size, rotation and opacity as animated channels
+- **Color and effects** – contrast, saturation, vibrance, hue, temperature, tint, shadows, highlights and fade,
+  plus screen pixels, halation, lens distortion and sharpen, all animatable
 - **Background** – its own blur, brightness, zoom and parallax, plus rounded corners and a soft shadow for the picture
 - **Animation** – every slider, the position and the focus point animate as separate channels, keyed from a ◆ next to
   each control, with auto-key and one-click motion presets
@@ -46,6 +50,26 @@ The original makes still shots. This version turns them into short animated clip
 - The background shows around the picture when **Always fill the frame** is off, with its own blur,
   brightness, zoom and parallax, plus rounded corners and a soft shadow for the picture
 - Animated pictures and videos loop on the timeline
+
+### Layers on top
+
+- **+ Add image or video on top** adds up to five layers (PNG with transparency, JPG, WebP, GIF, MP4, WebM)
+- **On picture** puts a layer on the tilted surface, where it moves with the camera and gets the lens blur and light,
+  **On screen** keeps it flat and sharp, for titles, logos and watermarks
+- Click a layer to edit it: left / right, up / down, size, rotation and opacity each have a ◆ and animate like any slider,
+  **Alt + drag** on the picture moves the selected layer, **Alt + scroll** sizes it
+- **Hide**, **Replace** and **×** per layer, moving layers have offset, speed, trim and loop
+
+### Color and effects
+
+- **Color** grades the finished picture: contrast, saturation, vibrance, hue, temperature, tint, shadows, highlights, fade
+- **Effects**: **Screen pixels** draws the RGB stripes of a real display, visible in close-ups only,
+  **Halation** adds the warm glow of film around bright parts, **Lens distortion** bends the frame, **Sharpen** crisps edges
+
+### The panel
+
+- Sections fold away by their heading and remember it, the heading counts its animated numbers
+- Click any slider's number to type an exact value
 
 ### Animation
 
