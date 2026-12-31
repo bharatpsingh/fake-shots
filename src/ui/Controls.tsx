@@ -79,7 +79,7 @@ const AudioSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studi
     const muted: HTMLInputElement = <input type="checkbox" onchange={() => studio.setAudio({muted: muted.checked})}/>
     const volume = SliderGroups.find(({name}) => name === "Audio")!.sliders[0]
     const fit: HTMLButtonElement = (
-        <button title="Sets the length and the play range to the trimmed music" onclick={() => studio.fitToMusic()}>Fit length to music</button>
+        <button title="Sets the length and the play range to the trimmed music" onclick={() => studio.fitToMusic()}>Fit to music</button>
     )
     const bars: HTMLButtonElement = (
         <button title="Rounds the play range to whole bars, so the clip starts and ends on the beat" onclick={() => studio.roundToBars()}>Round to bars</button>
@@ -202,6 +202,7 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             card.hidden = media === null
             if (media === null) {return}
             name.textContent = media.label
+            name.title = media.label
             placement.value = state.placement
             visible.textContent = state.visible ? "Hide" : "Show"
             card.classList.toggle("hidden-layer", !state.visible)
@@ -241,24 +242,25 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
     )
 }
 
-type Panel = Readonly<{ name: string, icon: string, about: string, channels: ReadonlyArray<string> }>
+type Panel = Readonly<{ name: string, icon: string, about: string, group: string, channels: ReadonlyArray<string> }>
 
 const groupKeys = (name: string): ReadonlyArray<string> => SliderGroups.find(group => group.name === name)?.sliders.map(({key}) => key) ?? []
 
 /** The panels of the inspector, in the order of the work: picture, look, layers, then the fine controls. */
+// grouped the way a shot is made: bring in the media, set up the shot, grade it, add the music
 const Panels: ReadonlyArray<Panel> = [
-    {name: "Picture", icon: "picture", about: "The UI to shoot: a screenshot, a recording or a video", channels: []},
-    {name: "Looks", icon: "looks", about: "GUIMESH looks: camera, lens, light and grade in one click", channels: []},
-    {name: "Layers", icon: "layers", about: "Up to five images or videos on the picture or on screen",
+    {name: "Picture", icon: "picture", group: "Media", about: "The UI to shoot: a screenshot, a recording or a video", channels: []},
+    {name: "Background", icon: "background", group: "Media", about: "What shows around and behind the picture", channels: groupKeys("Background")},
+    {name: "Layers", icon: "layers", group: "Media", about: "Up to five images or videos on the picture or on screen",
         channels: SliderGroups.filter(group => group.name.startsWith("Layer ")).flatMap(group => group.sliders.map(({key}) => key))},
-    {name: "Background", icon: "background", about: "What shows around and behind the picture", channels: groupKeys("Background")},
-    {name: "Camera", icon: "camera", about: "Angle, distance and perspective", channels: [...groupKeys("Camera"), "x", "y"]},
-    {name: "Lens", icon: "lens", about: "Depth of field, focus and bokeh", channels: [...groupKeys("Lens"), "fx", "fy"]},
-    {name: "Light", icon: "light", about: "The key light across the surface", channels: groupKeys("Light")},
-    {name: "Color", icon: "color", about: "Grade: contrast, colour, tone", channels: groupKeys("Color")},
-    {name: "Effects", icon: "effects", about: "Screen pixels, halation, distortion, sharpening", channels: groupKeys("Effects")},
-    {name: "Finish", icon: "finish", about: "Exposure, bloom, vignette and grain", channels: groupKeys("Finish")},
-    {name: "Audio", icon: "audio", about: "Music that plays with the timeline and goes into the video", channels: ["vol"]}
+    {name: "Looks", icon: "looks", group: "Shot", about: "Camera, lens, light and grade in one click", channels: []},
+    {name: "Camera", icon: "camera", group: "Shot", about: "Angle, distance and perspective", channels: [...groupKeys("Camera"), "x", "y"]},
+    {name: "Lens", icon: "lens", group: "Shot", about: "Depth of field, focus and bokeh", channels: [...groupKeys("Lens"), "fx", "fy"]},
+    {name: "Light", icon: "light", group: "Shot", about: "The key light across the surface", channels: groupKeys("Light")},
+    {name: "Color", icon: "color", group: "Grade", about: "Contrast, colour and tone", channels: groupKeys("Color")},
+    {name: "Effects", icon: "effects", group: "Grade", about: "Screen pixels, halation, distortion, sharpening", channels: groupKeys("Effects")},
+    {name: "Finish", icon: "finish", group: "Grade", about: "Exposure, bloom, vignette and grain", channels: groupKeys("Finish")},
+    {name: "Audio", icon: "audio", group: "Sound", about: "Music that plays with the timeline and goes into the video", channels: ["vol"]}
 ]
 const PanelStorage = "guimeshPanel"
 
@@ -313,7 +315,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
     const lookCards = Looks.map(look => {
         const card: HTMLButtonElement = (
             <button className={`look-card look-${look.id}`} title={look.tag} onclick={() => studio.applyLook(look)}>
-                <span className="look-swatch" style={{"--swatch": `url("./looks/${look.id}.webp") center / cover`}}/>
+                <span className="look-swatch" style={{"--swatch": `url("${new URL(`looks/${look.id}.webp`, document.baseURI).href}") center / cover`}}/>
                 <span className="look-text"><strong>{look.name}</strong><span>{look.tag}</span></span>
             </button>
         )
@@ -440,8 +442,9 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
             </header>
             {scroll}
             <footer className="credit">
-                <span><strong>GUIMESH</strong> build of <a href="https://github.com/andremichelle/fake-shots" target="_blank" rel="noopener">Fake Shots</a> by André Michelle</span>
-                <span>Open source · <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL-3.0</a> · <a href="https://github.com/bharatpsingh/fake-shots" target="_blank" rel="noopener">Source</a></span>
+                <span className="credit-line"><strong>GUIMESH</strong> build</span>
+                <span className="credit-line">Built on <a className="credit-link" href="https://github.com/andremichelle/fake-shots" target="_blank" rel="noopener">Fake Shots</a> by <a className="credit-link" href="https://github.com/andremichelle" target="_blank" rel="noopener">André Michelle</a></span>
+                <span className="credit-meta">Open source, <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL-3.0</a> · <a href="https://github.com/bharatpsingh/fake-shots" target="_blank" rel="noopener">Source code</a></span>
             </footer>
         </aside>
     )
@@ -469,8 +472,8 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
     )
     const rail: HTMLElement = (
         <nav className="rail" aria-label="Panels">
-            <span className="rail-caption">Panels</span>
-            {railButtons.map(({button}) => button)}
+            {railButtons.flatMap(({panel, button}, index) => index === 0 || Panels[index - 1].group !== panel.group
+                ? [<span className={index === 0 ? "rail-caption first" : "rail-caption"}>{panel.group}</span>, button] : [button])}
             <span className="rail-gap"/>
             {expand}
         </nav>

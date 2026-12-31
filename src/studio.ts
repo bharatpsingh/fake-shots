@@ -539,9 +539,10 @@ export class Studio {
             if (media.shortened) {this.showMessage(`${name} is too long to keep every frame in memory, it plays the first ${media.duration.toFixed(1)} s.`)}
             if (store) {
                 MediaStore.save(overlaySlot(index), {blob, name})
-                // a fresh layer starts centred and fully visible
+                // a fresh layer starts fully visible, each in its own spot so stacked layers do not hide each other
+                const [x, y] = ([[0.5, 0.5], [0.34, 0.36], [0.66, 0.36], [0.34, 0.64], [0.66, 0.64]] as const)[index] ?? [0.5, 0.5]
                 this.params.update({
-                    [overlayKey(index, "x")]: 0.5, [overlayKey(index, "y")]: 0.5,
+                    [overlayKey(index, "x")]: x, [overlayKey(index, "y")]: y,
                     [overlayKey(index, "s")]: 0.3, [overlayKey(index, "r")]: 0, [overlayKey(index, "a")]: 1
                 })
                 this.#selectedOverlay = index

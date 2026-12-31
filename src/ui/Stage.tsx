@@ -94,7 +94,17 @@ export const Stage = ({lifecycle, studio, onToggleFocus}: Construct) => {
         const stored = Number(localStorage.getItem(RatioStorage))
         if (Number.isFinite(stored) && stored > 0) {studio.ratio = stored}
     } catch (_) {/* optional */}
-    lifecycle.own(studio.subscribeMessage(text => message.textContent = text))
+    // messages fade after a few seconds, progress keeps them up while something runs
+    let messageTimeout: ReturnType<typeof setTimeout> | undefined
+    lifecycle.own(studio.subscribeMessage(text => {
+        message.textContent = text
+        message.classList.remove("faded")
+        clearTimeout(messageTimeout)
+        if (text !== "" && !studio.isBusy) {
+            messageTimeout = setTimeout(() => message.classList.add("faded"), 4000 + text.length * 40)
+        }
+    }))
+    lifecycle.own({terminate: () => clearTimeout(messageTimeout)})
     if (renderer === null) {
         message.textContent = "This browser does not offer the WebGL 2 features this page needs."
         return element

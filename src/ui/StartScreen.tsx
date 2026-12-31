@@ -30,7 +30,7 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
             studio.setSpeed(1)
             dismiss()
         }}>
-            <span className="quick-swatch" style={{"--swatch": `url("./looks/${entry.look}.webp") center / cover`}}/>
+            <span className="quick-swatch" style={{"--swatch": `url("${new URL(`looks/${entry.look}.webp`, document.baseURI).href}") center / cover`}}/>
             <strong>{entry.name}</strong>
             <span>{entry.detail}</span>
         </button>

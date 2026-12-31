@@ -59,6 +59,7 @@ export const TopBar = ({lifecycle, studio, onSearch, onRender}: {
     )
     const update = () => {
         if (document.activeElement !== name) {name.value = studio.projectName}
+        name.title = studio.projectName
         const {animation} = studio
         const renderer = studio.renderer
         const parts = [

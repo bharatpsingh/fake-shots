@@ -21,6 +21,8 @@
   // numbers line up through tabular figures, no monospace costume
   --mono: var(--sans)
   --radius: 10px
+  // strong ease-out for UI, from Emil Kowalski's design engineering values
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1)
   --radius-card: 14px
 
 *
@@ -40,7 +42,9 @@ body
   color: var(--ink)
   font: 14px/1.4 var(--sans)
   -webkit-font-smoothing: antialiased
-  font-variant-numeric: tabular-nums
+  // tabular figures everywhere: the "font" shorthand resets font-variant, it never touches font-feature-settings,
+  // so numbers that change while playing keep their width and nothing next to them moves
+  font-feature-settings: "tnum" 1
   display: grid
   grid-template: "top top top" 52px "work rail inspector" minmax(0, 1fr) / minmax(0, 1fr) 64px 340px
   overflow: hidden
@@ -56,7 +60,11 @@ button, select, .file
   padding: 0 12px
   min-height: 34px
   cursor: pointer
-  transition: background-color .15s, box-shadow .15s, color .15s
+  transition: background-color .15s, box-shadow .15s, color .15s, transform .16s var(--ease-out)
+
+  // every press answers right away
+  &:active:enabled
+    transform: scale(0.97)
 
 button:hover:enabled, select:hover:enabled, .file:hover
   background-color: var(--control-hover)
@@ -163,6 +171,10 @@ button:disabled, select:disabled
     color: var(--ink)
     font-size: 13px
     pointer-events: none
+    transition: opacity .3s var(--ease-out)
+
+    &.faded
+      opacity: 0
 
     &:empty
       display: none
@@ -458,7 +470,7 @@ button:disabled, select:disabled
     border-radius: 999px
     background: #8ef0b51a
     box-shadow: inset 0 0 0 1px #8ef0b54d
-    font: 500 10px var(--mono)
+    font: 500 11px var(--sans)
     color: #8ef0b5
     white-space: nowrap
 
@@ -508,23 +520,39 @@ button:disabled, select:disabled
 
   .credit
     display: grid
-    gap: 2px
-    padding: 12px 22px 14px
+    gap: 3px
+    padding: 14px 22px 16px
     border-top: 1px solid var(--line)
-    font: 10px/1.6 var(--mono)
-    color: var(--faint)
+    font-size: 12px
+    line-height: 1.5
+    color: var(--dim)
 
     strong
       color: var(--ink)
-      font-weight: 600
+      font-weight: 700
+      letter-spacing: .08em
 
-    a
-      color: var(--dim)
-      text-decoration: none
+    .credit-link
+      color: var(--ink)
+      font-weight: 600
+      text-decoration: underline
+      text-decoration-color: var(--line-strong)
+      text-underline-offset: 3px
 
       &:hover
-        color: var(--ink)
-        text-decoration: underline
+        text-decoration-color: var(--ink)
+
+    .credit-meta
+      font-size: 11px
+      color: var(--faint)
+
+      a
+        color: var(--dim)
+        text-decoration: none
+
+        &:hover
+          color: var(--ink)
+          text-decoration: underline
 
   .source .open
     min-height: 42px
@@ -1096,8 +1124,17 @@ button.cta
   position: relative
   z-index: 10
 
+// collapsed: a thin line between the groups, open: the group's name
 .rail-caption
-  display: none
+  flex: none
+  width: 24px
+  height: 1px
+  margin: 6px 0
+  background: var(--line-strong)
+  font-size: 0
+
+  &.first
+    display: none
 
 .rail-gap
   flex: 1
@@ -1109,9 +1146,13 @@ body.rail-open
     align-items: stretch
     padding: 12px 10px
 
-  .rail-caption
+  .rail-caption, .rail-caption.first
     display: block
-    padding: 6px 10px 8px
+    width: auto
+    height: auto
+    margin: 10px 0 0
+    background: none
+    padding: 6px 10px 6px
     font: 500 10px var(--mono)
     color: var(--faint)
 
@@ -1390,8 +1431,11 @@ body.rail-open
 // ---------- timecode and meter
 
 .timeline
+  // a fixed box: even a font without tabular figures cannot push the rest of the bar around while playing
   .timecode
     flex: none
+    width: 196px
+    overflow: hidden
     display: flex
     flex-direction: column
     justify-content: center
@@ -1453,12 +1497,16 @@ dialog
     background: #050506cc
 
   &[open]
-    animation: dialog-in .18s ease-out
+    animation: dialog-in .2s var(--ease-out)
+
+// the palette opens from the keyboard many times a day: no animation
+.palette[open]
+  animation: none
 
 @keyframes dialog-in
   from
     opacity: 0
-    transform: translateY(8px) scale(.985)
+    transform: scale(.97)
 
 .render-dialog
   width: min(760px, calc(100vw - 32px))
@@ -1852,7 +1900,7 @@ body.clean
     .rail-label, .rail-caption
       display: none
 
-  .rail-expand, .rail-gap
+  .rail-expand, .rail-gap, .rail .rail-caption
     display: none
 
   .rail
