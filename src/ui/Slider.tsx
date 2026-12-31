@@ -50,7 +50,17 @@ export const Slider = ({lifecycle, studio, def: {key, label, min, max, step}}: C
     const input: HTMLInputElement = (
         <input type="range" min={String(min)} max={String(max)} step={String(step)}
                oninput={() => params.update({[key]: input.valueAsNumber})}
-               ondblclick={() => params.update({[key]: Defaults[key]})}/>
+               ondblclick={() => params.update({[key]: Defaults[key]})}
+               onkeydown={(event: KeyboardEvent) => {
+                   // arrows step 1 % of the range, Shift 10 %, Alt 0.1 % for the last detail
+                   const sign = {ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1}[event.key]
+                   if (sign === undefined) {return}
+                   event.preventDefault()
+                   event.stopPropagation()
+                   const share = event.shiftKey ? 0.1 : event.altKey ? 0.001 : 0.01
+                   const value = params.values[key] + sign * (max - min) * share
+                   params.update({[key]: Math.min(max, Math.max(min, Math.round(value / step) * step))})
+               }}/>
     )
     // click the number to type an exact value, Enter sets it, Esc cancels
     output.tabIndex = 0

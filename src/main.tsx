@@ -21,11 +21,11 @@ const toggleFocus = () => document.body.classList.toggle("clean")
 const palette = Palette({lifecycle})
 const render = RenderDialog({lifecycle, studio})
 const controls = buildControls({lifecycle, studio})
-const stage = <Stage lifecycle={lifecycle} studio={studio} onToggleFocus={toggleFocus}/>
+const stage = <Stage lifecycle={lifecycle} studio={studio} onToggleFocus={toggleFocus} onRender={render.open}/>
 stage.append(<StartScreen lifecycle={lifecycle} studio={studio}/>)
 
 replaceChildren(document.body,
-    <TopBar lifecycle={lifecycle} studio={studio} onSearch={palette.open} onRender={render.open}/>,
+    <TopBar lifecycle={lifecycle} studio={studio} onSearch={palette.open}/>,
     controls.rail,
     <div className="workspace">
         {stage}

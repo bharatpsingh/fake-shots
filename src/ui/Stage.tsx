@@ -7,7 +7,7 @@ import {Studio} from "@/studio"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
 
-type Construct = { lifecycle: Lifecycle, studio: Studio, onToggleFocus: () => void }
+type Construct = { lifecycle: Lifecycle, studio: Studio, onToggleFocus: () => void, onRender: () => void }
 
 const ClickThreshold = 5
 // space around a picture with a fixed ratio, shows where it ends
@@ -17,7 +17,7 @@ type Guides = "off" | "thirds" | "safe"
 const GuideStorage = "guimeshGuides"
 const RatioStorage = "guimeshRatio"
 
-export const Stage = ({lifecycle, studio, onToggleFocus}: Construct) => {
+export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) => {
     const {canvas, params, renderer} = studio
     const mark: HTMLElement = <div className="mark"/>
     const message: HTMLElement = <p className="message" role="status">Loading</p>
@@ -66,6 +66,40 @@ export const Stage = ({lifecycle, studio, onToggleFocus}: Construct) => {
             {focusButton}
         </div>
     )
+    // what will be rendered, and the button that renders it, sit on the picture itself
+    const outputSize: HTMLElement = <span className="output-size"/>
+    const outputTime: HTMLElement = <span className="output-time"/>
+    const renderButton: HTMLButtonElement = (
+        <button className="cta" onclick={onRender} title="Render a video or a still (Ctrl E)">
+            <Icon name="render" size={14}/><span>Render</span>
+        </button>
+    )
+    const outputBar: HTMLElement = (
+        <div className="output-bar">
+            <div className="output-info">{outputSize}{outputTime}</div>
+            {renderButton}
+        </div>
+    )
+    const updateOutput = () => {
+        const {animation} = studio
+        outputSize.textContent = renderer === null ? "" : `${renderer.width} × ${renderer.height}`
+        const markers = studio.markers.length
+        outputTime.textContent = `${animation.fps} fps · ${animation.duration.toFixed(1)} s`
+            + (markers > 0 ? ` · ${markers} marker${markers === 1 ? "" : "s"}` : "")
+        renderButton.disabled = studio.isBusy && !studio.isExporting
+    }
+    lifecycle.ownAll(
+        studio.subscribeState(updateOutput),
+        studio.subscribeLayout(() => setTimeout(updateOutput, 50)),
+        studio.subscribeBusy(updateOutput),
+        studio.animation.subscribeChanges(updateOutput)
+    )
+    if (renderer !== null) {
+        const sizeObserver = new ResizeObserver(updateOutput)
+        sizeObserver.observe(canvas)
+        lifecycle.own({terminate: () => sizeObserver.disconnect()})
+    }
+    updateOutput()
     const element: HTMLElement = (
         <main className="stage">
             {canvas}
@@ -73,6 +107,7 @@ export const Stage = ({lifecycle, studio, onToggleFocus}: Construct) => {
             {mark}
             {toolbar}
             {hud}
+            {outputBar}
             {message}
             <button className="show" onclick={onToggleFocus}>Show interface</button>
         </main>

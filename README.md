@@ -167,4 +167,4 @@ Fake Shots is © André Michelle, the GUIMESH build's additions are © Bharat Si
 Both are free software under the [GNU Affero General Public License v3.0 or later](LICENSE):
 you may use, study, change and share it, and anything built on it, including a version run as a website,
 must stay under the same license with its source available. See [NOTICE](NOTICE) for what changed and when.
-The interface uses [Geist and Geist Mono](https://github.com/vercel/geist-font), under the SIL Open Font License 1.1.
+The interface uses [Geist and Geist Mono](https://github.com/vercel/geist-font), under the SIL Open Font License 1.1, and icons from [Lucide](https://lucide.dev), under the ISC License (see LICENSE-lucide.txt).

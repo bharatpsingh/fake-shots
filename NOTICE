@@ -10,6 +10,7 @@ Modified from the original starting 31 December 2026: animation and video export
 layers, colour and effects, the GUIMESH workspace, command palette and render dialog.
 
 Fonts: Geist and Geist Mono, Copyright 2026 The Geist Project Authors, SIL Open Font License 1.1
+Icons: Lucide, Copyright 2026 Lucide Icons and Contributors, ISC License (LICENSE-lucide.txt); corners squared for this build
 (src/fonts/OFL.txt).
 The commit history records every change.
 
