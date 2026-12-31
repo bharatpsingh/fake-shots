@@ -5,8 +5,10 @@ export type SliderKey =
     | "ap" | "range" | "spot" | "boost" | "ca"
     | "lx" | "ly" | "lsize" | "lpow" | "amb" | "warm" | "sheen"
     | "expo" | "bloom" | "vig" | "grain"
+    | "bgBlur" | "bgBright" | "bgZoom" | "bgPar" | "radius" | "shadow"
 
-export type Values = Record<SliderKey | "x" | "y" | "fx" | "fy", number> & { fill: boolean }
+export type NumberKey = SliderKey | "x" | "y" | "fx" | "fy"
+export type Values = Record<NumberKey, number> & { fill: boolean, bgColor: string }
 
 export type SliderDef = Readonly<{ key: SliderKey, label: string, min: number, max: number, step: number }>
 export type SliderGroup = Readonly<{ name: string, sliders: ReadonlyArray<SliderDef> }>
@@ -45,6 +47,16 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
         ]
     },
     {
+        name: "Background", sliders: [
+            def("bgBlur", "Blur", 0, 0.25, 0.002),
+            def("bgBright", "Brightness", 0, 2, 0.01),
+            def("bgZoom", "Zoom", 1, 3, 0.01),
+            def("bgPar", "Parallax", 0, 1, 0.01),
+            def("radius", "Corners", 0, 0.08, 0.001),
+            def("shadow", "Shadow", 0, 1, 0.01)
+        ]
+    },
+    {
         name: "Finish", sliders: [
             def("expo", "Exposure", 0.3, 3, 0.01),
             def("bloom", "Bloom", 0, 1.5, 0.01),
@@ -58,8 +70,31 @@ export const Defaults: Readonly<Values> = {
     yaw: -34, pitch: -30, roll: 14, zoom: 1.9, fov: 32, x: 0.36, y: 0.36, fx: 0.3, fy: 0.265,
     ap: 0.14, range: 0.06, spot: 0.35, boost: 1.2, ca: 0.35,
     lx: 0.3, ly: 0.22, lsize: 0.55, lpow: 1.5, amb: 0.34, warm: 0.25, sheen: 0.07,
-    expo: 1.25, bloom: 0.35, vig: 0.45, grain: 0.25, fill: true
+    expo: 1.25, bloom: 0.35, vig: 0.45, grain: 0.25, fill: true,
+    bgBlur: 0.05, bgBright: 0.8, bgZoom: 1, bgPar: 0.35, radius: 0, shadow: 0.6, bgColor: "#16191b"
 }
+
+/** Every key that holds a number, these are the ones that animate. */
+export const NumberKeys: ReadonlyArray<NumberKey> =
+    (Object.keys(Defaults) as Array<keyof Values>).filter((key): key is NumberKey => typeof Defaults[key] === "number")
+
+/** Fills in what an older or partial set of values lacks and drops what does not belong. */
+export const sanitize = (input: unknown): Values => {
+    const values: Values = {...Defaults}
+    if (typeof input !== "object" || input === null) {return values}
+    const record = input as Record<string, unknown>
+    for (const key of NumberKeys) {
+        const value = record[key]
+        if (typeof value === "number" && Number.isFinite(value)) {values[key] = value}
+    }
+    if (typeof record.fill === "boolean") {values.fill = record.fill}
+    if (typeof record.bgColor === "string" && /^#[0-9a-f]{6}$/i.test(record.bgColor)) {values.bgColor = record.bgColor}
+    return values
+}
+
+/** True if both looks render the same picture. */
+export const sameValues = (a: Readonly<Values>, b: Readonly<Values>): boolean =>
+    a.fill === b.fill && a.bgColor === b.bgColor && NumberKeys.every(key => Math.abs(a[key] - b[key]) < 1e-6)
 
 export const Presets: ReadonlyArray<Partial<Values>> = [
     {},
@@ -89,7 +124,7 @@ const StorageKey = "uiShot"
 /** Holds the current look, notifies on every change and remembers it between visits. */
 export class Params {
     readonly #notifier = new Notifier<Readonly<Values>>()
-    readonly #values: Values = {...Defaults, ...Params.#restore()}
+    readonly #values: Values = sanitize(Params.#restore())
 
     #saveTimeout: ReturnType<typeof setTimeout> | undefined
 

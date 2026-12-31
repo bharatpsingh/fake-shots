@@ -1,6 +1,8 @@
 import {int, isDefined, Nullable, panic} from "@opendaw/lib-std"
 import {Camera} from "@/camera"
 import {Values} from "@/params"
+
+export type Slot = "plugin" | "background"
 import fullscreenSource from "@/shaders/fullscreen.vert?raw"
 import sceneSource from "@/shaders/scene.frag?raw"
 import brightSource from "@/shaders/bright.frag?raw"
@@ -33,6 +35,11 @@ export class Renderer {
 
     #image: Nullable<WebGLTexture> = null
     #imageAspect: number = 1.6
+    readonly #background: WebGLTexture
+    #backgroundAspect: number = 1
+    #backgroundSize: readonly [int, int] = [1, 1]
+    #backgroundColor: Nullable<string> = null
+    #hasBackground: boolean = false
     #accumulated: Nullable<WebGLTexture> = null
     #next: Nullable<WebGLTexture> = null
     #bloom: Nullable<WebGLTexture> = null
@@ -46,11 +53,13 @@ export class Renderer {
         this.#scene = this.#createProgram(sceneSource)
         this.#bright = this.#createProgram(brightSource)
         this.#output = this.#createProgram(outputSource)
+        this.#background = gl.createTexture()
     }
 
     get width(): int {return this.#canvas.width}
     get height(): int {return this.#canvas.height}
     get hasImage(): boolean {return this.#image !== null}
+    get hasBackground(): boolean {return this.#hasBackground}
     get isComplete(): boolean {return this.#pass >= Renderer.Passes}
 
     restart(): void {this.#pass = 0}
@@ -73,31 +82,66 @@ export class Renderer {
         this.restart()
     }
 
-    setImage(image: HTMLImageElement): void {
+    /** Uploads a picture for the tilted plugin surface or the flat background behind it. */
+    setSource(slot: Slot, source: TexImageSource, width: int, height: int): void {
         const gl = this.#gl
-        const {naturalWidth: width, naturalHeight: height} = image
         const scale = Math.min(1, gl.getParameter(gl.MAX_TEXTURE_SIZE) / Math.max(width, height))
-        gl.deleteTexture(this.#image)
-        this.#image = gl.createTexture()
+        if (slot === "plugin") {
+            if (this.#image === null) {this.#image = gl.createTexture()}
+            this.#upload(this.#image, scale < 1 ? Renderer.#downscale(source, width * scale, height * scale) : source)
+            this.#imageAspect = width / height
+        } else {
+            this.#upload(this.#background, scale < 1 ? Renderer.#downscale(source, width * scale, height * scale) : source)
+            this.#backgroundAspect = width / height
+            this.#backgroundSize = [Math.round(width * scale), Math.round(height * scale)]
+            this.#hasBackground = true
+            this.#backgroundColor = null
+        }
+        this.restart()
+    }
+
+    /** Goes back to a plain colour behind the plugin. */
+    clearBackground(): void {
+        this.#hasBackground = false
+        this.#backgroundColor = null
+        this.restart()
+    }
+
+    #upload(texture: WebGLTexture, source: TexImageSource): void {
+        const gl = this.#gl
         gl.activeTexture(gl.TEXTURE0)
-        gl.bindTexture(gl.TEXTURE_2D, this.#image)
+        gl.bindTexture(gl.TEXTURE_2D, texture)
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE,
-            scale < 1 ? Renderer.#downscale(image, width * scale, height * scale) : image)
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, source)
         gl.generateMipmap(gl.TEXTURE_2D)
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
         const anisotropic = gl.getExtension("EXT_texture_filter_anisotropic")
         if (isDefined(anisotropic)) {
             gl.texParameterf(gl.TEXTURE_2D, anisotropic.TEXTURE_MAX_ANISOTROPY_EXT, 8)
         }
-        this.#imageAspect = width / height
-        this.restart()
     }
 
-    render(values: Readonly<Values>): void {
+    #ensureBackgroundColor(color: string): void {
+        if (this.#hasBackground || this.#backgroundColor === color) {return}
+        const gl = this.#gl
+        const value = parseInt(color.slice(1), 16)
+        gl.activeTexture(gl.TEXTURE0)
+        gl.bindTexture(gl.TEXTURE_2D, this.#background)
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE,
+            new Uint8Array([value >> 16 & 255, value >> 8 & 255, value & 255, 255]))
+        gl.generateMipmap(gl.TEXTURE_2D)
+        this.#backgroundAspect = 1
+        this.#backgroundSize = [1, 1]
+        this.#backgroundColor = color
+    }
+
+    /** One more pass of lens samples. The seed changes the film grain, a video gets a new one per frame. */
+    render(values: Readonly<Values>, seed: number = 0): void {
         this.#renderScene(values)
         this.#renderBright()
-        this.#renderOutput(values)
+        this.#renderOutput(values, seed)
     }
 
     #renderScene(values: Readonly<Values>): void {
@@ -105,9 +149,11 @@ export class Renderer {
         const {program, uniforms} = this.#scene
         const camera = this.camera(values)
         const {warm} = values
+        this.#ensureBackgroundColor(values.bgColor)
         gl.useProgram(program)
         this.#bindTexture(0, this.#image, uniforms.T)
         this.#bindTexture(1, this.#accumulated, uniforms.Prev)
+        this.#bindTexture(2, this.#background, uniforms.BG)
         this.#bindTarget(this.#next, this.width, this.height)
         gl.uniform2f(uniforms.R, this.width, this.height)
         gl.uniform3fv(uniforms.C, camera.position)
@@ -124,9 +170,27 @@ export class Renderer {
         gl.uniform2fv(uniforms.light, camera.uvToPlane([values.lx, values.ly]))
         gl.uniform3f(uniforms.tint,
             warm > 0 ? 1 : 1 + warm * 0.55, 1 - Math.abs(warm) * 0.22, warm > 0 ? 1 - warm * 0.6 : 1)
-        for (const key of ["range", "spot", "boost", "lsize", "lpow", "amb", "sheen"] as const) {
+        for (const key of ["range", "spot", "boost", "lsize", "lpow", "amb", "sheen", "bgBlur", "bgBright", "shadow"] as const) {
             gl.uniform1f(uniforms[key], values[key])
         }
+        // the background covers the frame like CSS "cover", zoom and parallax shift it
+        const ratio = this.width / this.height / this.#backgroundAspect
+        const scaleX = (ratio > 1 ? 1 : ratio) / values.bgZoom
+        const scaleY = (ratio > 1 ? 1 / ratio : 1) / values.bgZoom
+        const parallax = values.bgPar
+        gl.uniform2f(uniforms.bgScale, scaleX, scaleY)
+        // panning slides the far background less than the picture, orbiting slides it along with the camera
+        gl.uniform2f(uniforms.bgOff,
+            parallax * ((camera.x - 0.5) * 0.12 + camera.forward[0] * 0.18),
+            parallax * ((0.5 - camera.y) * 0.12 + camera.forward[1] * 0.18))
+        const [backgroundWidth, backgroundHeight] = this.#backgroundSize
+        gl.uniform1f(uniforms.bgLod, Math.max(0, Math.log2(Math.max(
+            scaleX * backgroundWidth / this.width, scaleY * backgroundHeight / this.height))))
+        gl.uniform1f(uniforms.radius, Math.min(values.radius, 0.5, this.#imageAspect * 0.5))
+        // the shadow falls away from the light
+        const [lightX, lightY] = camera.uvToPlane([values.lx, values.ly])
+        const lightDistance = Math.max(1e-3, Math.hypot(lightX, lightY))
+        gl.uniform2f(uniforms.shOff, -lightX / lightDistance * 0.035, -lightY / lightDistance * 0.035 - 0.015)
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         [this.#accumulated, this.#next] = [this.#next, this.#accumulated]
         this.#pass++
@@ -146,7 +210,7 @@ export class Renderer {
         gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
 
-    #renderOutput(values: Readonly<Values>): void {
+    #renderOutput(values: Readonly<Values>, seed: number): void {
         const gl = this.#gl
         const {program, uniforms} = this.#output
         gl.useProgram(program)
@@ -158,6 +222,7 @@ export class Renderer {
         for (const key of ["bloom", "expo", "vig", "ca", "grain"] as const) {
             gl.uniform1f(uniforms[key], values[key])
         }
+        gl.uniform1f(uniforms.seed, seed % 1024)
         gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
 
@@ -215,11 +280,11 @@ export class Renderer {
         return {program, uniforms}
     }
 
-    static #downscale(image: HTMLImageElement, width: number, height: number): HTMLCanvasElement {
+    static #downscale(image: TexImageSource, width: number, height: number): HTMLCanvasElement {
         const canvas = document.createElement("canvas")
         canvas.width = width
         canvas.height = height
-        canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height)
+        canvas.getContext("2d")?.drawImage(image as CanvasImageSource, 0, 0, canvas.width, canvas.height)
         return canvas
     }
 }

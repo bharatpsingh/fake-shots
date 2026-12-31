@@ -1,0 +1,237 @@
+import {Nullable} from "@opendaw/lib-std"
+
+// ImageDecoder (WebCodecs) is missing in older DOM typings, these are the parts that are used
+type DecodedFrame = { image: VideoFrame }
+type ImageDecoderLike = {
+    readonly tracks: { readonly ready: Promise<void>, readonly selectedTrack: Nullable<{ readonly frameCount: number }> }
+    readonly completed: Promise<void>
+    decode(options: { frameIndex: number }): Promise<DecodedFrame>
+    close(): void
+}
+type ImageDecoderClass = {
+    new(init: { data: ReadableStream<Uint8Array> | BufferSource, type: string }): ImageDecoderLike
+    isTypeSupported(type: string): Promise<boolean>
+}
+
+const MaxFrames = 1200
+const DecodeBatch = 24
+const VideoTypes = /\.(mp4|m4v|mov|webm)$/i
+
+type Frame = Readonly<{ bitmap: ImageBitmap, end: number }>
+
+/**
+ * A picture for one layer: a still image, an animated GIF or WebP, or a video.
+ * Everything that moves loops on the timeline.
+ */
+export class Media {
+    static async fromBlob(blob: Blob, name: string): Promise<Media> {
+        const type = blob.type
+        if (type.startsWith("video/") || (type === "" && VideoTypes.test(name))) {return Media.#video(blob, name)}
+        if (type === "image/gif" || type === "image/webp") {
+            const animated = await Media.#frames(blob, name, type)
+            if (animated !== null) {return animated}
+        }
+        return Media.#image(blob, name)
+    }
+
+    static async fromUrl(url: string, name: string): Promise<Media> {
+        const response = await fetch(url)
+        if (!response.ok) {throw new Error(`Could not load ${url}`)}
+        return Media.fromBlob(await response.blob(), name)
+    }
+
+    static async #image(blob: Blob, name: string): Promise<Media> {
+        const url = URL.createObjectURL(blob)
+        try {
+            const image = new Image()
+            image.src = url
+            await image.decode()
+            return new Media(name, image.naturalWidth, image.naturalHeight, 0, {kind: "image", image})
+        } finally {
+            URL.revokeObjectURL(url)
+        }
+    }
+
+    static async #frames(blob: Blob, name: string, type: string): Promise<Nullable<Media>> {
+        const Decoder = (globalThis as unknown as { ImageDecoder?: ImageDecoderClass }).ImageDecoder
+        if (Decoder === undefined || !await Decoder.isTypeSupported(type)) {return null}
+        const decoder = new Decoder({data: await blob.arrayBuffer(), type})
+        const frames: Array<Frame> = []
+        try {
+            await decoder.tracks.ready
+            await decoder.completed
+            const count = Math.min(MaxFrames, decoder.tracks.selectedTrack?.frameCount ?? 0)
+            if (count < 2) {return null}
+            let end = 0
+            // decoded in batches, one by one waits for each frame in turn and takes many times longer
+            for (let first = 0; first < count; first += DecodeBatch) {
+                const indices = Array.from({length: Math.min(DecodeBatch, count - first)}, (_, offset) => first + offset)
+                const decoded = await Promise.all(indices.map(frameIndex => decoder.decode({frameIndex})))
+                for (const {image} of decoded) {
+                    // browsers play frames that claim no duration at 10 fps
+                    const seconds = (image.duration ?? 0) / 1e6
+                    end += seconds > 0.011 ? seconds : 0.1
+                    frames.push({bitmap: await createImageBitmap(image), end})
+                    image.close()
+                }
+            }
+        } finally {
+            decoder.close()
+        }
+        const {width, height} = frames[0].bitmap
+        const canvas = document.createElement("canvas")
+        canvas.width = width
+        canvas.height = height
+        return new Media(name, width, height, frames[frames.length - 1].end, {kind: "frames", frames, canvas})
+    }
+
+    static async #video(blob: Blob, name: string): Promise<Media> {
+        const url = URL.createObjectURL(blob)
+        const video = document.createElement("video")
+        video.muted = true
+        video.playsInline = true
+        video.preload = "auto"
+        video.src = url
+        try {
+            await new Promise<void>((resolve, reject) => {
+                video.onloadeddata = () => resolve()
+                video.onerror = () => reject(new Error("This video format cannot be played in this browser"))
+            })
+        } catch (reason) {
+            URL.revokeObjectURL(url)
+            throw reason
+        }
+        return new Media(name, video.videoWidth, video.videoHeight, video.duration, {kind: "video", video, url})
+    }
+
+    readonly #source: Source
+
+    #uploaded: boolean = false
+    #frameIndex: number = -1
+    #fresh: boolean = false
+
+    private constructor(readonly name: string, readonly width: number, readonly height: number,
+                        /** seconds, zero for a still */
+                        readonly duration: number, source: Source) {
+        this.#source = source
+        if (source.kind === "video") {source.video.onseeked = () => this.#fresh = true}
+    }
+
+    get isAnimated(): boolean {return this.duration > 0}
+    get aspect(): number {return this.width / this.height}
+    get label(): string {
+        const size = `${this.width} × ${this.height}`
+        return this.isAnimated ? `${this.name} · ${size} · ${this.duration.toFixed(1)} s` : `${this.name} · ${size}`
+    }
+
+    /** The picture to upload for the live view at timeline time t, or null if the uploaded one is still right. */
+    frame(time: number, playing: boolean): Nullable<TexImageSource> {
+        const source = this.#source
+        switch (source.kind) {
+            case "image":
+                if (this.#uploaded) {return null}
+                this.#uploaded = true
+                return source.image
+            case "frames":
+                return this.#drawFrame(source, this.#local(time))
+            case "video": {
+                const {video} = source
+                const local = this.#local(time)
+                if (playing) {
+                    if (video.paused) {
+                        video.currentTime = local
+                        video.play().catch(() => {/* autoplay may be refused, scrubbing still works */})
+                    } else if (Math.abs(video.currentTime - local) > 0.25) {
+                        video.currentTime = local
+                    }
+                } else {
+                    if (!video.paused) {video.pause()}
+                    if (!video.seeking && Math.abs(video.currentTime - local) > 0.004) {video.currentTime = local}
+                }
+                if (video.seeking || video.readyState < 2) {return null}
+                // a playing video has a new frame on (almost) every display frame
+                if (this.#fresh || !video.paused || !this.#uploaded) {
+                    this.#fresh = false
+                    this.#uploaded = true
+                    return video
+                }
+                return null
+            }
+        }
+    }
+
+    /** The exact picture at timeline time t, for rendering a video frame by frame. */
+    async frameAt(time: number): Promise<TexImageSource> {
+        const source = this.#source
+        switch (source.kind) {
+            case "image":
+                return source.image
+            case "frames":
+                this.#frameIndex = -1
+                return this.#drawFrame(source, this.#local(time)) ?? source.canvas
+            case "video": {
+                const {video} = source
+                video.pause()
+                // a hair past the frame start, landing exactly on the boundary may show the previous frame
+                const local = Math.min(this.#local(time) + 0.0005, Math.max(0, this.duration - 0.0005))
+                if (Math.abs(video.currentTime - local) > 1e-6 || video.readyState < 2) {
+                    await new Promise<void>(resolve => {
+                        const timeout = setTimeout(resolve, 3000)
+                        video.addEventListener("seeked", () => {
+                            clearTimeout(timeout)
+                            resolve()
+                        }, {once: true})
+                        video.currentTime = local
+                    })
+                }
+                this.#uploaded = false
+                return video
+            }
+        }
+    }
+
+    /** Forces the next call of frame() to upload, after the texture was lost or replaced. */
+    invalidate(): void {
+        this.#uploaded = false
+        this.#frameIndex = -1
+        this.#fresh = true
+    }
+
+    dispose(): void {
+        const source = this.#source
+        if (source.kind === "video") {
+            source.video.pause()
+            source.video.removeAttribute("src")
+            source.video.load()
+            URL.revokeObjectURL(source.url)
+        } else if (source.kind === "frames") {
+            source.frames.forEach(({bitmap}) => bitmap.close())
+        }
+    }
+
+    #local(time: number): number {
+        const {duration} = this
+        return duration > 0 ? ((time % duration) + duration) % duration : 0
+    }
+
+    #drawFrame({frames, canvas}: FramesSource, local: number): Nullable<HTMLCanvasElement> {
+        let low = 0, high = frames.length - 1
+        while (low < high) {
+            const middle = (low + high) >> 1
+            if (frames[middle].end <= local) {low = middle + 1} else {high = middle}
+        }
+        if (low === this.#frameIndex) {return null}
+        this.#frameIndex = low
+        // drawn into a canvas, because WebGL ignores the flip-y setting for ImageBitmaps
+        const context = canvas.getContext("2d")
+        if (context === null) {return null}
+        context.clearRect(0, 0, canvas.width, canvas.height)
+        context.drawImage(frames[low].bitmap, 0, 0)
+        return canvas
+    }
+}
+
+type ImageSource = { kind: "image", image: HTMLImageElement }
+type FramesSource = { kind: "frames", frames: ReadonlyArray<Frame>, canvas: HTMLCanvasElement }
+type VideoSource = { kind: "video", video: HTMLVideoElement, url: string }
+type Source = ImageSource | FramesSource | VideoSource
