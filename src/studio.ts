@@ -754,6 +754,49 @@ export class Studio {
         renderer.setOverlay(index, slot.canvas, slot.canvas.width, slot.canvas.height)
     }
 
+    /**
+     * Moves a layer one step forward (towards the front) or backward, past the next layer in use.
+     * Everything travels with it: picture, text, timing, its settings and their keys.
+     */
+    async reorderOverlay(index: number, direction: 1 | -1): Promise<void> {
+        let other = index + direction
+        while (other >= 0 && other < OverlayCount && this.#overlays[other].media === null) {other += direction}
+        if (other < 0 || other >= OverlayCount || this.#overlays[index].media === null) {return}
+        const a = this.#overlays[index], b = this.#overlays[other]
+        this.#overlays[index] = b
+        this.#overlays[other] = a
+        const params: Array<"x" | "y" | "s" | "r" | "a" | "w" | "b"> = ["x", "y", "s", "r", "a", "w", "b"]
+        const values = this.params.values
+        const update: Partial<Values> = {}
+        for (const param of params) {
+            update[overlayKey(index, param)] = values[overlayKey(other, param)]
+            update[overlayKey(other, param)] = values[overlayKey(index, param)]
+        }
+        this.#applying = true
+        try {this.params.update(update)} finally {this.#applying = false}
+        this.animation.swapChannels(params.map(param => [overlayKey(index, param), overlayKey(other, param)] as const))
+        const canvases = this.#textCanvases
+        ;[canvases[index], canvases[other]] = [canvases[other], canvases[index]]
+        canvases[index].progress = Number.NaN
+        canvases[other].progress = Number.NaN
+        // the pictures go back to the graphics card in their new places
+        for (const slot of [index, other]) {
+            const {media, state} = this.#overlays[slot]
+            if (media === null) {this.renderer?.clearOverlay(slot)} else {media.invalidate()}
+            this.renderer?.setOverlayState(slot, state.placement, state.visible, state.reveal)
+        }
+        if (this.#selectedOverlay === index) {this.#selectedOverlay = other}
+        else if (this.#selectedOverlay === other) {this.#selectedOverlay = index}
+        this.renderer?.restart()
+        this.history.touch()
+        this.#saveSettings()
+        this.#layers.notify(this)
+        // stored files follow, so a reload keeps the new order
+        const [storedA, storedB] = await Promise.all([MediaStore.load(overlaySlot(index)), MediaStore.load(overlaySlot(other))])
+        if (storedB !== null) {await MediaStore.save(overlaySlot(index), storedB)} else {await MediaStore.remove(overlaySlot(index))}
+        if (storedA !== null) {await MediaStore.save(overlaySlot(other), storedA)} else {await MediaStore.remove(overlaySlot(other))}
+    }
+
     /** A line or a few of text as a layer, in the first free slot */
     async addText(spec: TextSpec): Promise<void> {
         const index = this.freeOverlay

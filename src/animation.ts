@@ -233,6 +233,18 @@ export class Animation {
         this.#changed()
     }
 
+    /** Trades the keys of two channels, used when two layers change places */
+    swapChannels(pairs: ReadonlyArray<readonly [NumberKey, NumberKey]>): void {
+        for (const [a, b] of pairs) {
+            const keysA = this.#channels.get(a), keysB = this.#channels.get(b)
+            this.#channels.delete(a)
+            this.#channels.delete(b)
+            if (keysB !== undefined) {this.#channels.set(a, keysB)}
+            if (keysA !== undefined) {this.#channels.set(b, keysA)}
+        }
+        this.#changed()
+    }
+
     removeChannel(channel: NumberKey): void {
         this.#channels.delete(channel)
         this.#changed()

@@ -235,13 +235,22 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             }}/>
         )
         const replaceLabel: HTMLElement = <label className="file replace">Replace{replace}</label>
+        // the stack order: the top of the list is in front, like layers in Photoshop
+        const forward: HTMLButtonElement = (
+            <button className="quiet icon-only order" aria-label="Move layer up" title="Move up: in front of the layer above"
+                    onclick={() => studio.reorderOverlay(index, 1)}><Icon name="chevron-up" size={14}/></button>
+        )
+        const backward: HTMLButtonElement = (
+            <button className="quiet icon-only order" aria-label="Move layer down" title="Move down: behind the layer below"
+                    onclick={() => studio.reorderOverlay(index, -1)}><Icon name="chevron-down" size={14}/></button>
+        )
         const header: HTMLElement = (
             <div className="layer-head" onclick={(event: MouseEvent) => {
                 if ((event.target as HTMLElement).closest("button, select, label") === null) {
                     studio.selectOverlay(studio.selectedOverlay === index ? -1 : index)
                 }
             }}>
-                <span className="layer-number">{String(index + 1)}</span>{name}{visible}{remove}
+                <span className="layer-number">{String(index + 1)}</span>{name}{forward}{backward}{visible}{remove}
             </div>
         )
         const timingField = (label: string, key: "offset" | "speed" | "trimIn" | "trimOut", step: string) => {
@@ -392,6 +401,9 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             if (media === null) {return}
             name.textContent = media.label
             name.title = media.label
+            const used = (slot: number) => studio.overlay(slot).media !== null
+            forward.disabled = !Array.from({length: OverlayCount - index - 1}, (_, step) => index + 1 + step).some(used)
+            backward.disabled = !Array.from({length: index}, (_, slot) => slot).some(used)
             placement.value = state.placement
             visible.textContent = state.visible ? "Hide" : "Show"
             card.classList.toggle("hidden-layer", !state.visible)
@@ -445,7 +457,7 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
     return (
         <section className="layers">
             <h2>Layers</h2>
-            {cards.map(({card}) => card)}
+            {[...cards].reverse().map(({card}) => card)}
             {adders}
             {hint}
         </section>

@@ -65,6 +65,7 @@ The original makes still shots. Shotmesh turns them into finished, animated clip
 - **Reveal** wipes a layer in from the left, right, top or bottom; text can also type on by words or by letters
 - **Animate…** keys a ready move from the playhead: fade in, slide up or down, slide in from either side, pop,
   spin in, wipe in, fade out, wipe out
+- The list shows the front layer first; the arrows on a layer move it in front of or behind the next one, with its keys and timing
 - Alt + drag on the picture moves the selected layer, Alt + scroll sizes it
 
 ### Animation
