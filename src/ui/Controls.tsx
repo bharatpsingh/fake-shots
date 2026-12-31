@@ -6,6 +6,7 @@ import {Defaults, lookOnly, NumberKey, OverlayCount, SliderGroups, Values} from 
 import {Placement, RevealDirection} from "@/renderer"
 import {LayerMove, LayerMoves, Studio} from "@/studio"
 import {DefaultText, TextFont, TextFonts, TextSpec, TextWeights} from "@/text"
+import {Fonts, FontTypes} from "@/fonts"
 import {Modulator, ModulatorCount, ModulatorTargets} from "@/modulate"
 import {Slot} from "@/renderer"
 import {Actions} from "@/ui/actions"
@@ -265,11 +266,50 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
                       onchange={() => studio.updateText(index, {content: content.value})}
                       onkeydown={(event: KeyboardEvent) => event.stopPropagation()}/>
         )
-        const font: HTMLSelectElement = (
-            <select aria-label="Font" onchange={() => studio.updateText(index, {font: font.value as TextFont})}>
-                {TextFonts.map(name => <option value={name}>{name}</option>)}
-            </select>
+        // your own fonts sit under the built-in ones, the last entry loads another
+        const fontFile: HTMLInputElement = (
+            <input type="file" accept={FontTypes} className="font-file" onchange={async () => {
+                const file = fontFile.files?.[0]
+                fontFile.value = ""
+                if (file === undefined) {return}
+                try {
+                    const family = await Fonts.add(file)
+                    await studio.updateText(index, {font: family})
+                    studio.showMessage(`${family} loaded. It stays in this browser for your next shots.`)
+                } catch (reason) {
+                    console.warn(reason)
+                    studio.showMessage("That file could not be loaded as a font. Use TTF, OTF, WOFF or WOFF2.")
+                }
+            }}/>
         )
+        fontFile.hidden = true
+        const font: HTMLSelectElement = (
+            <select aria-label="Font" onchange={() => {
+                if (font.value === "__load") {
+                    font.value = studio.overlay(index).state.text?.font ?? "Geist"
+                    fontFile.click()
+                    return
+                }
+                studio.updateText(index, {font: font.value as TextFont})
+            }}/>
+        )
+        const fillFonts = () => {
+            const current = studio.overlay(index).state.text?.font ?? "Geist"
+            const own = Fonts.list()
+            // a project may name a font this browser does not have yet
+            const missing = !TextFonts.includes(current) && !own.includes(current) ? [current] : []
+            font.replaceChildren(
+                <optgroup label="Built in">{TextFonts.map(name => <option value={name}>{name}</option>)}</optgroup>,
+                ...(own.length + missing.length > 0 ? [<optgroup label="Your fonts">
+                    {own.map(name => <option value={name}>{name}</option>)}
+                    {missing.map(name => <option value={name}>{`${name} (not loaded)`}</option>)}
+                </optgroup>] : []),
+                <option value="__load">Load font…</option>
+            )
+            font.value = current
+        }
+        lifecycle.own(Fonts.subscribe(fillFonts))
+        fillFonts()
         const weight: HTMLSelectElement = (
             <select aria-label="Weight" onchange={() => studio.updateText(index, {weight: Number(weight.value)})}>
                 {TextWeights.map(([value, label]) => <option value={String(value)}>{label}</option>)}
@@ -299,7 +339,7 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
         const textEditor: HTMLElement = (
             <div className="text-editor">
                 {content}
-                <div className="row">{font}{weight}</div>
+                <div className="row">{font}{weight}{fontFile}</div>
                 <div className="row">{align}<label className="switch">Italic{italic}</label>{color}</div>
                 {shadow.row}{glow.row}
                 <div className="row outline-row">{outline.row}{outlineColor}</div>
@@ -358,7 +398,7 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             replaceLabel.hidden = text !== null
             if (text !== null) {
                 if (document.activeElement !== content) {content.value = text.content}
-                font.value = text.font
+                fillFonts()
                 weight.value = String(text.weight)
                 align.value = text.align
                 color.value = text.color

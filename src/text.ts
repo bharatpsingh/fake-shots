@@ -12,20 +12,22 @@ export type TextSpec = {
     outline: number
     outlineColor: string
 }
-export type TextFont = "Geist" | "Geist Mono" | "Serif" | "System"
-export const TextFonts: ReadonlyArray<TextFont> = ["Geist", "Geist Mono", "Serif", "System"]
+/** A built-in font, or the family name of one you loaded */
+export type TextFont = string
+export const TextFonts: ReadonlyArray<string> = ["Geist", "Geist Mono", "Serif", "System"]
 export const TextWeights: ReadonlyArray<readonly [number, string]> = [[300, "Light"], [400, "Regular"], [600, "Semibold"], [800, "Bold"]]
 export const DefaultText: Readonly<TextSpec> = {
     content: "Your text", font: "Geist", weight: 600, color: "#ffffff", align: "center", italic: false,
     shadow: 0, glow: 0, outline: 0, outlineColor: "#000000"
 }
 
-const family = (font: TextFont): string => ({
+const BuiltIn: Record<string, string> = {
     "Geist": "Geist, sans-serif",
     "Geist Mono": "\"Geist Mono\", monospace",
     "Serif": "Georgia, \"Times New Roman\", serif",
     "System": "system-ui, sans-serif"
-})[font]
+}
+const family = (font: TextFont): string => BuiltIn[font] ?? `"${font.replace(/"/g, "")}", Geist, sans-serif`
 
 const unit = (value: unknown): number => typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0
 
@@ -34,7 +36,7 @@ export const sanitizeText = (input: unknown): TextSpec | null => {
     const record = input as Record<string, unknown>
     return {
         content: typeof record.content === "string" ? record.content.slice(0, 2000) : DefaultText.content,
-        font: TextFonts.includes(record.font as TextFont) ? record.font as TextFont : DefaultText.font,
+        font: typeof record.font === "string" && record.font.trim() !== "" ? record.font.slice(0, 60) : DefaultText.font,
         weight: TextWeights.some(([weight]) => weight === record.weight) ? record.weight as number : DefaultText.weight,
         color: typeof record.color === "string" && /^#[0-9a-f]{6}$/i.test(record.color) ? record.color : DefaultText.color,
         align: record.align === "left" || record.align === "right" ? record.align : "center",

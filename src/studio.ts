@@ -11,6 +11,7 @@ import {GifLongSide, GifWriter} from "@/gif"
 import {Defaults, NumberKey, NumberKeys, OverlayCount, overlayKey, Params, sanitize, shaken, Values} from "@/params"
 import {drawText, renderText, sanitizeText, TextSpec} from "@/text"
 import {modulate, Modulator, sanitizeModulators} from "@/modulate"
+import {Fonts} from "@/fonts"
 import {MediaStore, StoredFile} from "@/storage"
 import {Placement, Renderer, Slot, RevealDirection, RevealDirections} from "@/renderer"
 
@@ -855,6 +856,13 @@ export class Studio {
             await this.loadAudio(file)
         } else if (file.type === "application/json" || /\.json$/i.test(file.name)) {
             await this.openProject(file)
+        } else if (Fonts.isFile(file)) {
+            try {
+                const family = await Fonts.add(file)
+                this.showMessage(`${family} loaded. Pick it in a text layer's font menu.`)
+            } catch (_) {
+                this.showMessage("That file could not be loaded as a font. Use TTF, OTF, WOFF or WOFF2.")
+            }
         } else {
             await this.loadFile(behind ? "background" : "plugin", file)
         }
@@ -923,6 +931,7 @@ export class Studio {
 
     /** Brings back the pictures and music of the last visit, or the example picture. */
     async restoreSession(): Promise<void> {
+        await Fonts.restore()
         const [plugin, background, audio] = await Promise.all(
             [MediaStore.load("plugin"), MediaStore.load("background"), MediaStore.load("audio")])
         if (plugin !== null) {
