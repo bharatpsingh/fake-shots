@@ -9,11 +9,11 @@ import "dialkit/vanilla/styles.css"
 export const startTuning = (): void => {
     createDialRoot({position: "bottom-left"})
     const dial = createDialKit("Inspector", {
-        inspectorWidth: [340, 280, 480, 4],
-        sliderGap: [2, 0, 16, 1],
-        nameRow: [22, 16, 32, 1],
+        inspectorWidth: [480, 280, 560, 4],
+        sliderGap: [7, 0, 16, 1],
+        nameRow: [21, 16, 32, 1],
         trackRow: [18, 12, 28, 1],
-        renderBarBottom: [14, 0, 64, 1],
+        renderBarBottom: [17, 0, 64, 1],
         timecodeSize: [15, 11, 22, 0.5]
     }, {id: "guimesh-inspector", persist: true})
     const style = document.documentElement.style
