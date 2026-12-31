@@ -2,7 +2,7 @@ import {Lifecycle} from "@opendaw/lib-std"
 import {Html} from "@opendaw/lib-dom"
 import {createElement} from "@opendaw/lib-jsx"
 import {Capture} from "@/capture"
-import {lookOnly, OverlayCount, SliderGroups} from "@/params"
+import {Defaults, lookOnly, NumberKey, OverlayCount, SliderGroups, Values} from "@/params"
 import {Placement} from "@/renderer"
 import {Studio} from "@/studio"
 import {Slot} from "@/renderer"
@@ -419,11 +419,22 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
     const title: HTMLElement = <h2 className="inspector-title"/>
     const about: HTMLElement = <p className="inspector-about"/>
     const count: HTMLElement = <span className="chip"/>
+    // back to neutral for this panel's settings; keys stay, Ctrl + Z undoes it
+    const reset: HTMLButtonElement = (
+        <button className="quiet reset" title="Set this panel back to its neutral values. Keys stay, Ctrl + Z undoes it" onclick={() => {
+            const panel = Panels.find(entry => entry.name === current)
+            if (panel === undefined) {return}
+            const values: Partial<Values> = {}
+            for (const key of panel.channels) {(values as Record<string, number>)[key] = Defaults[key as NumberKey]}
+            params.update(values)
+            studio.showMessage(`${panel.name} reset.`)
+        }}>Reset</button>
+    )
     const scroll: HTMLElement = <div className="scroll"/>
     const inspector: HTMLElement = (
         <aside className="inspector" aria-label="Inspector">
             <header>
-                <div className="inspector-head">{title}{count}</div>
+                <div className="inspector-head">{title}{count}{reset}</div>
                 {about}
             </header>
             {scroll}
@@ -476,6 +487,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
         scroll.append(bodies[panel.name])
         scroll.scrollTop = 0
         title.textContent = panel.name
+        reset.hidden = panel.channels.length === 0
         about.textContent = panel.about
         railButtons.forEach(({panel: entry, button}) => {
             button.classList.toggle("on", entry.name === panel.name)

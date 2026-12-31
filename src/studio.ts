@@ -895,13 +895,13 @@ export class Studio {
 
     // --- output
 
-    async savePng(longSide: int): Promise<void> {
+    async savePng(longSide: int, ratio: number = 0): Promise<void> {
         const renderer = this.renderer
         if (renderer === null || !renderer.hasImage || this.#isBusy) {return}
         this.setSpeed(0)
         this.#setBusy(true)
         try {
-            this.#resizeForOutput(renderer, longSide, false)
+            this.#resizeForOutput(renderer, longSide, false, ratio)
             renderer.restart()
             let blob: Nullable<Blob> = null
             for (let pass = 1; pass <= Renderer.Passes; pass++) {
@@ -932,7 +932,7 @@ export class Studio {
      * Renders the play range frame by frame, as an H.264 MP4 or as numbered PNG files in a folder.
      * The lens passes of a frame spread over the shutter time, which blurs what moves, like a film camera.
      */
-    async exportVideo(longSide: int, format: VideoFormat, passes: int, shutter: number = 0): Promise<void> {
+    async exportVideo(longSide: int, format: VideoFormat, passes: int, shutter: number = 0, bitrate: number = 0, ratio: number = 0): Promise<void> {
         const renderer = this.renderer
         if (renderer === null || !renderer.hasImage || this.#isBusy) {return}
         if (this.#recording !== null) {
@@ -962,7 +962,7 @@ export class Studio {
         const started = performance.now()
         let encoder: Nullable<VideoEncoder> = null
         try {
-            const [width, height] = this.#resizeForOutput(renderer, longSide, true)
+            const [width, height] = this.#resizeForOutput(renderer, longSide, true, ratio)
             const {fps, frameCount, start} = animation
             let writer: Nullable<Mp4Writer | WebmWriter> = null
             let failure: Nullable<Error> = null
@@ -980,10 +980,10 @@ export class Studio {
             let note = ""
             if (format !== "png") {
                 // H.264 in MP4 opens everywhere, WebM with VP9 is the fallback that every Chromium browser can encode
-                let config = format === "mp4" ? await Studio.#encoderConfig(width, height, fps) : null
+                let config = format === "mp4" ? await Studio.#encoderConfig(width, height, fps, bitrate) : null
                 let container: "mp4" | "webm" = "mp4"
                 if (config === null) {
-                    config = await Studio.#webmConfig(width, height, fps)
+                    config = await Studio.#webmConfig(width, height, fps, bitrate)
                     container = "webm"
                     if (format === "mp4" && config !== null) {
                         note = " This browser cannot encode H.264, so it is a WebM video (VP9). For Premiere or Final Cut use Chrome or Edge, or a PNG sequence."
@@ -1102,8 +1102,9 @@ export class Studio {
     }
 
     /** Sizes the canvas for output with the current picture ratio, H.264 needs even sides. */
-    #resizeForOutput(renderer: Renderer, longSide: int, even: boolean): [int, int] {
-        const ratio = renderer.width / renderer.height
+    /** A ratio above zero gives the exact frame asked for, zero keeps the picture's current one */
+    #resizeForOutput(renderer: Renderer, longSide: int, even: boolean, exact: number = 0): [int, int] {
+        const ratio = exact > 0 ? exact : renderer.width / renderer.height
         const round = (value: number) => even ? Math.max(2, Math.round(value / 2) * 2) : Math.round(value)
         const width = ratio >= 1 ? longSide : round(longSide * ratio)
         const height = ratio >= 1 ? round(longSide / ratio) : longSide
@@ -1111,10 +1112,11 @@ export class Studio {
         return [width, height]
     }
 
-    static async #encoderConfig(width: int, height: int, fps: int): Promise<Nullable<VideoEncoderConfig>> {
+    /** bitrate in bits per second, zero picks one from the size */
+    static async #encoderConfig(width: int, height: int, fps: int, chosen: number = 0): Promise<Nullable<VideoEncoderConfig>> {
         if (typeof VideoEncoder === "undefined") {return null}
         // about 0.15 bits per pixel, generous for grain and soft gradients
-        const bitrate = Math.round(Math.min(80e6, Math.max(8e6, width * height * fps * 0.15)))
+        const bitrate = chosen > 0 ? Math.round(chosen) : Math.round(Math.min(80e6, Math.max(8e6, width * height * fps * 0.15)))
         // High, Main and Baseline profile, from level 5.2 down, on the graphics card first and then in software
         const codecs = ["avc1.640034", "avc1.640033", "avc1.640032", "avc1.64002A", "avc1.640028",
             "avc1.4D0034", "avc1.4D0033", "avc1.4D002A", "avc1.42E034", "avc1.42E033", "avc1.42E02A", "avc1.42001F"]
@@ -1132,9 +1134,9 @@ export class Studio {
         return null
     }
 
-    static async #webmConfig(width: int, height: int, fps: int): Promise<Nullable<VideoEncoderConfig>> {
+    static async #webmConfig(width: int, height: int, fps: int, chosen: number = 0): Promise<Nullable<VideoEncoderConfig>> {
         if (typeof VideoEncoder === "undefined") {return null}
-        const bitrate = Math.round(Math.min(80e6, Math.max(8e6, width * height * fps * 0.12)))
+        const bitrate = chosen > 0 ? Math.round(chosen) : Math.round(Math.min(80e6, Math.max(8e6, width * height * fps * 0.12)))
         for (const codec of ["vp09.00.51.08", "vp09.00.41.08", "vp09.00.31.08", "vp8"]) {
             const config: VideoEncoderConfig = {codec, width, height, bitrate, framerate: fps, latencyMode: "quality"}
             try {

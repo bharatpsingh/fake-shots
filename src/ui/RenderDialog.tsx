@@ -1,10 +1,11 @@
 import {Lifecycle} from "@opendaw/lib-std"
 import {createElement} from "@opendaw/lib-jsx"
+import {FrameRates} from "@/animation"
 import {Studio, VideoFormat} from "@/studio"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
 
-/** Where the clip is going, with the frame and size that place wants. */
+/** Where the clip is going, with the frame and size that place wants. The custom one takes any width and height. */
 type Target = Readonly<{ id: string, name: string, detail: string, ratio: number, longSide: number }>
 
 export const Targets: ReadonlyArray<Target> = [
@@ -15,36 +16,53 @@ export const Targets: ReadonlyArray<Target> = [
     {id: "hd", name: "Full HD", detail: "16:9 · 1920 × 1080", ratio: 16 / 9, longSide: 1920},
     {id: "product", name: "Product page", detail: "16:10 · 2880 × 1800", ratio: 16 / 10, longSide: 2880},
     {id: "banner", name: "Banner", detail: "21:9 · 2560 × 1097", ratio: 21 / 9, longSide: 2560},
-    {id: "window", name: "As the viewport", detail: "Free frame · 3840 long side", ratio: 0, longSide: 3840}
+    {id: "custom", name: "Custom size", detail: "Any width and height", ratio: -1, longSide: -1}
 ]
 const Qualities: ReadonlyArray<readonly [string, number, string]> = [
-    ["Draft", 8, "Fast preview"], ["Good", 24, "Clean for social"], ["Best", 48, "Final delivery"]
+    ["Draft", 8, "8 lens samples a frame, fast preview"], ["Good", 24, "24 samples, clean for social"], ["Best", 48, "48 samples, final delivery"]
 ]
 const Shutters: ReadonlyArray<readonly [string, number]> = [["Off", 0], ["90°", 90], ["180°", 180], ["270°", 270], ["360°", 360]]
 const Storage = "guimeshRender"
 
-/** The render dialog: pick where the clip goes, the format and quality, then render with a live progress bar. */
+type Settings = {
+    target: string, format: VideoFormat, passes: number, shutter: number,
+    width: number, height: number, bitrate: number
+}
+
+const even = (value: number) => Math.max(16, Math.min(7680, Math.round(value / 2) * 2))
+
+/** The render dialog: destination or any custom size, format, frame rate, samples, shutter and bitrate, with live progress. */
 export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studio }) => {
-    let settings = {target: "youtube", format: "mp4" as VideoFormat, passes: 24, shutter: 180}
+    let settings: Settings = {target: "youtube", format: "mp4", passes: 24, shutter: 180, width: 1920, height: 1080, bitrate: 0}
     try {settings = {...settings, ...JSON.parse(localStorage.getItem(Storage) ?? "{}")}} catch (_) {/* optional */}
     const save = () => {
         try {localStorage.setItem(Storage, JSON.stringify(settings))} catch (_) {/* optional */}
         update()
     }
     const target = () => Targets.find(entry => entry.id === settings.target) ?? Targets[3]
+    /** The frame ratio and the long side the render will use */
+    const frame = (): [number, number] => {
+        const entry = target()
+        if (entry.id === "custom") {return [settings.width / settings.height, Math.max(settings.width, settings.height)]}
+        return [entry.ratio, entry.longSide]
+    }
+    const applyFrame = () => {
+        const [ratio] = frame()
+        if (Math.abs(studio.ratio - ratio) > 1e-6) {studio.ratio = ratio}
+    }
 
     const targetCards = Targets.map(entry => {
         const shape: HTMLElement = <span className="target-shape"/>
-        const width = entry.ratio === 0 ? 30 : entry.ratio >= 1 ? 30 : Math.round(30 * entry.ratio)
-        const height = entry.ratio === 0 ? 20 : entry.ratio >= 1 ? Math.round(30 / entry.ratio) : 30
+        const width = entry.ratio < 0 ? 26 : entry.ratio >= 1 ? 30 : Math.round(30 * entry.ratio)
+        const height = entry.ratio < 0 ? 20 : entry.ratio >= 1 ? Math.round(30 / entry.ratio) : 30
         shape.style.width = `${width}px`
         shape.style.height = `${height}px`
-        if (entry.ratio === 0) {shape.classList.add("free")}
+        if (entry.ratio < 0) {shape.classList.add("free")}
         const card: HTMLButtonElement = (
             <button className="target" onclick={() => {
                 settings.target = entry.id
-                studio.ratio = entry.ratio
                 save()
+                applyFrame()
             }}>
                 <span className="target-frame">{shape}</span>
                 <span className="target-text"><strong>{entry.name}</strong><span>{entry.detail}</span></span>
@@ -52,6 +70,28 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
         )
         return {entry, card}
     })
+    const number = (label: string, min: number, max: number, step: number, get: () => number, set: (value: number) => void,
+                    unit = "", placeholder = "") => {
+        const input: HTMLInputElement = (
+            <input type="number" min={String(min)} max={String(max)} step={String(step)} aria-label={label} placeholder={placeholder}
+                   onchange={() => {
+                       if (Number.isFinite(input.valueAsNumber)) {set(Math.min(max, Math.max(min, input.valueAsNumber)))} else {set(0)}
+                       save()
+                   }}/>
+        )
+        const element: HTMLElement = <label className="field"><span>{label}</span>{input}{unit !== "" && <em>{unit}</em>}</label>
+        return {element, update: () => {if (document.activeElement !== input) {input.value = get() === 0 && placeholder !== "" ? "" : String(get())}}}
+    }
+    const width = number("Width", 16, 7680, 2, () => settings.width, value => settings.width = even(value), "px")
+    const height = number("Height", 16, 7680, 2, () => settings.height, value => settings.height = even(value), "px")
+    const swap: HTMLButtonElement = (
+        <button className="quiet" title="Swap width and height" onclick={() => {
+            [settings.width, settings.height] = [settings.height, settings.width]
+            save()
+            applyFrame()
+        }}>Swap</button>
+    )
+    const custom: HTMLElement = <div className="custom-size">{width.element}<span className="times">×</span>{height.element}{swap}</div>
     const segmented = <T extends string | number>(values: ReadonlyArray<readonly [string, T, string?]>, get: () => T, set: (value: T) => void) => {
         const buttons = values.map(([label, value, hint]) => {
             const button: HTMLButtonElement = <button className="segment" title={hint ?? label} onclick={() => {
@@ -68,29 +108,35 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
     const format = segmented<VideoFormat>([["MP4", "mp4", "H.264 with AAC, opens everywhere"], ["WebM", "webm", "VP9 with Opus"],
         ["PNG sequence", "png", "Numbered frames in a folder, for editors"]], () => settings.format, value => settings.format = value)
     const quality = segmented<number>(Qualities, () => settings.passes, value => settings.passes = value)
+    const samples = number("Samples", 1, 256, 1, () => settings.passes, value => settings.passes = Math.round(value))
     const shutter = segmented<number>(Shutters, () => settings.shutter, value => settings.shutter = value)
+    const angle = number("Angle", 0, 720, 1, () => settings.shutter, value => settings.shutter = Math.round(value), "°")
+    const fps: HTMLSelectElement = (
+        <select aria-label="Frame rate" onchange={() => studio.animation.fps = Number(fps.value)}>
+            {FrameRates.map(rate => <option value={String(rate)}>{`${rate} fps`}</option>)}
+        </select>
+    )
+    const bitrate = number("Bitrate", 0, 200, 1, () => settings.bitrate, value => settings.bitrate = value, "Mbit/s", "Auto")
+    const name: HTMLInputElement = (
+        <input type="text" aria-label="File name" spellcheck={false} onchange={() => studio.projectName = name.value}/>
+    )
 
     const summary: HTMLElement = <p className="render-summary"/>
     const bar: HTMLElement = <span className="progress-fill"/>
     const progress: HTMLElement = <div className="progress">{bar}</div>
     progress.hidden = true
     const status: HTMLElement = <p className="render-status"/>
-    // the frame of the chosen destination always wins, whatever the viewport was set to since
-    const applyFrame = () => {
-        const entry = target()
-        if (entry.ratio !== 0 && Math.abs(studio.ratio - entry.ratio) > 1e-6) {studio.ratio = entry.ratio}
-    }
     const still: HTMLButtonElement = (
         <button onclick={() => {
             applyFrame()
-            studio.savePng(target().longSide)
+            studio.savePng(frame()[1], frame()[0])
         }}>Save still PNG</button>
     )
     const render: HTMLButtonElement = (
         <button className="cta" onclick={() => {
             if (studio.isExporting) {return studio.cancelExport()}
             applyFrame()
-            studio.exportVideo(target().longSide, settings.format, settings.passes, settings.shutter)
+            studio.exportVideo(frame()[1], settings.format, settings.passes, settings.shutter, settings.bitrate * 1e6, frame()[0])
         }}>
             <Icon name="render" size={16}/><span>Render video</span>
         </button>
@@ -103,15 +149,18 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
             <header>
                 <div>
                     <h2>Render</h2>
-                    <p>Pick where the clip goes. The viewport switches to that frame, so what you see is what you get.</p>
+                    <p>Pick where the clip goes or type any size. The viewport switches to that frame.</p>
                 </div>
                 {close}
             </header>
             <div className="target-grid">{targetCards.map(({card}) => card)}</div>
+            {custom}
             <div className="render-options">
-                <label><span>Format</span>{format.element}</label>
-                <label><span>Quality</span>{quality.element}</label>
-                <label><span>Motion blur</span>{shutter.element}</label>
+                <div className="option"><span>Format</span>{format.element}</div>
+                <div className="option"><span>Quality</span><div className="option-row">{quality.element}{samples.element}</div></div>
+                <div className="option"><span>Motion blur</span><div className="option-row">{shutter.element}{angle.element}</div></div>
+                <div className="option"><span>Video</span><div className="option-row">{fps}{bitrate.element}</div></div>
+                <div className="option"><span>File name</span><div className="option-row">{name}<em className="ext"/></div></div>
             </div>
             {summary}
             {progress}
@@ -129,21 +178,23 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
     const update = () => {
         const entry = target()
         targetCards.forEach(({entry: card, card: element}) => element.classList.toggle("on", card.id === entry.id))
-        format.update()
-        quality.update()
-        shutter.update()
+        custom.hidden = entry.id !== "custom"
+        ;[format, quality, shutter, width, height, samples, angle, bitrate].forEach(control => control.update())
+        fps.value = String(studio.animation.fps)
+        if (document.activeElement !== name) {name.value = studio.projectName}
+        dialog.querySelector(".ext")!.textContent = settings.format === "png" ? "-00000.png" : `.${settings.format}`
         const {animation} = studio
-        const ratio = entry.ratio === 0 ? (studio.renderer?.width ?? 16) / (studio.renderer?.height ?? 9) : entry.ratio
-        const even = (value: number) => Math.max(2, Math.round(value / 2) * 2)
-        const width = ratio >= 1 ? entry.longSide : even(entry.longSide * ratio)
-        const height = ratio >= 1 ? even(entry.longSide / ratio) : entry.longSide
+        const [ratioSetting, longSide] = frame()
+        const ratio = ratioSetting === 0 ? (studio.renderer?.width ?? 16) / (studio.renderer?.height ?? 9) : ratioSetting
+        const w = ratio >= 1 ? longSide : even(longSide * ratio)
+        const h = ratio >= 1 ? even(longSide / ratio) : longSide
         const frames = animation.frameCount
         const seconds = frames / animation.fps
         const audio = studio.audio !== null && !studio.audioSettings.muted
-        summary.innerHTML = ""
-        summary.append(
-            ...[`${width} × ${height}`, `${frames} frames`, `${seconds.toFixed(2)} s @ ${animation.fps} fps`,
-                settings.format === "png" ? "PNG + WAV" : settings.format === "mp4" ? `H.264${audio ? " + AAC" : ""}` : `VP9${audio ? " + Opus" : ""}`,
+        const rate = settings.bitrate > 0 ? `${settings.bitrate} Mbit/s` : "auto bitrate"
+        summary.replaceChildren(
+            ...[`${w} × ${h}`, `${frames} frames`, `${seconds.toFixed(2)} s at ${animation.fps} fps`, `${settings.passes} samples`,
+                settings.format === "png" ? "PNG + WAV" : settings.format === "mp4" ? `H.264${audio ? " + AAC" : ""}, ${rate}` : `VP9${audio ? " + Opus" : ""}, ${rate}`,
                 settings.shutter > 0 ? `${settings.shutter}° shutter` : "No motion blur"]
                 .map(text => <span>{text}</span>))
         render.querySelector("span")!.textContent = studio.isExporting ? "Cancel render" : settings.format === "png" ? "Render frames" : "Render video"
@@ -167,12 +218,13 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
     const open = () => {
         if (dialog.open) {return}
         // follow the frame chosen in the viewport: keep the destination if it matches, else pick the one that does
-        if (Math.abs(target().ratio - studio.ratio) > 1e-6) {
+        if (Math.abs(frame()[0] - studio.ratio) > 1e-6 && studio.ratio > 0) {
             const match = Targets.find(entry => Math.abs(entry.ratio - studio.ratio) < 1e-6)
-            if (match !== undefined) {
-                settings.target = match.id
-                save()
+            settings.target = match?.id ?? "custom"
+            if (match === undefined) {
+                settings.width = even(settings.height * studio.ratio)
             }
+            save()
         }
         status.textContent = ""
         update()
@@ -181,13 +233,16 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
     }
     Actions.add(
         {id: "render", label: "Render video…", group: "Export", shortcut: "Ctrl E", run: open},
-        {id: "still", label: "Save still PNG", group: "Export", keywords: "image screenshot", run: () => studio.savePng(target().longSide)},
-        ...Targets.map(entry => ({
+        {id: "still", label: "Save still PNG", group: "Export", keywords: "image screenshot", run: () => {
+            applyFrame()
+            studio.savePng(frame()[1], frame()[0])
+        }},
+        ...Targets.filter(entry => entry.id !== "custom").map(entry => ({
             id: `target-${entry.id}`, label: `Frame for ${entry.name}`, group: "Export", keywords: entry.detail.toLowerCase(),
             run: () => {
                 settings.target = entry.id
-                studio.ratio = entry.ratio
                 save()
+                applyFrame()
             }
         }))
     )

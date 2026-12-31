@@ -438,7 +438,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             const labelWidth = context.measureText(label).width + 10
             context.fillStyle = Accent
             context.beginPath()
-            context.roundRect(x - labelWidth / 2, 3, labelWidth, 18, 4)
+            context.rect(x - labelWidth / 2, 3, labelWidth, 18)
             context.fill()
             context.fillStyle = "#121212"
             context.textAlign = "center"
@@ -452,7 +452,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 Gutter + 8, h - 10)
         } else if (animation.isEmpty) {
             context.fillStyle = "#8a8a8e"
-            context.fillText("No keys yet. Click a ◆ next to a slider, turn on Auto-key, press I to key everything, or pick a Motion preset.",
+            context.fillText("No keys yet. Click the ◆ next to any setting to animate it.",
                 Gutter + 12, mode === "dope" ? rowY(list.length) + RowHeight / 2 + 4 : Ruler + 34)
         }
     }
@@ -653,7 +653,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         if (x1 <= x0) {return}
         context.fillStyle = settings.muted ? "#2a2a2d" : "#1b2a3d"
         context.beginPath()
-        context.roundRect(x0, y + 2, x1 - x0, RowHeight - 4, 4)
+        context.rect(x0, y + 2, x1 - x0, RowHeight - 4)
         context.fill()
         context.fillStyle = settings.muted ? "#5c5c61" : "#7ab8ff"
         const middle = y + RowHeight / 2

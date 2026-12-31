@@ -42,7 +42,7 @@ export const Icon = ({name, size = 20}: { name: keyof typeof paths | string, siz
     svg.setAttribute("height", String(size))
     svg.setAttribute("fill", "none")
     svg.setAttribute("stroke", "currentColor")
-    svg.setAttribute("stroke-width", "1.6")
+    svg.setAttribute("stroke-width", "1.75")
     svg.setAttribute("stroke-linecap", "round")
     svg.setAttribute("stroke-linejoin", "round")
     svg.setAttribute("aria-hidden", "true")
