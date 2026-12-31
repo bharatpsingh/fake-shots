@@ -116,6 +116,25 @@ export const Presets: ReadonlyArray<Partial<Values>> = [
     }
 ]
 
+/** The channels of the dope sheet, in the order and groups of the controls, plus position and focus. */
+export const ChannelGroups: ReadonlyArray<Readonly<{ name: string, channels: ReadonlyArray<readonly [NumberKey, string]> }>> =
+    SliderGroups.map(({name, sliders}) => ({
+        name,
+        channels: [
+            ...sliders.map(({key, label}) => [key, label] as const),
+            ...(name === "Camera" ? [["x", "Pan X"], ["y", "Pan Y"]] as const : []),
+            ...(name === "Lens" ? [["fx", "Focus X"], ["fy", "Focus Y"]] as const : [])
+        ]
+    }))
+
+export const channelLabel = (key: NumberKey): string => {
+    for (const {name, channels} of ChannelGroups) {
+        const found = channels.find(([channel]) => channel === key)
+        if (found !== undefined) {return `${name} · ${found[1]}`}
+    }
+    return key
+}
+
 export const clampZoom = (value: number): number => clamp(value, 0.8, 6)
 export const clampAngle = (value: number): number => clamp(value, -65, 65)
 
@@ -136,6 +155,8 @@ export class Params {
         clearTimeout(this.#saveTimeout)
         this.#saveTimeout = setTimeout(() => this.#save(), 300)
     }
+
+    subscribe(observer: Observer<Readonly<Values>>): Subscription {return this.#notifier.subscribe(observer)}
 
     catchupAndSubscribe(observer: Observer<Readonly<Values>>): Subscription {
         observer(this.#values)

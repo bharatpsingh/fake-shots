@@ -1,13 +1,21 @@
-import {int, Notifier, Nullable, Observer, Subscription} from "@opendaw/lib-std"
+import {clamp, int, Notifier, Nullable, Observer, Subscription} from "@opendaw/lib-std"
+import {Animation, Preset} from "@/animation"
 import {Capture} from "@/capture"
+import {History} from "@/history"
 import {Looks} from "@/looks"
-import {Media} from "@/media"
+import {DefaultTiming, LayerTiming, Media, sanitizeTiming} from "@/media"
 import {Mp4Writer} from "@/mp4"
-import {Params, sameValues} from "@/params"
+import {NumberKey, NumberKeys, Params, Values} from "@/params"
 import {Renderer, Slot} from "@/renderer"
-import {Timeline} from "@/timeline"
 
 export type VideoFormat = "mp4" | "png"
+
+/** One-click camera moves, written as keys from the playhead to the end of the play range. */
+export type Motion = "pushIn" | "pullOut" | "orbit" | "rackFocus" | "parallax" | "lightSweep" | "tiltReveal"
+export const Motions: ReadonlyArray<readonly [Motion, string]> = [
+    ["pushIn", "Push in"], ["pullOut", "Pull out"], ["orbit", "Orbit"], ["rackFocus", "Rack focus"],
+    ["parallax", "Parallax slide"], ["lightSweep", "Light sweep"], ["tiltReveal", "Tilt reveal"]
+]
 
 const ProjectType = "fake-shots-project"
 
@@ -19,28 +27,172 @@ type WritableHandle = FileSystemFileHandle & {
 /** What the stage and the controls share: the look, the layers, the timeline and what is going on. */
 export class Studio {
     readonly params = new Params()
-    readonly timeline = new Timeline()
+    readonly animation = new Animation()
     readonly looks = new Looks()
+    readonly history: History
 
     readonly #message = new Notifier<string>()
     readonly #busy = new Notifier<boolean>()
     readonly #layout = new Notifier<number>()
     readonly #layers = new Notifier<this>()
     readonly #media: Record<Slot, Nullable<Media>> = {plugin: null, background: null}
+    readonly #timing: Record<Slot, LayerTiming> = {plugin: {...DefaultTiming}, background: {...DefaultTiming}}
+    readonly #state = new Notifier<this>()
 
     #isBusy: boolean = false
     #isExporting: boolean = false
     #cancelled: boolean = false
     #ratio: number = 0
     #lastTick: number = 0
+    #speed: number = 0
+    #loop: boolean = true
+    #autoKey: boolean = false
+    #applying: boolean = false
+    #previous: Values
 
     constructor(readonly canvas: HTMLCanvasElement, readonly renderer: Nullable<Renderer>) {
+        this.#previous = {...this.params.values}
+        this.history = new History(
+            () => JSON.stringify({values: this.params.values, animation: this.animation.toJSON(), timing: this.#timing}),
+            snapshot => this.#restore(JSON.parse(snapshot)))
         this.params.catchupAndSubscribe(() => renderer?.restart())
+        this.params.subscribe(values => this.#onParams(values))
         // moving the playhead shows the animated look, edits in between stay until the next move
-        this.timeline.subscribeTime(time => this.#applyTimeline(time))
-        this.timeline.subscribeChanges(() => {
-            if (!this.timeline.playing) {this.#applyTimeline(this.timeline.time)}
+        this.animation.subscribeTime(time => this.#apply(time))
+        this.animation.subscribeChanges(() => {
+            if (!this.playing) {this.#apply(this.animation.time)}
+            this.history.touch()
+            this.#state.notify(this)
         })
+    }
+
+    // --- playback
+
+    get playing(): boolean {return this.#speed !== 0}
+    /** Playback speed, negative plays backwards, zero is stopped. */
+    get speed(): number {return this.#speed}
+    get loop(): boolean {return this.#loop}
+    set loop(value: boolean) {
+        this.#loop = value
+        this.#state.notify(this)
+    }
+    get autoKey(): boolean {return this.#autoKey}
+    set autoKey(value: boolean) {
+        this.#autoKey = value
+        this.#state.notify(this)
+    }
+
+    subscribeState(observer: Observer<this>): Subscription {return this.#state.subscribe(observer)}
+
+    setSpeed(speed: number): void {
+        const {animation} = this
+        if (speed > 0 && animation.time >= animation.end - 1e-6) {animation.time = animation.start}
+        if (speed < 0 && animation.time <= animation.start + 1e-6) {animation.time = animation.end}
+        this.#speed = speed
+        this.#lastTick = performance.now()
+        if (speed === 0) {this.#apply(animation.time)}
+        this.#state.notify(this)
+    }
+
+    togglePlay(): void {this.setSpeed(this.playing ? 0 : 1)}
+
+    /** J/K/L: each press of J or L doubles the speed in its direction, K stops. */
+    shuttle(direction: -1 | 0 | 1): void {
+        if (direction === 0) {return this.setSpeed(0)}
+        const speed = this.#speed
+        this.setSpeed(Math.sign(speed) === direction ? clamp(speed * 2, -8, 8) : direction)
+    }
+
+    // --- keys
+
+    /** Keys every number of the look at the playhead. */
+    keyAll(): void {
+        const values = this.params.values
+        this.animation.setKeys(NumberKeys.map(key => [key, values[key]] as const), this.animation.time)
+    }
+
+    /** Keys the given numbers, or removes their keys if they all have one at the playhead. */
+    toggleKeys(channels: ReadonlyArray<NumberKey>): void {
+        const {animation, params} = this
+        const time = animation.time
+        const existing = channels.map(channel => animation.keyAt(channel, time))
+        if (existing.every(key => key !== null)) {
+            animation.removeKeys(new Set(existing.map(key => key!.id)))
+        } else {
+            animation.setKeys(channels.map(channel => [channel, params.values[channel]] as const), time)
+        }
+    }
+
+    /** True if a number differs from what its keys say at the playhead, so keying it would change something. */
+    isChanged(channel: NumberKey): boolean {
+        const value = this.animation.valueAt(channel, this.animation.time)
+        return value !== null && Math.abs(value - this.params.values[channel]) > 1e-6
+    }
+
+    get hasUnkeyedChanges(): boolean {return this.animation.animatedKeys.some(channel => this.isChanged(channel))}
+
+    applyMotion(motion: Motion): void {
+        const {animation, params} = this
+        const values = params.values
+        let from = animation.snap(animation.time)
+        const to = animation.end
+        if (to - from < 0.5) {from = animation.start}
+        const moves: Array<readonly [NumberKey, number, number]> = []
+        const angle = (value: number) => clamp(value, -65, 65)
+        switch (motion) {
+            case "pushIn":
+                moves.push(["zoom", values.zoom, clamp(values.zoom * 1.5, 0.8, 6)])
+                break
+            case "pullOut":
+                moves.push(["zoom", clamp(values.zoom * 1.5, 0.8, 6), values.zoom])
+                break
+            case "orbit":
+                moves.push(["yaw", angle(values.yaw - 18), angle(values.yaw + 18)])
+                break
+            case "rackFocus": {
+                const target = values.fx < 0.5 ? values.fx + 0.4 : values.fx - 0.4
+                moves.push(["fx", values.fx, target], ["fy", values.fy, values.fy])
+                break
+            }
+            case "parallax":
+                moves.push(["x", values.x - 0.08, values.x + 0.08], ["yaw", angle(values.yaw - 6), angle(values.yaw + 6)])
+                if (values.bgPar < 0.6) {params.update({bgPar: 0.6})}
+                break
+            case "lightSweep":
+                moves.push(["lx", -0.1, 1.1])
+                break
+            case "tiltReveal":
+                moves.push(["pitch", angle(values.pitch - 18), values.pitch], ["zoom", values.zoom * 0.85, values.zoom])
+                break
+        }
+        animation.setKeys(moves.map(([channel, start]) => [channel, start] as const), from)
+        animation.setKeys(moves.map(([channel, , end]) => [channel, end] as const), to)
+        const preset: Preset = motion === "rackFocus" ? "cubic" : motion === "lightSweep" || motion === "orbit" ? "sine" : "easeInOut"
+        const ids = new Set(moves.map(([channel]) => animation.keyAt(channel, from)?.id ?? -1))
+        animation.applyPreset(ids, preset)
+        animation.time = from
+        this.showMessage(`${Motions.find(([kind]) => kind === motion)?.[1]} keyed from ${from.toFixed(2)} s to ${to.toFixed(2)} s.`)
+    }
+
+    undo(): void {
+        if (!this.history.undo()) {this.showMessage("Nothing to undo.")}
+    }
+
+    redo(): void {
+        if (!this.history.redo()) {this.showMessage("Nothing to redo.")}
+    }
+
+    // --- layer timing
+
+    timing(slot: Slot): Readonly<LayerTiming> {return this.#timing[slot]}
+
+    setTiming(slot: Slot, timing: Partial<LayerTiming>): void {
+        this.#timing[slot] = sanitizeTiming({...this.#timing[slot], ...timing})
+        const media = this.#media[slot]
+        if (media !== null) {media.timing = this.#timing[slot]}
+        this.renderer?.restart()
+        this.history.touch()
+        this.#layers.notify(this)
     }
 
     get isBusy(): boolean {return this.#isBusy}
@@ -53,12 +205,6 @@ export class Studio {
     }
 
     media(slot: Slot): Nullable<Media> {return this.#media[slot]}
-
-    /** True if the look differs from what the keyframes say at the playhead, so "Set key" would change something. */
-    get hasUnkeyedChanges(): boolean {
-        const values = this.timeline.valuesAt(this.timeline.time)
-        return values !== null && !sameValues(values, this.params.values)
-    }
 
     subscribeMessage(observer: Observer<string>): Subscription {return this.#message.subscribe(observer)}
     subscribeBusy(observer: Observer<boolean>): Subscription {return this.#busy.subscribe(observer)}
@@ -73,18 +219,6 @@ export class Studio {
         this.#tick(renderer)
         if (!renderer.hasImage || renderer.isComplete) {return}
         renderer.render(this.params.values)
-    }
-
-    togglePlay(): void {
-        const {timeline} = this
-        if (!timeline.playing && timeline.time >= timeline.duration - 1e-6) {timeline.time = 0}
-        timeline.playing = !timeline.playing
-        this.#lastTick = performance.now()
-    }
-
-    setKey(): void {
-        const {timeline} = this
-        timeline.setKey(timeline.time, this.params.values)
     }
 
     // --- layers
@@ -135,13 +269,14 @@ export class Studio {
             const media = await create()
             this.#media[slot]?.dispose()
             this.#media[slot] = media
+            media.timing = this.#timing[slot]
             this.showMessage("")
             if (slot === "background" && this.params.values.fill) {
                 this.params.update({fill: false})
                 this.showMessage("“Always fill the frame” is off now, so the background shows around the picture.")
             }
-            if (media.isAnimated && this.timeline.keys.length === 0 && media.duration > this.timeline.duration) {
-                this.timeline.duration = Math.ceil(media.duration * 10) / 10
+            if (media.isAnimated && this.animation.isEmpty && media.duration > this.animation.duration) {
+                this.animation.duration = Math.ceil(media.duration * 10) / 10
             }
             this.#layers.notify(this)
         } catch (reason) {
@@ -152,31 +287,89 @@ export class Studio {
     }
 
     #tick(renderer: Renderer): void {
-        const {timeline} = this
+        const {animation} = this
         const now = performance.now()
-        if (timeline.playing) {
-            const next = timeline.time + Math.min(0.1, (now - this.#lastTick) / 1000)
-            timeline.time = next >= timeline.duration ? next % timeline.duration : next
+        if (this.playing) {
+            const {start, end} = animation
+            let next = animation.time + Math.min(0.1, (now - this.#lastTick) / 1000) * this.#speed
+            if (next > end || next < start) {
+                if (this.#loop) {
+                    const length = end - start
+                    next = start + ((next - start) % length + length) % length
+                } else {
+                    next = clamp(next, start, end)
+                    this.setSpeed(0)
+                }
+            }
+            animation.time = next
         }
         this.#lastTick = now
         for (const slot of ["plugin", "background"] as const) {
             const media = this.#media[slot]
             if (media === null) {continue}
-            const source = media.frame(timeline.time, timeline.playing)
+            const source = media.frame(animation.time, this.#speed === 1)
             if (source !== null) {renderer.setSource(slot, source, media.width, media.height)}
         }
     }
 
-    #applyTimeline(time: number): void {
-        const values = this.timeline.valuesAt(time)
-        if (values !== null && !sameValues(values, this.params.values)) {this.params.update(values)}
+    /** Shows the animated numbers at a time. */
+    #apply(time: number): void {
+        const {animation, params} = this
+        if (animation.isEmpty) {return}
+        const update: Partial<Values> = {}
+        let changed = false
+        for (const channel of animation.animatedKeys) {
+            const value = animation.valueAt(channel, time)
+            if (value !== null && Math.abs(value - params.values[channel]) > 1e-9) {
+                update[channel] = value
+                changed = true
+            }
+        }
+        if (!changed) {return}
+        this.#applying = true
+        try {
+            params.update(update)
+        } finally {
+            this.#applying = false
+        }
+    }
+
+    /** Changes made by hand: auto-key writes them as keys, and they become a step for undo. */
+    #onParams(values: Readonly<Values>): void {
+        const previous = this.#previous
+        this.#previous = {...values}
+        if (this.#applying) {return}
+        const changed = NumberKeys.filter(key => Math.abs(values[key] - previous[key]) > 1e-9)
+        if (this.#autoKey && changed.length > 0) {
+            this.animation.setKeys(changed.map(key => [key, values[key]] as const), this.animation.time)
+        }
+        this.history.touch()
+        this.#state.notify(this)
+    }
+
+    #restore(snapshot: { values: unknown, animation: unknown, timing?: unknown }): void {
+        this.#applying = true
+        try {
+            const timing = (snapshot.timing ?? {}) as Record<string, unknown>
+            for (const slot of ["plugin", "background"] as const) {
+                this.#timing[slot] = sanitizeTiming(timing[slot])
+                const media = this.#media[slot]
+                if (media !== null) {media.timing = this.#timing[slot]}
+            }
+            this.params.update(snapshot.values as Partial<Values>)
+            this.animation.load(snapshot.animation)
+        } finally {
+            this.#applying = false
+        }
+        this.#apply(this.animation.time)
+        this.#layers.notify(this)
     }
 
     // --- looks and projects
 
     projectFile(): Blob {
         return new Blob([JSON.stringify({
-            type: ProjectType, version: 1, values: this.params.values, timeline: this.timeline.toJSON()
+            type: ProjectType, version: 2, values: this.params.values, animation: this.animation.toJSON(), timing: this.#timing
         }, null, 2)], {type: "application/json"})
     }
 
@@ -185,9 +378,9 @@ export class Studio {
         try {
             const data = JSON.parse(await file.text())
             if (data?.type !== ProjectType) {throw new Error("not a project")}
-            this.timeline.playing = false
-            this.timeline.load(data.timeline)
-            if (this.timeline.keys.length === 0) {this.params.update(data.values)}
+            this.setSpeed(0)
+            this.#restore({values: data.values, animation: data.animation ?? data.timeline, timing: data.timing})
+            this.history.commit()
             this.showMessage("Project opened. Pictures and videos are not part of it, add them again if needed.")
         } catch (reason) {
             console.warn(reason)
@@ -200,7 +393,7 @@ export class Studio {
     async savePng(longSide: int): Promise<void> {
         const renderer = this.renderer
         if (renderer === null || !renderer.hasImage || this.#isBusy) {return}
-        this.timeline.playing = false
+        this.setSpeed(0)
         this.#setBusy(true)
         try {
             this.#resizeForOutput(renderer, longSide, false)
@@ -230,8 +423,11 @@ export class Studio {
 
     cancelExport(): void {this.#cancelled = true}
 
-    /** Renders the timeline frame by frame, as an H.264 MP4 or as numbered PNG files in a folder. */
-    async exportVideo(longSide: int, format: VideoFormat, passes: int): Promise<void> {
+    /**
+     * Renders the play range frame by frame, as an H.264 MP4 or as numbered PNG files in a folder.
+     * The lens passes of a frame spread over the shutter time, which blurs what moves, like a film camera.
+     */
+    async exportVideo(longSide: int, format: VideoFormat, passes: int, shutter: number = 0): Promise<void> {
         const renderer = this.renderer
         if (renderer === null || !renderer.hasImage || this.#isBusy) {return}
         let folder: Nullable<FileSystemDirectoryHandle> = null
@@ -248,9 +444,9 @@ export class Studio {
                 return
             }
         }
-        const {timeline} = this
-        timeline.playing = false
-        const restoreTime = timeline.time
+        const {animation} = this
+        this.setSpeed(0)
+        const restoreTime = animation.time
         this.#cancelled = false
         this.#isExporting = true
         this.#setBusy(true)
@@ -258,7 +454,7 @@ export class Studio {
         let encoder: Nullable<VideoEncoder> = null
         try {
             const [width, height] = this.#resizeForOutput(renderer, longSide, true)
-            const {fps, frameCount} = timeline
+            const {fps, frameCount, start} = animation
             let writer: Nullable<Mp4Writer> = null
             let failure: Nullable<Error> = null
             if (format === "mp4") {
@@ -275,8 +471,8 @@ export class Studio {
                 encoder.configure(config)
             }
             for (let index = 0; index < frameCount && !this.#cancelled; index++) {
-                const time = index / fps
-                const values = timeline.valuesAt(time) ?? this.params.values
+                const time = start + index / fps
+                const base = this.params.values
                 for (const slot of ["plugin", "background"] as const) {
                     const media = this.#media[slot]
                     if (media !== null) {renderer.setSource(slot, await media.frameAt(time), media.width, media.height)}
@@ -284,7 +480,9 @@ export class Studio {
                 renderer.restart()
                 let png: Nullable<Promise<Nullable<Blob>>> = null
                 for (let pass = 1; pass <= passes; pass++) {
-                    renderer.render(values, index + 1)
+                    // centred on the frame, half of a 180° shutter before and after it
+                    const offset = ((pass - 0.5) / passes - 0.5) * shutter / 360 / fps
+                    renderer.render(animation.valuesAt(base, time + offset), index + 1)
                     if (pass === passes) {
                         // captured in the same task as the draw call, the drawing buffer is not preserved
                         if (encoder !== null) {
@@ -336,8 +534,8 @@ export class Studio {
             this.#isExporting = false
             this.#setBusy(false)
             for (const media of Object.values(this.#media)) {media?.invalidate()}
-            timeline.time = restoreTime
-            this.#applyTimeline(restoreTime)
+            animation.time = restoreTime
+            this.#apply(restoreTime)
             this.#layout.notify(this.#ratio)
         }
     }

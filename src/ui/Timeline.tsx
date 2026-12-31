@@ -1,219 +1,1039 @@
-import {clamp, Lifecycle} from "@opendaw/lib-std"
-import {Events, Html} from "@opendaw/lib-dom"
+import {clamp, Lifecycle, Nullable} from "@opendaw/lib-std"
+import {Events} from "@opendaw/lib-dom"
 import {createElement} from "@opendaw/lib-jsx"
-import {Studio} from "@/studio"
-import {Ease, Eases, FrameRates} from "@/timeline"
+import {FrameRates, Key, Preset, Presets} from "@/animation"
+import {ChannelGroups, NumberKey} from "@/params"
+import {Motion, Motions, Studio} from "@/studio"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio }
 
-const clock = (seconds: number): string => {
-    const minutes = Math.floor(seconds / 60)
-    return `${minutes}:${(seconds - minutes * 60).toFixed(2).padStart(5, "0")}`
-}
+type Row =
+    | { kind: "summary" }
+    | { kind: "group", name: string, channels: ReadonlyArray<NumberKey> }
+    | { kind: "channel", channel: NumberKey, label: string, color: string }
+
+type Drag =
+    | { kind: "scrub" }
+    | { kind: "range", edge: "start" | "end" }
+    | { kind: "pan", x: number, start: number, end: number }
+    | { kind: "box", x: number, y: number, x2: number, y2: number, add: boolean }
+    | { kind: "move", x: number, y: number, originals: Map<number, Original>, modal: boolean }
+    | { kind: "scale", x: number, originals: Map<number, Original>, modal: boolean }
+    | { kind: "handle", channel: NumberKey, key: Key, side: "left" | "right" }
+
+type Original = { channel: NumberKey, time: number, value: number }
+
+const Gutter = 176
+const Ruler = 26
+const RowHeight = 22
+const Palette = ["#ff7a6b", "#8ef0b5", "#7ab8ff", "#f5c542", "#d58cff", "#5fe0e0", "#ffa94d", "#b7e36b"]
+const Selected = "#f5c542"
+const Accent = "#8ef0b5"
+const StorageKey = "fakeShotsEditorHeight"
+
+const isTyping = (target: EventTarget | null): boolean =>
+    target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement ||
+    (target instanceof HTMLInputElement && target.type !== "range" && target.type !== "checkbox" && target.type !== "color")
 
 /**
- * Playhead, keyframes and playback. Space plays, arrows step one frame, K sets a keyframe,
- * Delete removes the selected one. Keyframes can be dragged along the track.
+ * Dope sheet and graph editor in one canvas, with the channel list in its left gutter.
+ * The shortcuts follow Blender: I keys all, G grabs, S scales, T sets the interpolation,
+ * J K L shuttle, arrows step frames, up and down jump between keys, Tab switches the editor.
  */
 export const Timeline = ({lifecycle, studio}: Construct) => {
-    const {timeline} = studio
-    let selected = -1
+    const {animation} = studio
+    let mode: "dope" | "graph" = "dope"
+    let frames = false
+    let normalize = true
+    let viewStart = 0
+    let viewEnd = animation.duration
+    let scroll = 0
+    let drag: Nullable<Drag> = null
+    let mouse = {x: 0, y: 0}
+    let hoverRow = -1
+    let clipboard: ReturnType<typeof animation.copy> = []
+    const selection = new Set<number>()
+    const shown = new Set<NumberKey>()
+    const collapsed = new Set<string>()
 
-    const play: HTMLButtonElement = (
-        <button className="play" aria-label="Play" onclick={() => studio.togglePlay()}/>
+    // --- toolbar
+
+    const button = (label: string, title: string, action: () => void, className = "") =>
+        <button className={className} title={title} onclick={action}>{label}</button> as HTMLButtonElement
+    const toStart = button("⏮", "Jump to the start of the range (Shift + Left)", () => animation.time = animation.start, "icon")
+    const back = button("◀◀", "Play backwards, again for faster (J)", () => studio.shuttle(-1), "icon")
+    const play: HTMLButtonElement = <button className="play" aria-label="Play" title="Play or stop (Space)" onclick={() => studio.togglePlay()}/>
+    const forward = button("▶▶", "Play forwards, again for faster (L)", () => studio.shuttle(1), "icon")
+    const toEnd = button("⏭", "Jump to the end of the range (Shift + Right)", () => animation.time = animation.end, "icon")
+    const time: HTMLButtonElement = (
+        <button className="time quiet" title="Show frames or timecode" onclick={() => {
+            frames = !frames
+            update()
+        }}/>
     )
-    const time: HTMLOutputElement = <output className="time"/>
     const duration: HTMLInputElement = (
         <input type="number" min="0.5" max="120" step="0.5" aria-label="Length in seconds"
-               onchange={() => timeline.duration = duration.valueAsNumber}/>
+               onchange={() => {
+                   animation.duration = duration.valueAsNumber
+                   frameAll()
+               }}/>
     )
     const fps: HTMLSelectElement = (
-        <select aria-label="Frames per second" onchange={() => timeline.fps = Number(fps.value)}>
+        <select aria-label="Frames per second" onchange={() => animation.fps = Number(fps.value)}>
             {FrameRates.map(rate => <option value={String(rate)}>{`${rate} fps`}</option>)}
         </select>
     )
-    const setKey: HTMLButtonElement = (
-        <button className="key" title="Store the current look at the playhead (K)"
-                onclick={() => {
-                    studio.setKey()
-                    selected = timeline.keyAt(timeline.time)
-                    update()
-                }}>Set key</button>
-    )
-    const ease: HTMLSelectElement = (
-        <select aria-label="Ease towards the next keyframe" title="How the move towards the next keyframe runs"
-                onchange={() => timeline.setEase(selected, ease.value as Ease)}>
-            {Eases.map(([kind, label]) => <option value={kind}>{label}</option>)}
+    const loop = button("Loop", "Loop playback inside the range", () => studio.loop = !studio.loop, "toggle")
+    const record = button("● Auto-key", "Every change keys the numbers it touches at the playhead", () => studio.autoKey = !studio.autoKey, "toggle record")
+    const keyAll = button("Key all", "Key every number at the playhead (I)", () => studio.keyAll())
+    const interpolation: HTMLSelectElement = (
+        <select aria-label="Interpolation" title="How the selected keys move to the next ones (T)" onchange={() => {
+            if (interpolation.value !== "") {
+                animation.applyPreset(selection, interpolation.value as Preset)
+            }
+            interpolation.value = ""
+        }}>
+            <option value="">Interpolation</option>
+            {Presets.map(([preset, label]) => <option value={preset}>{label}</option>)}
         </select>
     )
-    const remove: HTMLButtonElement = (
-        <button className="quiet" title="Delete the selected keyframe (Delete)"
-                onclick={() => removeSelected()}>Delete key</button>
+    const motion: HTMLSelectElement = (
+        <select aria-label="Motion preset" title="Keys a camera move from the playhead to the end of the range" onchange={() => {
+            if (motion.value !== "") {studio.applyMotion(motion.value as Motion)}
+            motion.value = ""
+        }}>
+            <option value="">Motion preset</option>
+            {Motions.map(([kind, label]) => <option value={kind}>{label}</option>)}
+        </select>
     )
+    const remove = button("Delete", "Delete the selected keys (Delete or X)", () => deleteSelected(), "quiet")
+    const dope = button("Dope sheet", "Keys of every channel over time (Tab)", () => setMode("dope"), "segment")
+    const graph = button("Graph", "Curves and handles of the shown channels (Tab)", () => setMode("graph"), "segment")
+    const undo = button("↶", "Undo (Ctrl + Z)", () => studio.undo(), "icon")
+    const redo = button("↷", "Redo (Ctrl + Shift + Z)", () => studio.redo(), "icon")
     const project: HTMLInputElement = (
         <input type="file" accept=".json,application/json" onchange={async () => {
             await studio.openProject(project.files?.[0])
             project.value = ""
+            frameAll()
         }}/>
     )
-    const keys: HTMLElement = <div className="keys"/>
-    const ruler: HTMLElement = <div className="ruler"/>
-    const head: HTMLElement = <div className="head"/>
-    // inset from the track edges, so keyframes at the very start and end stay whole
-    const lane: HTMLElement = <div className="lane">{ruler}{keys}{head}</div>
-    const track: HTMLElement = (
-        <div className="track" tabindex="0" aria-label="Timeline">{lane}</div>
-    )
-    const hint: HTMLElement = (
-        <p className="hint">Set keys at different times to animate. Space plays, arrows step, K sets a key.</p>
-    )
 
-    const removeSelected = () => {
-        if (selected < 0) {return}
-        timeline.removeKey(selected)
-        selected = -1
-        update()
-    }
+    // --- canvas
 
-    const position = (seconds: number) => `${seconds / timeline.duration * 100}%`
-    const timeFromEvent = ({clientX}: PointerEvent): number => {
-        const {left, width} = lane.getBoundingClientRect()
-        return clamp((clientX - left) / width, 0, 1) * timeline.duration
-    }
-
-    const renderRuler = () => {
-        Html.empty(ruler)
-        const total = timeline.duration
-        const step = total <= 10 ? 1 : total <= 30 ? 5 : total <= 60 ? 10 : 20
-        for (let second = 0; second <= total + 1e-6; second += step) {
-            ruler.append(<span style={{left: position(second)}}>{`${second}s`}</span>)
-        }
-    }
-
-    // diamonds are reused, replacing one while it is dragged would end the drag
-    const diamonds: Array<HTMLButtonElement> = []
-    const createDiamond = (): HTMLButtonElement => {
-        const diamond: HTMLButtonElement = <button className="diamond"/>
-        diamond.addEventListener("pointerdown", event => {
-            event.stopPropagation()
-            const index = diamonds.indexOf(diamond)
-            const key = timeline.keys[index]
-            if (studio.isBusy || key === undefined) {return}
-            selected = index
-            timeline.playing = false
-            timeline.time = key.time
-            diamond.setPointerCapture(event.pointerId)
-            const move = (moveEvent: PointerEvent) => {
-                const next = timeline.moveKey(selected, timeFromEvent(moveEvent))
-                if (next >= 0) {
-                    selected = next
-                    timeline.time = timeline.keys[next].time
-                    update()
-                }
-            }
-            diamond.addEventListener("pointermove", move)
-            diamond.addEventListener("pointerup", () => diamond.removeEventListener("pointermove", move), {once: true})
-            update()
-        })
-        return diamond
-    }
-    const renderKeys = () => {
-        while (diamonds.length < timeline.keys.length) {keys.append(diamonds[diamonds.push(createDiamond()) - 1])}
-        while (diamonds.length > timeline.keys.length) {diamonds.pop()?.remove()}
-        timeline.keys.forEach((key, index) => {
-            const diamond = diamonds[index]
-            diamond.style.left = position(key.time)
-            diamond.classList.toggle("selected", index === selected)
-            diamond.setAttribute("aria-label", `Keyframe at ${clock(key.time)}`)
-        })
-    }
-
-    const updateTime = () => {
-        time.textContent = `${clock(timeline.time)} / ${clock(timeline.duration)}`
-        head.style.left = position(timeline.time)
-        setKey.classList.toggle("dirty", studio.hasUnkeyedChanges)
-    }
-
-    const update = () => {
-        if (selected >= timeline.keys.length) {selected = -1}
-        play.classList.toggle("playing", timeline.playing)
-        play.setAttribute("aria-label", timeline.playing ? "Pause" : "Play")
-        if (document.activeElement !== duration) {duration.value = String(timeline.duration)}
-        fps.value = String(timeline.fps)
-        const key = timeline.keys[selected]
-        ease.disabled = key === undefined || selected === timeline.keys.length - 1 || studio.isBusy
-        remove.disabled = key === undefined || studio.isBusy
-        if (key !== undefined) {ease.value = key.ease}
-        // keeps its space, a jumping layout would resize the picture
-        hint.style.visibility = timeline.keys.length > 1 ? "hidden" : "visible"
-        renderRuler()
-        renderKeys()
-        updateTime()
-    }
-
-    const step = (frames: number) => {
-        timeline.playing = false
-        timeline.time = timeline.snap(timeline.time + frames / timeline.fps)
-    }
-
-    lifecycle.ownAll(
-        timeline.subscribeChanges(update),
-        timeline.subscribeTime(updateTime),
-        studio.params.catchupAndSubscribe(() => setKey.classList.toggle("dirty", studio.hasUnkeyedChanges)),
-        studio.subscribeBusy(busy => {
-            [play, duration, fps, setKey, project].forEach(control => control.disabled = busy)
-            update()
-        }),
-        Events.subscribe(track, "pointerdown", event => {
-            if (studio.isBusy) {return}
-            track.setPointerCapture(event.pointerId)
-            timeline.playing = false
-            selected = -1
-            timeline.time = timeFromEvent(event)
-            update()
-        }),
-        Events.subscribe(track, "pointermove", event => {
-            if (track.hasPointerCapture(event.pointerId)) {timeline.time = timeFromEvent(event)}
-        }),
-        Events.subscribe(window, "keydown", event => {
-            const target = event.target
-            if (studio.isBusy || event.metaKey || event.ctrlKey || event.altKey) {return}
-            if (target instanceof HTMLInputElement && target.type !== "range" && target.type !== "checkbox") {return}
-            if (target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement) {return}
-            if (event.code === "Space") {
-                event.preventDefault()
-                studio.togglePlay()
-            } else if (event.code === "ArrowLeft" || event.code === "ArrowRight") {
-                if (target instanceof HTMLInputElement) {return}
-                event.preventDefault()
-                step((event.code === "ArrowLeft" ? -1 : 1) * (event.shiftKey ? timeline.fps : 1))
-            } else if (event.code === "KeyK") {
-                setKey.click()
-            } else if ((event.code === "Delete" || event.code === "Backspace") && target === track) {
-                removeSelected()
-            }
-        })
-    )
-    update()
-
-    return (
+    const canvas: HTMLCanvasElement = <canvas tabindex="0" aria-label="Dope sheet and graph editor"/>
+    const view: HTMLElement = <div className="view">{canvas}</div>
+    const context = canvas.getContext("2d")!
+    const resize: HTMLElement = <div className="resize" title="Drag to resize"/>
+    const section: HTMLElement = (
         <section className="timeline">
+            {resize}
             <div className="bar">
-                {play}
-                {time}
+                <div className="group">{toStart}{back}{play}{forward}{toEnd}{time}</div>
                 <label className="length">Length{duration}s</label>
-                {fps}
+                {fps}{loop}
                 <span className="gap"/>
-                {setKey}
-                {ease}
-                {remove}
+                <div className="group">{record}{keyAll}{interpolation}{motion}{remove}</div>
                 <span className="gap"/>
-                <button className="quiet" title="Save keyframes and look as a file"
+                <div className="segmented">{dope}{graph}</div>
+                <div className="group">{undo}{redo}</div>
+                <button className="quiet" title="Save keys, look and layer timing as a file"
                         onclick={() => Studio.download(studio.projectFile(), "fake-shots-project.json")}>Save project</button>
                 <label className="file quiet" title="Open a saved project file">Open project{project}</label>
             </div>
-            {track}
-            {hint}
+            {view}
         </section>
     )
+    try {section.style.setProperty("--editor-height", `${Number(localStorage.getItem(StorageKey)) || 200}px`)} catch (_) {/* optional */}
+
+    const width = () => canvas.clientWidth
+    const height = () => canvas.clientHeight
+    const plotWidth = () => Math.max(1, width() - Gutter - 12)
+    const timeToX = (seconds: number) => Gutter + (seconds - viewStart) / (viewEnd - viewStart) * plotWidth()
+    const xToTime = (x: number) => viewStart + (x - Gutter) / plotWidth() * (viewEnd - viewStart)
+    const pixelsPerSecond = () => plotWidth() / (viewEnd - viewStart)
+    const clock = (seconds: number) => {
+        if (frames) {return String(animation.frameOf(seconds))}
+        const minutes = Math.floor(seconds / 60)
+        return `${minutes}:${(seconds - minutes * 60).toFixed(2).padStart(5, "0")}`
+    }
+
+    const rows = (): Array<Row> => {
+        const result: Array<Row> = [{kind: "summary"}]
+        let color = 0
+        for (const {name, channels} of ChannelGroups) {
+            const animated = channels.filter(([channel]) => animation.isAnimated(channel))
+            if (animated.length === 0) {continue}
+            result.push({kind: "group", name, channels: animated.map(([channel]) => channel)})
+            for (const [channel, label] of animated) {
+                const row: Row = {kind: "channel", channel, label, color: Palette[color++ % Palette.length]}
+                if (!collapsed.has(name)) {result.push(row)}
+            }
+        }
+        return result
+    }
+    const rowChannels = (row: Row): ReadonlyArray<NumberKey> =>
+        row.kind === "summary" ? animation.animatedKeys : row.kind === "group" ? row.channels : [row.channel]
+    const rowY = (index: number) => Ruler + index * RowHeight - scroll
+    const rowAt = (y: number) => Math.floor((y - Ruler + scroll) / RowHeight)
+    const colorOf = (channel: NumberKey): string => {
+        const found = rows().find(row => row.kind === "channel" && row.channel === channel)
+        return found?.kind === "channel" ? found.color : "#e6eaec"
+    }
+
+    /** Keys of a row grouped by frame, for the diamonds of the dope sheet. */
+    const rowFrames = (row: Row): Map<number, Array<Key>> => {
+        const byFrame = new Map<number, Array<Key>>()
+        for (const channel of rowChannels(row)) {
+            for (const key of animation.keys(channel)) {
+                const frame = animation.frameOf(key.time)
+                const list = byFrame.get(frame) ?? []
+                list.push(key)
+                byFrame.set(frame, list)
+            }
+        }
+        return byFrame
+    }
+
+    // --- graph mapping
+
+    const graphChannels = (): ReadonlyArray<NumberKey> => {
+        const animated = animation.animatedKeys
+        const visible = animated.filter(channel => shown.has(channel))
+        return visible.length > 0 ? visible : animated
+    }
+    const ranges = () => {
+        const extent = (channel: NumberKey): [number, number] => {
+            const values = animation.keys(channel).flatMap(key => [key.value, key.value + key.left.dv, key.value + key.right.dv])
+            for (let step = 0; step <= 64; step++) {
+                const value = animation.valueAt(channel, viewStart + (viewEnd - viewStart) * step / 64)
+                if (value !== null) {values.push(value)}
+            }
+            let low = Math.min(...values), high = Math.max(...values)
+            if (high - low < 1e-6) {
+                low -= Math.max(0.5, Math.abs(low) * 0.1)
+                high += Math.max(0.5, Math.abs(high) * 0.1)
+            }
+            return [low, high]
+        }
+        const map = new Map<NumberKey, [number, number]>()
+        const channels = graphChannels()
+        if (normalize) {
+            channels.forEach(channel => map.set(channel, extent(channel)))
+        } else {
+            const all = channels.map(extent)
+            const shared: [number, number] = [Math.min(...all.map(([low]) => low)), Math.max(...all.map(([, high]) => high))]
+            channels.forEach(channel => map.set(channel, shared))
+        }
+        return map
+    }
+    let currentRanges = new Map<NumberKey, [number, number]>()
+    const plotTop = () => Ruler + 14
+    const plotHeight = () => Math.max(1, height() - Ruler - 28)
+    const valueToY = (channel: NumberKey, value: number) => {
+        const [low, high] = currentRanges.get(channel) ?? [0, 1]
+        return plotTop() + (1 - (value - low) / (high - low)) * plotHeight()
+    }
+    const yToValue = (channel: NumberKey, y: number) => {
+        const [low, high] = currentRanges.get(channel) ?? [0, 1]
+        return low + (1 - (y - plotTop()) / plotHeight()) * (high - low)
+    }
+
+    // --- drawing
+
+    let pending = false
+    const redraw = () => {
+        if (pending) {return}
+        pending = true
+        requestAnimationFrame(() => {
+            pending = false
+            draw()
+        })
+    }
+
+    const diamond = (x: number, y: number, size: number, fill: string, stroke: string) => {
+        context.beginPath()
+        context.moveTo(x, y - size)
+        context.lineTo(x + size, y)
+        context.lineTo(x, y + size)
+        context.lineTo(x - size, y)
+        context.closePath()
+        context.fillStyle = fill
+        context.fill()
+        context.strokeStyle = stroke
+        context.lineWidth = 1
+        context.stroke()
+    }
+
+    const draw = () => {
+        const ratio = devicePixelRatio
+        const w = width(), h = height()
+        if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
+            canvas.width = Math.round(w * ratio)
+            canvas.height = Math.round(h * ratio)
+        }
+        context.setTransform(ratio, 0, 0, ratio, 0, 0)
+        context.clearRect(0, 0, w, h)
+        context.font = "12px Rubik, Inter, system-ui, sans-serif"
+        context.textBaseline = "middle"
+        const list = rows()
+        const maxScroll = Math.max(0, list.length * RowHeight - (h - Ruler))
+        scroll = clamp(scroll, 0, maxScroll)
+        currentRanges = mode === "graph" ? ranges() : currentRanges
+
+        // content background and range shading
+        context.fillStyle = "#0b0d0e"
+        context.fillRect(Gutter, Ruler, w - Gutter, h - Ruler)
+        context.save()
+        context.beginPath()
+        context.rect(Gutter, Ruler, w - Gutter, h - Ruler)
+        context.clip()
+        if (mode === "dope") {
+            list.forEach((row, index) => {
+                const y = rowY(index)
+                if (y + RowHeight < Ruler || y > h) {return}
+                context.fillStyle = row.kind === "channel" ? (index % 2 === 0 ? "#101315" : "#0d1012") : "#161a1c"
+                context.fillRect(Gutter, y, w - Gutter, RowHeight)
+            })
+        }
+        drawGrid(h)
+        context.fillStyle = "#00000073"
+        const startX = timeToX(animation.start), endX = timeToX(animation.end)
+        context.fillRect(Gutter, Ruler, Math.max(0, startX - Gutter), h - Ruler)
+        context.fillRect(endX, Ruler, Math.max(0, w - endX), h - Ruler)
+        if (mode === "dope") {drawDope(list, h)} else {drawGraph()}
+        if (drag?.kind === "box") {
+            context.fillStyle = "#f5c5421a"
+            context.strokeStyle = Selected
+            const x = Math.min(drag.x, drag.x2), y = Math.min(drag.y, drag.y2)
+            context.fillRect(x, y, Math.abs(drag.x2 - drag.x), Math.abs(drag.y2 - drag.y))
+            context.strokeRect(x + 0.5, y + 0.5, Math.abs(drag.x2 - drag.x), Math.abs(drag.y2 - drag.y))
+        }
+        context.restore()
+
+        drawGutter(list, h)
+        drawRuler(w)
+        // playhead
+        const x = Math.round(timeToX(animation.time)) + 0.5
+        if (x >= Gutter && x <= w) {
+            context.strokeStyle = Accent
+            context.lineWidth = 1.5
+            context.beginPath()
+            context.moveTo(x, Ruler - 4)
+            context.lineTo(x, h)
+            context.stroke()
+            const label = frames ? String(animation.frameOf(animation.time)) : animation.time.toFixed(2)
+            const labelWidth = context.measureText(label).width + 10
+            context.fillStyle = Accent
+            context.beginPath()
+            context.roundRect(x - labelWidth / 2, 3, labelWidth, 18, 4)
+            context.fill()
+            context.fillStyle = "#08130d"
+            context.textAlign = "center"
+            context.fillText(label, x, 12.5)
+            context.textAlign = "left"
+        }
+        if (drag?.kind === "move" || drag?.kind === "scale") {
+            context.fillStyle = "#e6eaec"
+            context.fillText(drag.kind === "move"
+                ? "Move: click or Enter to confirm, Esc cancels" : "Scale around the playhead: click or Enter, Esc cancels",
+                Gutter + 8, h - 10)
+        } else if (animation.isEmpty) {
+            context.fillStyle = "#98a2a7"
+            context.fillText("No keys yet. Click a ◆ next to a slider, turn on Auto-key, press I to key everything, or pick a Motion preset.",
+                Gutter + 12, Ruler + 34)
+        }
+    }
+
+    const tickStep = () => {
+        const pps = pixelsPerSecond()
+        const fps = animation.fps
+        const steps = [1 / fps, 2 / fps, 5 / fps, 10 / fps, 0.5, 1, 2, 5, 10, 15, 30, 60]
+        return steps.find(step => step * pps >= 64) ?? 60
+    }
+
+    const drawGrid = (h: number) => {
+        const step = tickStep()
+        context.strokeStyle = "#ffffff0d"
+        context.lineWidth = 1
+        for (let t = Math.ceil(viewStart / step) * step; t <= viewEnd; t += step) {
+            const x = Math.round(timeToX(t)) + 0.5
+            context.beginPath()
+            context.moveTo(x, Ruler)
+            context.lineTo(x, h)
+            context.stroke()
+        }
+        // the scene ends here
+        const endX = Math.round(timeToX(animation.duration)) + 0.5
+        context.strokeStyle = "#ffffff26"
+        context.beginPath()
+        context.moveTo(endX, Ruler)
+        context.lineTo(endX, h)
+        context.stroke()
+    }
+
+    const drawRuler = (w: number) => {
+        context.fillStyle = "#131618"
+        context.fillRect(0, 0, w, Ruler)
+        context.fillStyle = "#0f1214"
+        context.fillRect(0, 0, Gutter, Ruler)
+        context.strokeStyle = "#23282b"
+        context.beginPath()
+        context.moveTo(0, Ruler - 0.5)
+        context.lineTo(w, Ruler - 0.5)
+        context.stroke()
+        const step = tickStep()
+        context.fillStyle = "#98a2a7"
+        context.font = "10px Rubik, Inter, system-ui, sans-serif"
+        for (let t = Math.ceil(viewStart / step) * step; t <= viewEnd + 1e-9; t += step) {
+            const x = Math.round(timeToX(t)) + 0.5
+            if (x < Gutter) {continue}
+            context.fillRect(x - 0.5, Ruler - 7, 1, 7)
+            const label = frames ? String(animation.frameOf(t)) : step < 1 ? `${t.toFixed(step < 0.1 ? 2 : 1)}s` : `${Math.round(t)}s`
+            context.fillText(label, x + 3, 9)
+        }
+        // play range edges
+        for (const edge of [animation.start, animation.end]) {
+            const x = timeToX(edge)
+            if (x < Gutter - 1 || x > w + 1) {continue}
+            context.fillStyle = "#e6eaec"
+            context.beginPath()
+            context.moveTo(x, Ruler)
+            context.lineTo(x + (edge === animation.start ? 7 : -7), Ruler)
+            context.lineTo(x, Ruler - 9)
+            context.closePath()
+            context.fill()
+        }
+        context.font = "12px Rubik, Inter, system-ui, sans-serif"
+        context.fillStyle = "#98a2a7"
+        context.fillText(mode === "dope" ? "Channels" : normalize ? "Channels · normalized" : "Channels · values", 12, Ruler / 2)
+    }
+
+    const drawGutter = (list: ReadonlyArray<Row>, h: number) => {
+        context.save()
+        context.beginPath()
+        context.rect(0, Ruler, Gutter, h - Ruler)
+        context.clip()
+        context.fillStyle = "#131618"
+        context.fillRect(0, Ruler, Gutter, h - Ruler)
+        const showing = new Set(graphChannels())
+        list.forEach((row, index) => {
+            const y = rowY(index)
+            if (y + RowHeight < Ruler || y > h) {return}
+            const middle = y + RowHeight / 2
+            if (index === hoverRow) {
+                context.fillStyle = "#1c2124"
+                context.fillRect(0, y, Gutter, RowHeight)
+            }
+            if (row.kind === "summary") {
+                context.fillStyle = "#e6eaec"
+                context.fillText(mode === "dope" ? "Summary" : "All channels", 12, middle)
+            } else if (row.kind === "group") {
+                context.fillStyle = "#e6eaec"
+                context.fillText(`${collapsed.has(row.name) ? "▸" : "▾"}  ${row.name}`, 10, middle)
+            } else {
+                const active = mode === "graph" && showing.has(row.channel)
+                context.fillStyle = row.color
+                context.fillRect(22, middle - 4, 8, 8)
+                context.fillStyle = shown.has(row.channel) || active ? "#e6eaec" : "#98a2a7"
+                context.fillText(row.label, 38, middle)
+                if (index === hoverRow) {
+                    context.fillStyle = "#98a2a7"
+                    context.fillText("×", Gutter - 18, middle)
+                }
+            }
+        })
+        context.restore()
+        context.fillStyle = "#23282b"
+        context.fillRect(Gutter - 1, 0, 1, h)
+    }
+
+    const drawDope = (list: ReadonlyArray<Row>, h: number) => {
+        list.forEach((row, index) => {
+            const y = rowY(index)
+            if (y + RowHeight < Ruler || y > h) {return}
+            const middle = y + RowHeight / 2
+            const byFrame = rowFrames(row)
+            // holds: a bar between two keys of a channel with the same value
+            if (row.kind === "channel") {
+                const keys = animation.keys(row.channel)
+                for (let i = 0; i + 1 < keys.length; i++) {
+                    if (keys[i].interp === "constant" || Math.abs(keys[i].value - keys[i + 1].value) < 1e-9) {
+                        context.fillStyle = "#ffffff1f"
+                        context.fillRect(timeToX(keys[i].time), middle - 3, timeToX(keys[i + 1].time) - timeToX(keys[i].time), 6)
+                    }
+                }
+            }
+            for (const [frame, keys] of byFrame) {
+                const x = timeToX(frame / animation.fps)
+                const selected = keys.every(key => selection.has(key.id))
+                const size = row.kind === "channel" ? 5 : 5.5
+                const fill = selected ? Selected : row.kind === "channel" ? "#e6eaec" : row.kind === "group" ? "#c3cbcf" : "#98a2a7"
+                diamond(x, middle, size, fill, "#0b0d0e")
+            }
+        })
+    }
+
+    const drawGraph = () => {
+        const channels = graphChannels()
+        // value grid in value mode
+        if (!normalize && channels.length > 0) {
+            const [low, high] = currentRanges.get(channels[0])!
+            const raw = (high - low) / 5
+            const magnitude = 10 ** Math.floor(Math.log10(raw))
+            const step = [1, 2, 5, 10].map(m => m * magnitude).find(s => s >= raw) ?? raw
+            context.font = "10px Rubik, Inter, system-ui, sans-serif"
+            for (let v = Math.ceil(low / step) * step; v <= high; v += step) {
+                const y = Math.round(valueToY(channels[0], v)) + 0.5
+                context.strokeStyle = "#ffffff0d"
+                context.beginPath()
+                context.moveTo(Gutter, y)
+                context.lineTo(width(), y)
+                context.stroke()
+                context.fillStyle = "#5d676c"
+                context.fillText(String(Math.round(v * 1000) / 1000), Gutter + 4, y - 6)
+            }
+            context.font = "12px Rubik, Inter, system-ui, sans-serif"
+        }
+        for (const channel of channels) {
+            const color = colorOf(channel)
+            const keys = animation.keys(channel)
+            // the curve, sampled every two pixels
+            context.strokeStyle = color
+            context.lineWidth = 1.5
+            context.beginPath()
+            for (let x = Gutter; x <= width(); x += 2) {
+                const value = animation.valueAt(channel, xToTime(x))
+                if (value === null) {continue}
+                const y = valueToY(channel, value)
+                if (x === Gutter) {context.moveTo(x, y)} else {context.lineTo(x, y)}
+            }
+            context.stroke()
+            keys.forEach((key, index) => {
+                const x = timeToX(key.time), y = valueToY(channel, key.value)
+                const selected = selection.has(key.id)
+                if (selected) {
+                    for (const side of ["left", "right"] as const) {
+                        if (!handleVisible(keys, index, side)) {continue}
+                        const handle = key[side]
+                        const hx = timeToX(key.time + handle.dt), hy = valueToY(channel, key.value + handle.dv)
+                        context.strokeStyle = "#e6eaec99"
+                        context.lineWidth = 1
+                        context.beginPath()
+                        context.moveTo(x, y)
+                        context.lineTo(hx, hy)
+                        context.stroke()
+                        context.fillStyle = "#e6eaec"
+                        context.beginPath()
+                        context.arc(hx, hy, 3.5, 0, Math.PI * 2)
+                        context.fill()
+                    }
+                }
+                context.fillStyle = selected ? Selected : "#0b0d0e"
+                context.strokeStyle = selected ? Selected : color
+                context.lineWidth = 1.5
+                context.beginPath()
+                context.rect(x - 3.5, y - 3.5, 7, 7)
+                context.fill()
+                context.stroke()
+            })
+        }
+    }
+
+    const handleVisible = (keys: ReadonlyArray<Key>, index: number, side: "left" | "right"): boolean =>
+        side === "left"
+            ? index > 0 && keys[index - 1].interp === "bezier"
+            : index < keys.length - 1 && keys[index].interp === "bezier"
+
+    // --- hit testing
+
+    type Hit =
+        | { kind: "ruler" }
+        | { kind: "edge", edge: "start" | "end" }
+        | { kind: "gutter", row: number, remove: boolean }
+        | { kind: "keys", keys: Array<Key> }
+        | { kind: "handle", channel: NumberKey, key: Key, side: "left" | "right" }
+        | { kind: "empty" }
+
+    const hitTest = (x: number, y: number): Hit => {
+        if (y < Ruler) {
+            for (const edge of ["start", "end"] as const) {
+                if (x >= Gutter && Math.abs(x - timeToX(animation[edge])) < 7 && y > Ruler - 12) {return {kind: "edge", edge}}
+            }
+            return {kind: "ruler"}
+        }
+        if (x < Gutter) {return {kind: "gutter", row: rowAt(y), remove: x > Gutter - 26}}
+        if (mode === "dope") {
+            const row = rows()[rowAt(y)]
+            if (row === undefined) {return {kind: "empty"}}
+            for (const [frame, keys] of rowFrames(row)) {
+                if (Math.abs(timeToX(frame / animation.fps) - x) <= 7) {return {kind: "keys", keys}}
+            }
+            return {kind: "empty"}
+        }
+        const channels = graphChannels()
+        for (const channel of channels) {
+            const keys = animation.keys(channel)
+            for (let index = 0; index < keys.length; index++) {
+                const key = keys[index]
+                if (!selection.has(key.id)) {continue}
+                for (const side of ["left", "right"] as const) {
+                    if (!handleVisible(keys, index, side)) {continue}
+                    const hx = timeToX(key.time + key[side].dt), hy = valueToY(channel, key.value + key[side].dv)
+                    if (Math.hypot(hx - x, hy - y) < 7) {return {kind: "handle", channel, key, side}}
+                }
+            }
+        }
+        for (const channel of channels) {
+            for (const key of animation.keys(channel)) {
+                if (Math.hypot(timeToX(key.time) - x, valueToY(channel, key.value) - y) < 7) {return {kind: "keys", keys: [key]}}
+            }
+        }
+        return {kind: "empty"}
+    }
+
+    const originals = (): Map<number, Original> => {
+        const map = new Map<number, Original>()
+        for (const {channel, key} of animation.allKeys()) {
+            if (selection.has(key.id)) {map.set(key.id, {channel, time: key.time, value: key.value})}
+        }
+        return map
+    }
+
+    const local = (event: { clientX: number, clientY: number }) => {
+        const rect = canvas.getBoundingClientRect()
+        return {x: event.clientX - rect.left, y: event.clientY - rect.top}
+    }
+
+    const applyMove = (current: { x: number, y: number }) => {
+        if (drag?.kind !== "move") {return}
+        const dt = animation.snap((current.x - drag.x) / pixelsPerSecond())
+        const changes = new Map<number, { time: number, value?: number }>()
+        for (const [id, original] of drag.originals) {
+            const change: { time: number, value?: number } = {time: original.time + dt}
+            if (mode === "graph") {
+                change.value = original.value + yToValue(original.channel, current.y) - yToValue(original.channel, drag.y)
+            }
+            changes.set(id, change)
+        }
+        animation.transform(changes)
+    }
+
+    const applyScale = (current: { x: number }) => {
+        if (drag?.kind !== "scale") {return}
+        const pivot = timeToX(animation.time)
+        const factor = Math.abs(drag.x - pivot) < 2 ? 1 : (current.x - pivot) / (drag.x - pivot)
+        const changes = new Map<number, { time: number }>()
+        for (const [id, original] of drag.originals) {
+            changes.set(id, {time: animation.time + (original.time - animation.time) * factor})
+        }
+        animation.transform(changes)
+    }
+
+    const finishDrag = (cancel: boolean) => {
+        if (drag?.kind === "move" || drag?.kind === "scale") {
+            if (cancel) {
+                animation.transform(new Map(Array.from(drag.originals, ([id, {time, value}]) => [id, {time, value}])))
+            }
+            animation.settle(new Set(drag.originals.keys()))
+        } else if (drag?.kind === "box") {
+            boxSelect(drag)
+        }
+        drag = null
+        redraw()
+    }
+
+    const boxSelect = (box: Extract<Drag, { kind: "box" }>) => {
+        if (!box.add) {selection.clear()}
+        const left = Math.min(box.x, box.x2), right = Math.max(box.x, box.x2)
+        const top = Math.min(box.y, box.y2), bottom = Math.max(box.y, box.y2)
+        if (mode === "dope") {
+            rows().forEach((row, index) => {
+                const middle = rowY(index) + RowHeight / 2
+                if (middle < top || middle > bottom) {return}
+                for (const channel of rowChannels(row)) {
+                    for (const key of animation.keys(channel)) {
+                        const x = timeToX(key.time)
+                        if (x >= left && x <= right) {selection.add(key.id)}
+                    }
+                }
+            })
+        } else {
+            for (const channel of graphChannels()) {
+                for (const key of animation.keys(channel)) {
+                    const x = timeToX(key.time), y = valueToY(channel, key.value)
+                    if (x >= left && x <= right && y >= top && y <= bottom) {selection.add(key.id)}
+                }
+            }
+        }
+        update()
+    }
+
+    // --- actions
+
+    const setMode = (next: "dope" | "graph") => {
+        mode = next
+        update()
+    }
+
+    const frameAll = () => {
+        const times = animation.allKeys().map(({key}) => key.time)
+        const low = Math.min(0, ...times), high = Math.max(animation.duration, ...times)
+        const pad = (high - low) * 0.02
+        viewStart = low - pad
+        viewEnd = high + pad
+        redraw()
+    }
+
+    const deleteSelected = () => {
+        if (selection.size === 0) {return}
+        animation.removeKeys(selection)
+        selection.clear()
+        update()
+    }
+
+    const startModal = (kind: "move" | "scale") => {
+        if (selection.size === 0 || drag !== null || studio.isBusy) {return}
+        drag = kind === "move"
+            ? {kind, x: mouse.x, y: mouse.y, originals: originals(), modal: true}
+            : {kind, x: mouse.x, originals: originals(), modal: true}
+        redraw()
+    }
+
+    const jumpKey = (direction: 1 | -1) => {
+        const times = animation.keyTimes()
+        const now = animation.time
+        const target = direction > 0
+            ? times.find(t => t > now + 1e-6)
+            : times.slice().reverse().find(t => t < now - 1e-6)
+        if (target !== undefined) {
+            studio.setSpeed(0)
+            animation.time = target
+        }
+    }
+
+    const step = (count: number) => {
+        studio.setSpeed(0)
+        animation.time = animation.snap(animation.time + count / animation.fps)
+    }
+
+    const update = () => {
+        for (const id of Array.from(selection)) {
+            if (!animation.allKeys().some(({key}) => key.id === id)) {selection.delete(id)}
+        }
+        const playing = studio.playing
+        play.classList.toggle("playing", playing && studio.speed > 0)
+        play.setAttribute("aria-label", playing ? "Stop" : "Play")
+        back.classList.toggle("active", studio.speed < 0)
+        forward.classList.toggle("active", studio.speed > 1)
+        back.textContent = studio.speed < -1 ? `◀◀ ${-studio.speed}×` : "◀◀"
+        forward.textContent = studio.speed > 1 ? `▶▶ ${studio.speed}×` : "▶▶"
+        time.textContent = frames
+            ? `f ${animation.frameOf(animation.time)} / ${animation.frameOf(animation.duration)}`
+            : `${clock(animation.time)} / ${clock(animation.duration)}`
+        if (document.activeElement !== duration) {duration.value = String(animation.duration)}
+        fps.value = String(animation.fps)
+        loop.classList.toggle("on", studio.loop)
+        record.classList.toggle("on", studio.autoKey)
+        keyAll.classList.toggle("dirty", studio.hasUnkeyedChanges)
+        interpolation.disabled = selection.size === 0 || studio.isBusy
+        remove.disabled = selection.size === 0 || studio.isBusy
+        dope.classList.toggle("on", mode === "dope")
+        graph.classList.toggle("on", mode === "graph")
+        undo.disabled = studio.isBusy
+        redo.disabled = studio.isBusy
+        redraw()
+    }
+
+    // --- events
+
+    lifecycle.ownAll(
+        animation.subscribeChanges(update),
+        animation.subscribeTime(() => {
+            time.textContent = frames
+                ? `f ${animation.frameOf(animation.time)} / ${animation.frameOf(animation.duration)}`
+                : `${clock(animation.time)} / ${clock(animation.duration)}`
+            keyAll.classList.toggle("dirty", studio.hasUnkeyedChanges)
+            redraw()
+        }),
+        studio.subscribeState(update),
+        studio.subscribeBusy(busy => {
+            [toStart, back, play, forward, toEnd, duration, fps, record, keyAll, motion, project].forEach(control => control.disabled = busy)
+            update()
+        }),
+        Events.subscribe(canvas, "pointerdown", event => {
+            canvas.focus()
+            if (studio.isBusy) {return}
+            const point = local(event)
+            mouse = point
+            if (drag !== null && (drag.kind === "move" || drag.kind === "scale") && drag.modal) {
+                finishDrag(event.button === 2)
+                return
+            }
+            if (event.button === 1 || (event.button === 0 && event.altKey && mode === "dope")) {
+                drag = {kind: "pan", x: point.x, start: viewStart, end: viewEnd}
+                canvas.setPointerCapture(event.pointerId)
+                return
+            }
+            if (event.button !== 0) {return}
+            const hit = hitTest(point.x, point.y)
+            canvas.setPointerCapture(event.pointerId)
+            switch (hit.kind) {
+                case "ruler":
+                    studio.setSpeed(0)
+                    drag = {kind: "scrub"}
+                    animation.time = animation.snap(clamp(xToTime(point.x), 0, animation.duration))
+                    break
+                case "edge":
+                    drag = {kind: "range", edge: hit.edge}
+                    break
+                case "gutter": {
+                    const row = rows()[hit.row]
+                    if (row === undefined) {break}
+                    if (row.kind === "group") {
+                        if (collapsed.has(row.name)) {collapsed.delete(row.name)} else {collapsed.add(row.name)}
+                    } else if (row.kind === "channel" && hit.remove) {
+                        animation.removeChannel(row.channel)
+                        shown.delete(row.channel)
+                    } else if (row.kind === "channel") {
+                        const add = event.shiftKey || event.ctrlKey || event.metaKey
+                        if (!add) {
+                            shown.clear()
+                            selection.clear()
+                        }
+                        shown.add(row.channel)
+                        animation.keys(row.channel).forEach(key => selection.add(key.id))
+                    } else {
+                        shown.clear()
+                        if (mode === "dope") {animation.allKeys().forEach(({key}) => selection.add(key.id))}
+                    }
+                    update()
+                    break
+                }
+                case "keys": {
+                    const allSelected = hit.keys.every(key => selection.has(key.id))
+                    if (event.shiftKey) {
+                        hit.keys.forEach(key => allSelected ? selection.delete(key.id) : selection.add(key.id))
+                    } else if (!allSelected) {
+                        selection.clear()
+                        hit.keys.forEach(key => selection.add(key.id))
+                    }
+                    if (selection.size > 0) {drag = {kind: "move", x: point.x, y: point.y, originals: originals(), modal: false}}
+                    update()
+                    break
+                }
+                case "handle":
+                    drag = {kind: "handle", channel: hit.channel, key: hit.key, side: hit.side}
+                    break
+                case "empty":
+                    drag = {kind: "box", x: point.x, y: point.y, x2: point.x, y2: point.y, add: event.shiftKey}
+                    break
+            }
+        }),
+        Events.subscribe(canvas, "pointermove", event => {
+            const point = local(event)
+            mouse = point
+            const row = point.x < Gutter && point.y > Ruler ? rowAt(point.y) : -1
+            if (row !== hoverRow) {
+                hoverRow = row
+                redraw()
+            }
+            if (drag === null) {return}
+            switch (drag.kind) {
+                case "scrub":
+                    animation.time = animation.snap(clamp(xToTime(point.x), 0, animation.duration))
+                    break
+                case "range": {
+                    const at = xToTime(point.x)
+                    if (drag.edge === "start") {animation.setRange(at, animation.end)} else {animation.setRange(animation.start, at)}
+                    break
+                }
+                case "pan": {
+                    const shift = (point.x - drag.x) / plotWidth() * (drag.end - drag.start)
+                    viewStart = drag.start - shift
+                    viewEnd = drag.end - shift
+                    redraw()
+                    break
+                }
+                case "box":
+                    drag.x2 = point.x
+                    drag.y2 = point.y
+                    redraw()
+                    break
+                case "move":
+                    applyMove(point)
+                    break
+                case "scale":
+                    applyScale(point)
+                    break
+                case "handle": {
+                    const {channel, side, key: grabbed} = drag
+                    // the key itself stays where it is, only its handle moves
+                    const key = animation.keys(channel).find(other => other.id === grabbed.id) ?? grabbed
+                    animation.setHandle(key.id, side, {
+                        dt: xToTime(point.x) - key.time,
+                        dv: yToValue(channel, point.y) - key.value
+                    }, !event.altKey)
+                    break
+                }
+            }
+        }),
+        Events.subscribe(canvas, "pointerup", () => {
+            if (drag === null) {return}
+            if ((drag.kind === "move" || drag.kind === "scale") && drag.modal) {return}
+            finishDrag(false)
+        }),
+        Events.subscribe(canvas, "pointerleave", () => {
+            hoverRow = -1
+            redraw()
+        }),
+        Events.subscribe(canvas, "contextmenu", Events.PreventDefault),
+        Events.subscribe(canvas, "dblclick", event => {
+            const point = local(event)
+            if (point.y < Ruler) {animation.setRange(0, animation.duration)}
+        }),
+        Events.subscribe(canvas, "wheel", event => {
+            event.preventDefault()
+            const point = local(event)
+            const zoom = event.ctrlKey || event.metaKey || (mode === "graph" && !event.shiftKey && Math.abs(event.deltaY) > Math.abs(event.deltaX))
+            if (zoom) {
+                const at = xToTime(point.x)
+                const factor = Math.exp(event.deltaY * 0.0015)
+                const span = clamp((viewEnd - viewStart) * factor, 4 / animation.fps, 240)
+                const ratio = (at - viewStart) / (viewEnd - viewStart)
+                viewStart = at - span * ratio
+                viewEnd = viewStart + span
+            } else if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+                const shift = (event.shiftKey ? event.deltaY : event.deltaX) / plotWidth() * (viewEnd - viewStart)
+                viewStart += shift
+                viewEnd += shift
+            } else {
+                scroll += event.deltaY
+            }
+            redraw()
+        }, {passive: false}),
+        Events.subscribe(resize, "pointerdown", event => {
+            resize.setPointerCapture(event.pointerId)
+            const startY = event.clientY
+            const startHeight = view.clientHeight
+            const move = (moveEvent: PointerEvent) => {
+                const next = clamp(startHeight - (moveEvent.clientY - startY), 110, 560)
+                section.style.setProperty("--editor-height", `${next}px`)
+                try {localStorage.setItem(StorageKey, String(next))} catch (_) {/* optional */}
+            }
+            resize.addEventListener("pointermove", move)
+            resize.addEventListener("pointerup", () => resize.removeEventListener("pointermove", move), {once: true})
+        }),
+        Events.subscribe(window, "keydown", event => {
+            if (studio.isBusy || isTyping(event.target)) {return}
+            const command = event.ctrlKey || event.metaKey
+            const onSlider = event.target instanceof HTMLInputElement && event.target.type === "range"
+            if (command) {
+                if (event.code === "KeyZ") {
+                    event.preventDefault()
+                    if (event.shiftKey) {studio.redo()} else {studio.undo()}
+                } else if (event.code === "KeyY") {
+                    event.preventDefault()
+                    studio.redo()
+                } else if (event.code === "KeyC" && selection.size > 0 && document.activeElement === canvas) {
+                    clipboard = animation.copy(selection)
+                    studio.showMessage(`Copied ${clipboard.length} key${clipboard.length === 1 ? "" : "s"}.`)
+                } else if (event.code === "KeyV" && clipboard.length > 0 && document.activeElement === canvas) {
+                    const ids = animation.paste(clipboard, animation.time)
+                    selection.clear()
+                    ids.forEach(id => selection.add(id))
+                    update()
+                } else if (event.code === "KeyA" && document.activeElement === canvas) {
+                    event.preventDefault()
+                    animation.allKeys().forEach(({key}) => selection.add(key.id))
+                    update()
+                }
+                return
+            }
+            if (drag !== null && (drag.kind === "move" || drag.kind === "scale") && drag.modal) {
+                if (event.code === "Enter") {finishDrag(false)}
+                if (event.code === "Escape") {finishDrag(true)}
+                return
+            }
+            const onCanvas = document.activeElement === canvas
+            switch (event.code) {
+                case "Space":
+                    event.preventDefault()
+                    studio.togglePlay()
+                    break
+                case "KeyJ":
+                    studio.shuttle(-1)
+                    break
+                case "KeyK":
+                    studio.shuttle(0)
+                    break
+                case "KeyL":
+                    studio.shuttle(1)
+                    break
+                case "KeyI":
+                    studio.keyAll()
+                    break
+                case "ArrowLeft":
+                case "ArrowRight":
+                    if (onSlider) {return}
+                    event.preventDefault()
+                    if (event.shiftKey) {
+                        studio.setSpeed(0)
+                        animation.time = event.code === "ArrowLeft" ? animation.start : animation.end
+                    } else {
+                        step(event.code === "ArrowLeft" ? -1 : 1)
+                    }
+                    break
+                case "ArrowUp":
+                case "ArrowDown":
+                    if (onSlider) {return}
+                    event.preventDefault()
+                    jumpKey(event.code === "ArrowUp" ? 1 : -1)
+                    break
+                case "Delete":
+                case "Backspace":
+                case "KeyX":
+                    if (onCanvas) {deleteSelected()}
+                    break
+                case "KeyG":
+                    if (onCanvas) {startModal("move")}
+                    break
+                case "KeyS":
+                    if (onCanvas) {startModal("scale")}
+                    break
+                case "KeyT":
+                    if (onCanvas && selection.size > 0) {
+                        try {interpolation.showPicker()} catch (_) {interpolation.focus()}
+                    }
+                    break
+                case "Tab":
+                    if (onCanvas) {
+                        event.preventDefault()
+                        setMode(mode === "dope" ? "graph" : "dope")
+                    }
+                    break
+                case "KeyN":
+                    if (onCanvas && mode === "graph") {
+                        normalize = !normalize
+                        redraw()
+                    }
+                    break
+                case "Home":
+                    if (onCanvas) {frameAll()}
+                    break
+                case "Escape":
+                    if (onCanvas) {
+                        selection.clear()
+                        update()
+                    }
+                    break
+            }
+        })
+    )
+    const observer = new ResizeObserver(() => redraw())
+    observer.observe(view)
+    lifecycle.own({terminate: () => observer.disconnect()})
+    update()
+    frameAll()
+    return section
 }

@@ -142,26 +142,58 @@ button:disabled, select:disabled
     top: 12px
 
 .timeline
+  position: relative
   background: var(--panel)
   border-top: 1px solid var(--line)
-  padding: 8px 16px 10px
   display: grid
-  gap: 8px
+  grid-template-rows: auto var(--editor-height, 200px)
+
+  .resize
+    position: absolute
+    left: 0
+    right: 0
+    top: -4px
+    height: 8px
+    cursor: ns-resize
+    z-index: 1
 
   .bar
     display: flex
     flex-wrap: wrap
     align-items: center
-    gap: 8px
+    gap: 6px 8px
+    padding: 8px 12px
+
+    button, select, .file
+      min-height: 30px
+      font-size: 13px
+
+  .group
+    display: flex
+    align-items: center
+    gap: 4px
 
   .gap
     flex: 1
 
+  .icon
+    padding: 0 8px
+    font-size: 11px
+    letter-spacing: -1px
+
+    &.active
+      background: var(--accent)
+      color: #08130d
+
   .play
-    width: 34px
+    width: 36px
     padding: 0
     display: grid
     place-items: center
+    background: var(--ink)
+
+    &:hover:enabled
+      background: #fff
 
     &::before
       content: ""
@@ -170,19 +202,19 @@ button:disabled, select:disabled
       margin-left: 3px
       border-style: solid
       border-width: 6px 0 6px 10px
-      border-color: transparent transparent transparent var(--ink)
+      border-color: transparent transparent transparent var(--bg)
 
     &.playing::before
       width: 10px
-      height: 12px
+      height: 10px
       margin-left: 0
-      border-width: 0 3px
-      border-color: var(--ink)
+      border-width: 0
+      background: var(--bg)
 
   .time
-    min-width: 116px
+    min-width: 128px
     font-variant-numeric: tabular-nums
-    color: var(--dim)
+    text-align: left
 
   .length
     display: flex
@@ -192,8 +224,8 @@ button:disabled, select:disabled
     color: var(--dim)
 
     input
-      width: 64px
-      min-height: 34px
+      width: 58px
+      min-height: 30px
       padding: 0 8px
       border: 0
       border-radius: 8px
@@ -201,8 +233,32 @@ button:disabled, select:disabled
       color: var(--ink)
       font: inherit
 
-  .key.dirty
+  .toggle.on
     box-shadow: inset 0 0 0 1.5px var(--accent)
+    color: var(--accent)
+
+  .record.on
+    background: #3a1517
+    box-shadow: inset 0 0 0 1.5px #ff5f57
+    color: #ff8a84
+
+  .dirty
+    box-shadow: inset 0 0 0 1.5px #ffa94d
+
+  .segmented
+    display: flex
+    background: var(--control)
+    border-radius: 8px
+    padding: 2px
+
+    .segment
+      min-height: 26px
+      background: none
+      color: var(--dim)
+
+      &.on
+        background: var(--control-hover)
+        color: var(--ink)
 
   .file.quiet
     background: none
@@ -212,71 +268,19 @@ button:disabled, select:disabled
     &:hover
       color: var(--ink)
 
-  .track
+  .view
     position: relative
-    height: 38px
-    border-radius: 8px
-    background: var(--bg)
-    cursor: ew-resize
-    touch-action: none
-
-  .lane
-    position: absolute
-    inset: 0 10px
-
-  .ruler span:last-child:not(:first-child)
-    transform: translateX(-100%)
-    border-left: 0
-    border-right: 1px solid var(--line)
-    padding: 0 3px 0 0
-
-  .ruler span
-    position: absolute
-    top: 4px
-    font-size: 10px
-    color: var(--dim)
-    transform: translateX(3px)
-    border-left: 1px solid var(--line)
-    padding-left: 3px
-    height: 30px
-    pointer-events: none
-
-  .keys
-    position: absolute
-    inset: 0
-
-  .diamond
-    position: absolute
-    top: 50%
-    width: 12px
-    height: 12px
     min-height: 0
-    margin: -2px 0 0 -6px
-    padding: 0
-    border-radius: 2px
-    background: var(--ink)
-    transform: rotate(45deg)
-    cursor: grab
+    border-top: 1px solid var(--line)
 
-    &:hover:enabled
-      background: #fff
-
-    &.selected
-      background: var(--accent)
-
-  .head
-    position: absolute
-    top: 0
-    bottom: 0
-    width: 2px
-    margin-left: -1px
-    background: var(--accent)
-    pointer-events: none
-
-  .hint
-    margin: 0
-    font-size: 12px
-    color: var(--dim)
+    canvas
+      position: absolute
+      inset: 0
+      width: 100%
+      height: 100%
+      display: block
+      outline: none
+      touch-action: none
 
 .controls
   background: var(--panel)
@@ -416,20 +420,112 @@ button:disabled, select:disabled
 
   .slider
     display: grid
-    grid-template-columns: 88px minmax(0, 1fr) 42px
-    gap: 10px
+    grid-template-columns: 14px minmax(0, 1fr) 40px
+    gap: 6px
     align-items: center
     min-height: 28px
     font-size: 13px
     color: var(--dim)
+    white-space: nowrap
 
     &:hover
       color: var(--ink)
+
+    label
+      display: grid
+      grid-template-columns: 82px minmax(0, 1fr)
+      gap: 8px
+      align-items: center
+      cursor: pointer
 
     output
       text-align: right
       color: var(--ink)
       font-variant-numeric: tabular-nums
+
+    // Blender's colours: green animated, yellow keyed on this frame, orange changed and not keyed
+    &.animated output
+      color: #8ef0b5
+
+    &.keyed output
+      color: #f5c542
+
+    &.changed output
+      color: #ffa94d
+
+  .key-row
+    grid-template-columns: 14px 82px minmax(0, 1fr)
+
+    .hint
+      margin: 0
+      font-size: 12px
+
+  .kf
+    width: 14px
+    height: 14px
+    min-height: 0
+    padding: 0
+    border-radius: 0
+    background: none
+    display: grid
+    place-items: center
+    opacity: .55
+
+    &::before
+      content: ""
+      width: 7px
+      height: 7px
+      transform: rotate(45deg)
+      border: 1.5px solid var(--dim)
+      border-radius: 1px
+
+    &:hover:enabled
+      background: none
+      opacity: 1
+
+    &.animated
+      opacity: 1
+
+      &::before
+        border-color: #8ef0b5
+
+    &.keyed::before
+      background: #f5c542
+      border-color: #f5c542
+
+    &.changed::before
+      border-color: #ffa94d
+
+  .timing
+    display: grid
+    grid-template-columns: 1fr 1fr
+    gap: 6px 8px
+    margin-top: 2px
+
+    &[hidden]
+      display: none
+
+    .field
+      display: flex
+      align-items: center
+      justify-content: space-between
+      gap: 6px
+      font-size: 12px
+      color: var(--dim)
+
+    input[type=number]
+      width: 64px
+      min-height: 28px
+      padding: 0 6px
+      border: 0
+      border-radius: 6px
+      background: var(--control)
+      color: var(--ink)
+      font: inherit
+
+    .switch
+      grid-column: 1 / -1
+      min-height: 26px
 
   input[type=range]
     appearance: none
@@ -537,6 +633,9 @@ button:disabled, select:disabled
     display: grid
     grid-template-columns: 1fr 1fr
     gap: 8px
+
+  footer > select
+    width: 100%
 
 body.clean
   grid-template-columns: 1fr

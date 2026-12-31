@@ -28,12 +28,28 @@ extended by Bharat Singh ([GUIMESH](https://www.guimesh.com)) with layers, keyfr
 
 ### Animation
 
-- Move the playhead, set the look, press **Set key** (or K). Do that at different times and the look moves between them
-- Every slider, the position and the focus point animate, zoom moves evenly in log space
-- Select a keyframe to choose how the move to the next one runs: smooth, linear, ease in, ease out or hold
-- Drag keyframes along the track. Space plays, the arrow keys step one frame (shift: one second)
-- **Set key** lights up when the look differs from the keyframes at the playhead, a move of the playhead discards that change
-- **Save project** and **Open project** keep keyframes and look in a file, pictures and videos are not part of it
+Every number of the look is its own channel, like in Blender: animate as many as you like, each on its own timing.
+
+- Click the ◆ next to a slider to key it at the playhead, click again to remove that key.
+  Green means animated, yellow keyed on this frame, orange changed but not keyed yet
+- **Position** and **Focus point** have their own ◆, change them by dragging and clicking the picture
+- **● Auto-key** keys every change you make at the playhead, **Key all** (I) keys every number
+- **Motion preset** keys a ready move from the playhead to the end of the range: push in, pull out, orbit,
+  rack focus, parallax slide, light sweep, tilt reveal
+- **Dope sheet**: channels grouped by Camera, Lens, Light, Background and Finish. Click or box-select keys
+  (shift adds), drag them, G grabs, S scales around the playhead, Ctrl+C / Ctrl+V copy and paste at the playhead,
+  Delete or X removes, Ctrl+A selects all, × next to a channel removes its animation
+- **Graph**: the curves of the selected channels (all when none is selected), drag keys and bezier handles,
+  Alt breaks the handles, N switches between normalized and real values
+- **Interpolation** (T) shapes the move after each selected key: auto, linear, constant, ease in & out, ease in,
+  ease out, sine, cubic, expo, back, elastic, bounce
+- Drag the triangles on the ruler to set the play range, double-click the ruler to reset it.
+  Playback loops inside it and the export renders it
+- Space plays, J K L shuttle (press again for faster), arrows step a frame, shift + arrows jump to the range ends,
+  up and down jump between keys, Tab switches the editor, Home frames everything, wheel zooms, shift + wheel pans
+- Ctrl+Z undoes, Ctrl+Shift+Z redoes
+- Animated pictures and videos have **offset**, **speed**, **trim** and **loop** under their file name
+- **Save project** and **Open project** keep keys, look and layer timing in a file, pictures and videos are not part of it
 
 ### Looks
 
@@ -45,6 +61,8 @@ extended by Bharat Singh ([GUIMESH](https://www.guimesh.com)) with layers, keyfr
 - **MP4 video** is H.264, encoded in the browser, nothing is uploaded (Chrome or Edge recommended)
 - **PNG sequence** writes numbered PNG files into a folder you choose (Chrome or Edge on a desktop)
 - **Draft**, **Good** and **Best** set the lens samples per frame, Best is the same quality as Save PNG
+- **Motion blur** spreads those samples over the shutter time of each frame, 180° looks like film.
+  Use Good or Best with it, Draft shows separate copies on fast moves
 - There is no audio, add music in your video editor
 
 ## Develop

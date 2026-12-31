@@ -1,13 +1,51 @@
 import {Lifecycle} from "@opendaw/lib-std"
 import {createElement} from "@opendaw/lib-jsx"
-import {Defaults, Params, SliderDef} from "@/params"
+import {Defaults, NumberKey, SliderDef} from "@/params"
+import {Studio} from "@/studio"
 
-type Construct = { lifecycle: Lifecycle, params: Params, def: SliderDef }
+type Construct = { lifecycle: Lifecycle, studio: Studio, def: SliderDef }
 
 const digits = (step: number): number => step >= 1 ? 0 : step >= 0.5 ? 1 : step < 0.005 ? 3 : 2
 
+/**
+ * The keyframe diamond next to a number, coloured like Blender's fields:
+ * animated, keyed on this frame, or changed but not keyed yet.
+ */
+const KeyButton = ({lifecycle, studio, channels, label}: {
+    lifecycle: Lifecycle, studio: Studio, channels: ReadonlyArray<NumberKey>, label: string
+}) => {
+    const {animation} = studio
+    const button: HTMLButtonElement = (
+        <button className="kf" aria-label={`Key ${label}`}
+                title="Key at the playhead, or remove the key there"
+                onclick={(event: MouseEvent) => {
+                    event.preventDefault()
+                    studio.toggleKeys(channels)
+                }}/>
+    )
+    const update = () => {
+        const animated = channels.some(channel => animation.isAnimated(channel))
+        const keyed = animated && channels.every(channel => animation.keyAt(channel, animation.time) !== null)
+        const changed = channels.some(channel => studio.isChanged(channel))
+        const host = button.parentElement
+        for (const target of host === null ? [button] : [button, host]) {
+            target.classList.toggle("animated", animated)
+            target.classList.toggle("keyed", keyed)
+            target.classList.toggle("changed", changed)
+        }
+    }
+    lifecycle.ownAll(
+        animation.subscribeChanges(update),
+        animation.subscribeTime(update),
+        studio.params.subscribe(update)
+    )
+    requestAnimationFrame(update)
+    return button
+}
+
 /** Double-click resets to the default. */
-export const Slider = ({lifecycle, params, def: {key, label, min, max, step}}: Construct) => {
+export const Slider = ({lifecycle, studio, def: {key, label, min, max, step}}: Construct) => {
+    const {params} = studio
     const output: HTMLOutputElement = <output/>
     const input: HTMLInputElement = (
         <input type="range" min={String(min)} max={String(max)} step={String(step)}
@@ -19,5 +57,22 @@ export const Slider = ({lifecycle, params, def: {key, label, min, max, step}}: C
         input.style.setProperty("--fill", `${(values[key] - min) / (max - min) * 100}%`)
         output.textContent = values[key].toFixed(digits(step))
     }))
-    return <label className="slider"><span>{label}</span>{input}{output}</label>
+    return (
+        <div className="slider">
+            <KeyButton lifecycle={lifecycle} studio={studio} channels={[key]} label={label}/>
+            <label><span>{label}</span>{input}</label>
+            {output}
+        </div>
+    )
 }
+
+/** A key diamond for numbers without a slider, like the position or the focus point. */
+export const KeyRow = ({lifecycle, studio, label, hint, channels}: {
+    lifecycle: Lifecycle, studio: Studio, label: string, hint: string, channels: ReadonlyArray<NumberKey>
+}) => (
+    <div className="slider key-row">
+        <KeyButton lifecycle={lifecycle} studio={studio} channels={channels} label={label}/>
+        <span className="label">{label}</span>
+        <span className="hint">{hint}</span>
+    </div>
+)

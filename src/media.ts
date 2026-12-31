@@ -19,6 +19,23 @@ const VideoTypes = /\.(mp4|m4v|mov|webm)$/i
 
 type Frame = Readonly<{ bitmap: ImageBitmap, end: number }>
 
+/** Where a moving layer sits on the timeline: shifted, sped up or slowed down, trimmed, looped or held. */
+export type LayerTiming = { offset: number, speed: number, trimIn: number, trimOut: number, loop: boolean }
+export const DefaultTiming: Readonly<LayerTiming> = {offset: 0, speed: 1, trimIn: 0, trimOut: 0, loop: true}
+
+export const sanitizeTiming = (input: unknown): LayerTiming => {
+    const record = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>
+    const number = (value: unknown, fallback: number, min: number, max: number) =>
+        typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
+    return {
+        offset: number(record.offset, 0, -600, 600),
+        speed: number(record.speed, 1, 0.1, 8),
+        trimIn: number(record.trimIn, 0, 0, 3600),
+        trimOut: number(record.trimOut, 0, 0, 3600),
+        loop: typeof record.loop === "boolean" ? record.loop : true
+    }
+}
+
 /**
  * A picture for one layer: a still image, an animated GIF or WebP, or a video.
  * Everything that moves loops on the timeline.
@@ -105,6 +122,7 @@ export class Media {
     }
 
     readonly #source: Source
+    #timing: LayerTiming = {...DefaultTiming}
 
     #uploaded: boolean = false
     #frameIndex: number = -1
@@ -118,6 +136,12 @@ export class Media {
     }
 
     get isAnimated(): boolean {return this.duration > 0}
+    get timing(): Readonly<LayerTiming> {return this.#timing}
+    set timing(value: Readonly<LayerTiming>) {
+        this.#timing = sanitizeTiming(value)
+        if (this.#source.kind === "video") {this.#source.video.playbackRate = this.#timing.speed}
+        this.invalidate()
+    }
     get aspect(): number {return this.width / this.height}
     get label(): string {
         const size = `${this.width} × ${this.height}`
@@ -137,7 +161,7 @@ export class Media {
             case "video": {
                 const {video} = source
                 const local = this.#local(time)
-                if (playing) {
+                if (playing && this.#running(time)) {
                     if (video.paused) {
                         video.currentTime = local
                         video.play().catch(() => {/* autoplay may be refused, scrubbing still works */})
@@ -209,9 +233,25 @@ export class Media {
         }
     }
 
+    /** The time inside the media for a timeline time. */
     #local(time: number): number {
         const {duration} = this
-        return duration > 0 ? ((time % duration) + duration) % duration : 0
+        if (duration <= 0) {return 0}
+        const {offset, speed, trimIn, trimOut, loop} = this.#timing
+        const start = Math.min(trimIn, duration - 0.01)
+        const end = trimOut > start ? Math.min(trimOut, duration) : duration
+        const length = end - start
+        const x = (time - offset) * speed
+        return start + (loop ? ((x % length) + length) % length : Math.min(Math.max(0, x), length - 0.001))
+    }
+
+    /** False while a layer that does not loop holds its first or last frame. */
+    #running(time: number): boolean {
+        if (this.#timing.loop) {return true}
+        const {offset, speed, trimIn, trimOut} = this.#timing
+        const end = trimOut > trimIn ? Math.min(trimOut, this.duration) : this.duration
+        const x = (time - offset) * speed
+        return x >= 0 && x < end - Math.min(trimIn, this.duration)
     }
 
     #drawFrame({frames, canvas}: FramesSource, local: number): Nullable<HTMLCanvasElement> {

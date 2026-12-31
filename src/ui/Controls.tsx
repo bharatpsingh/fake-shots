@@ -4,7 +4,8 @@ import {createElement} from "@opendaw/lib-jsx"
 import {Capture} from "@/capture"
 import {Defaults, Presets, SliderGroups} from "@/params"
 import {Studio, VideoFormat} from "@/studio"
-import {Slider} from "@/ui/Slider"
+import {Slot} from "@/renderer"
+import {KeyRow, Slider} from "@/ui/Slider"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio, onHide: () => void }
 
@@ -14,6 +15,46 @@ const Ratios: ReadonlyArray<readonly [string, number]> = [
 const Sizes: ReadonlyArray<number> = [1280, 1920, 2880, 3840]
 const Qualities: ReadonlyArray<readonly [string, number]> = [["Draft", 8], ["Good", 24], ["Best", 48]]
 const MediaTypes = "image/*,video/*,.mp4,.m4v,.mov,.webm"
+const Shutters: ReadonlyArray<readonly [string, number]> = [
+    ["No motion blur", 0], ["Motion blur 90°", 90], ["Motion blur 180°", 180], ["Motion blur 270°", 270], ["Motion blur 360°", 360]
+]
+
+/** Offset, speed, trim and loop of a moving layer. Shown only for animated GIFs and videos. */
+const LayerTiming = ({lifecycle, studio, slot}: { lifecycle: Lifecycle, studio: Studio, slot: Slot }) => {
+    const field = (label: string, key: "offset" | "speed" | "trimIn" | "trimOut", stepValue: string, title: string) => {
+        const input: HTMLInputElement = (
+            <input type="number" step={stepValue} aria-label={label} title={title}
+                   onchange={() => {
+                       if (Number.isFinite(input.valueAsNumber)) {studio.setTiming(slot, {[key]: input.valueAsNumber})}
+                   }}/>
+        )
+        return [input, <label className="field"><span>{label}</span>{input}</label>] as const
+    }
+    const [offset, offsetField] = field("Offset s", "offset", "0.1", "Starts the layer later on the timeline, negative starts earlier")
+    const [speed, speedField] = field("Speed ×", "speed", "0.1", "Plays the layer faster or slower")
+    const [trimIn, trimInField] = field("Trim in s", "trimIn", "0.1", "Skips the start of the layer")
+    const [trimOut, trimOutField] = field("Trim out s", "trimOut", "0.1", "Ends the layer early, 0 plays to the end")
+    const loop: HTMLInputElement = (
+        <input type="checkbox" onchange={() => studio.setTiming(slot, {loop: loop.checked})}/>
+    )
+    const element: HTMLElement = (
+        <div className="timing">
+            {offsetField}{speedField}{trimInField}{trimOutField}
+            <label className="switch">Loop{loop}</label>
+        </div>
+    )
+    const update = () => {
+        const timing = studio.timing(slot)
+        element.hidden = studio.media(slot)?.isAnimated !== true
+        for (const [input, value] of [[offset, timing.offset], [speed, timing.speed], [trimIn, timing.trimIn], [trimOut, timing.trimOut]] as const) {
+            if (document.activeElement !== input) {input.value = String(value)}
+        }
+        loop.checked = timing.loop
+    }
+    lifecycle.own(studio.subscribeLayers(update))
+    update()
+    return element
+}
 
 export const Controls = ({lifecycle, studio, onHide}: Construct) => {
     const {params, looks} = studio
@@ -46,10 +87,16 @@ export const Controls = ({lifecycle, studio, onHide}: Construct) => {
         </select>
     )
     quality.value = "24"
+    const shutter: HTMLSelectElement = (
+        <select aria-label="Motion blur" title="Blurs what moves during a frame, like the shutter of a film camera">
+            {Shutters.map(([label, angle]) => <option value={String(angle)}>{label}</option>)}
+        </select>
+    )
+    shutter.value = "180"
     const exportVideo: HTMLButtonElement = (
         <button className="video" onclick={() => studio.isExporting
             ? studio.cancelExport()
-            : studio.exportVideo(Number(size.value), format.value as VideoFormat, Number(quality.value))}>Export video</button>
+            : studio.exportVideo(Number(size.value), format.value as VideoFormat, Number(quality.value), Number(shutter.value))}>Export video</button>
     )
     const file: HTMLInputElement = (
         <input type="file" accept={MediaTypes} onchange={async () => {
@@ -116,7 +163,7 @@ export const Controls = ({lifecycle, studio, onHide}: Construct) => {
         }),
         studio.subscribeLayers(updateLayers),
         studio.subscribeBusy(busy => {
-            [save, ratio, size, file, backgroundFile, capture, format, quality, color].forEach(control => control.disabled = busy)
+            [save, ratio, size, file, backgroundFile, capture, format, quality, shutter, color].forEach(control => control.disabled = busy)
             exportVideo.textContent = studio.isExporting ? "Cancel export" : "Export video"
             exportVideo.classList.toggle("cancel", studio.isExporting)
             exportVideo.disabled = busy && !studio.isExporting
@@ -135,6 +182,7 @@ export const Controls = ({lifecycle, studio, onHide}: Construct) => {
                     {capture}
                     <label className="file">Open image or video{file}</label>
                     {pluginInfo}
+                    <LayerTiming lifecycle={lifecycle} studio={studio} slot="plugin"/>
                     <p className="hint">Click the image to set focus. Drag to move, shift + drag to tilt, scroll to zoom.</p>
                 </section>
                 <section>
@@ -165,9 +213,16 @@ export const Controls = ({lifecycle, studio, onHide}: Construct) => {
                                     {color}
                                 </div>
                                 <div className="row">{backgroundInfo}{removeBackground}</div>
+                                <LayerTiming lifecycle={lifecycle} studio={studio} slot="background"/>
                             </div>
                         )}
-                        {sliders.map(def => <Slider lifecycle={lifecycle} params={params} def={def}/>)}
+                        {sliders.map(def => <Slider lifecycle={lifecycle} studio={studio} def={def}/>)}
+                        {name === "Camera" && (
+                            <KeyRow lifecycle={lifecycle} studio={studio} label="Position" hint="drag the picture" channels={["x", "y"]}/>
+                        )}
+                        {name === "Lens" && (
+                            <KeyRow lifecycle={lifecycle} studio={studio} label="Focus point" hint="click the picture" channels={["fx", "fy"]}/>
+                        )}
                         {name === "Camera" && <label className="switch">Always fill the frame{fill}</label>}
                         {name === "Background" && (
                             <p className="hint">Shows around the picture when “Always fill the frame” is off.</p>
@@ -178,6 +233,7 @@ export const Controls = ({lifecycle, studio, onHide}: Construct) => {
             <footer>
                 <div className="output">{ratio}{size}</div>
                 <div className="output">{format}{quality}</div>
+                {shutter}
                 <div className="output">{save}{exportVideo}</div>
                 <a href="https://github.com/andremichelle/fake-shots" target="_blank" rel="noopener">Based on Fake Shots by André Michelle</a>
             </footer>

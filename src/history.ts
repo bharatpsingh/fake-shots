@@ -1,0 +1,68 @@
+/**
+ * Undo and redo by snapshots. A snapshot is taken once things have been quiet for a moment,
+ * so a slider drag or a key drag becomes one step.
+ */
+export class History {
+    static readonly Limit = 120
+    static readonly Quiet = 350
+
+    readonly #steps: Array<string> = []
+    #index: number = -1
+    #timeout: ReturnType<typeof setTimeout> | undefined
+    #restoring: boolean = false
+
+    constructor(readonly capture: () => string, readonly restore: (snapshot: string) => void) {
+        this.#push(capture())
+    }
+
+    get canUndo(): boolean {return this.#index > 0}
+    get canRedo(): boolean {return this.#index < this.#steps.length - 1}
+
+    /** Something changed, take a snapshot once it settles. */
+    touch(): void {
+        if (this.#restoring) {return}
+        clearTimeout(this.#timeout)
+        this.#timeout = setTimeout(() => this.commit(), History.Quiet)
+    }
+
+    /** Takes the snapshot now, if anything changed. */
+    commit(): void {
+        clearTimeout(this.#timeout)
+        this.#timeout = undefined
+        const snapshot = this.capture()
+        if (snapshot !== this.#steps[this.#index]) {this.#push(snapshot)}
+    }
+
+    undo(): boolean {
+        this.commit()
+        if (!this.canUndo) {return false}
+        this.#apply(this.#steps[--this.#index])
+        return true
+    }
+
+    redo(): boolean {
+        this.commit()
+        if (!this.canRedo) {return false}
+        this.#apply(this.#steps[++this.#index])
+        return true
+    }
+
+    #push(snapshot: string): void {
+        this.#steps.splice(this.#index + 1)
+        this.#steps.push(snapshot)
+        if (this.#steps.length > History.Limit) {this.#steps.shift()}
+        this.#index = this.#steps.length - 1
+    }
+
+    #apply(snapshot: string): void {
+        this.#restoring = true
+        try {
+            this.restore(snapshot)
+        } finally {
+            this.#restoring = false
+            clearTimeout(this.#timeout)
+            // restoring renumbers keys, the step must match what a capture gives now, or redo would be lost
+            this.#steps[this.#index] = this.capture()
+        }
+    }
+}
