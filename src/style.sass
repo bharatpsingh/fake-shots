@@ -242,15 +242,19 @@ button:disabled, select:disabled
   // a small tab on the top edge: minimise or show the timeline
   .minimize
     position: absolute
-    left: 50%
-    top: -17px
+    left: 0
+    top: -18px
     width: 44px
-    height: 17px
+    height: 18px
     min-height: 0
-    margin-left: -22px
     padding: 0
-    display: grid
-    place-items: center
+    display: flex
+    align-items: center
+    justify-content: center
+    line-height: 0
+
+    svg
+      display: block
     background: var(--panel)
     box-shadow: inset 0 1px 0 var(--line-strong), inset 1px 0 0 var(--line-strong), inset -1px 0 0 var(--line-strong)
     color: var(--dim)
