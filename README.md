@@ -16,44 +16,60 @@ His renderer is the heart of it; Shotmesh adds the studio around it. Built with 
 ## Screenshots
 
 ![Shotmesh with a Launch trailer for Grit Factory](docs/screenshots/grit.jpg)
-<sub>Grit Factory by Punch Audio Plugins. GUI design: GUIMESH.</sub>
+<sub>[Grit Factory](https://punchaudioplugins.com/) by Punch Audio Plugins, over an Ableton Live session. GUI design: GUIMESH.</sub>
 
 ![Shotmesh with a Cinematic reveal for Flint](docs/screenshots/flint.jpg)
-<sub>Flint Limiting Amplifier by Canvas Audio. GUI design: GUIMESH.</sub>
+<sub>[Flint Limiting Amplifier](https://www.canvasaudio.net/plugins/flint) by [Canvas Audio](https://www.canvasaudio.net/plugins), over a Pro Tools session. GUI design: GUIMESH.</sub>
 
 ![Shotmesh with Three features for Monarch](docs/screenshots/monarch.jpg)
-<sub>Monarch Tape Machine by Canvas Audio, over a Logic Pro session. GUI design: GUIMESH.</sub>
+<sub>Monarch Tape Machine by [Canvas Audio](https://www.canvasaudio.net/plugins), over a Logic Pro session. GUI design: GUIMESH.</sub>
 
-Plugin names and interfaces belong to their manufacturers, and the Logic Pro screen in the Monarch background
-belongs to Apple. All are shown as examples only.
+Plugin names and interfaces belong to their manufacturers. The DAW screens in the backgrounds belong to
+Ableton, Avid and Apple. All are shown as examples only.
+
+## Who it is for
+
+- **Plugin developers and audio companies** who need launch videos, feature clips and social posts for a new release
+- **Plugin GUI designers** who want to show their work as cinematic shots in a portfolio or a client pitch
+- **Marketing and content people** at audio brands who need promo videos quickly, without a motion designer or 3D software
+- Anyone who wants a polished product video of a software interface, not only audio plugins
+
+## What you can do with it
+
+- Turn a flat screenshot or screen recording into a tilted, close-up product shot with real lens blur and light
+- Build a complete launch trailer, feature spotlight, preset tour or sale video in a few clicks from a ready-made workflow
+- Cut the video to the beat of your music, with titles, feature names and an end card with your logo
+- Fine-tune every shot yourself with keyframes, like in a video editor
+- Render MP4, MOV, WebM, GIF or PNG frames, in 16:9, 1:1 and 9:16 at once, ready for YouTube, Instagram and Reels
+- Do all of this in the browser. Nothing is installed and your files are never uploaded.
 
 ## What Shotmesh adds
 
-The original makes still shots. Shotmesh turns them into finished, animated clips:
+The original Fake Shots makes still shots. Shotmesh turns them into finished, animated videos:
 
-- **Workspace** – top bar, a panel rail beside one inspector, a viewport bar with frames and guides,
+- **Workspace:** a top bar, a panel rail with one inspector, a viewport bar with frames and guides,
   a live render bar on the picture, a welcome screen and a command palette (Ctrl/⌘ + K)
-- **Picture and layers** – the tilted picture and the background can each be an image, an animated GIF or WebP
-  or a video; up to five layers on top, images, videos or **text**, on the tilted surface or flat on screen
-- **Text** – font, weight, alignment, italic, colour or a two-colour gradient, shadow, glow and outline, or outline only (hollow letters);
-  types on by words or by letters, steps through lines, or blurs in word by word
-- **Shapes** – a ring, box, underline, arrow or dot to point at a control; it draws itself on like a pen with Reveal
-- **Camera** – turn, tilt, roll, zoom, perspective with 24 to 135 mm lens buttons, pan left / right and up / down, and a handheld shake
-- **Lens and light** – focus point, blur, bokeh with anamorphic (oval) and bladed (polygon) shapes, fringing;
-  a key light with its own colour, a second rim light and a gloss highlight that sweeps across the glass
-- **Grade** – colour, effects (screen pixels, halation, distortion, sharpen, a coloured streak flare, glitch),
-  exposure, bloom, vignette, grain, flash to white, dip to black and letterbox bars
-- **Animation** – every setting is its own keyed channel, with a dope sheet and a graph editor,
-  fourteen easings including spring and soft spring, one-click camera moves, layer animations and transitions
-- **Motion** – a speed ramp for slow motion, and settings that move by themselves: a smooth wiggle or the music
-- **Audio** – a music clip you slide and trim, beat detection with snapping, keyed volume, fades and a level meter
-- **Render** – MP4 or MOV (H.264 with AAC), WebM, animated GIF, or a PNG sequence with the music in one zip;
-  destinations for Reels, Instagram, YouTube and more, or any custom size, samples, motion blur, frame rate and bitrate
-- **Workflows** – the welcome asks what you are making: a launch trailer, a beat-cut teaser, a feature spotlight,
-  a preset tour, a sale or an out-now end card. A few answers build the whole video on the bars of your song
-- **Brand kit** – your logo, colours, font and store link, saved once and used on every end card
-- **Delivery** – every format (9:16, 1:1 and 16:9) in one render, and music at −14 LUFS for social apps
-- **Your files stay** – pictures, videos, music and settings come back after a reload
+- **Picture and layers:** the tilted picture and the background can each be an image, an animated GIF or WebP,
+  or a video. Up to five layers go on top: images, videos, text or shapes, on the tilted surface or flat on screen.
+- **Text:** font, weight, alignment, italic, a solid colour or a two-colour gradient, shadow, glow and outline,
+  or outline only. Text can type on by words or letters, step through lines, or blur in word by word.
+- **Shapes:** a ring, box, underline, arrow or dot to point at a control. It draws itself on like a pen.
+- **Camera:** turn, tilt, roll, zoom, perspective with 24 to 135 mm lens buttons, pan in both directions and a handheld shake
+- **Lens and light:** focus point, blur, oval (anamorphic) and polygon (bladed) bokeh, colour fringing,
+  a key light with its own colour, a rim light and a gloss highlight that sweeps across the screen
+- **Grade:** colour correction and effects (screen pixels, halation, lens distortion, sharpening, streak flare, glitch),
+  plus exposure, bloom, vignette, grain, flash to white, dip to black and letterbox bars
+- **Animation:** every setting can be keyframed, with a dope sheet, a graph editor, fourteen easing curves,
+  one-click camera moves, layer animations and transitions
+- **Motion:** a speed ramp for slow motion, and settings that move on their own, either as a smooth wiggle or with the music
+- **Audio:** a music clip you can slide and trim, beat detection with snapping, volume keys, fades and a level meter
+- **Render:** MP4 or MOV (H.264 with AAC), WebM, animated GIF, or a PNG sequence with the music in one zip.
+  Presets for Reels, Instagram, YouTube and more, or any custom size, frame rate and quality.
+- **Workflows:** the welcome screen asks what you are making, such as a launch trailer, a beat-cut teaser,
+  a feature spotlight, a preset tour, a sale or an out-now card. A few answers build the whole video on the beat of your song.
+- **Brand kit:** your logo, colours, font and store link, saved once and used on every end card
+- **Delivery:** all three formats (9:16, 1:1 and 16:9) in one render, and music set to −14 LUFS for social media
+- **Your files stay:** pictures, videos, music and settings are still there after a reload
 
 ## Use
 
