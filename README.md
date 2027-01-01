@@ -68,27 +68,21 @@ fourteen easing curves, one-click camera moves and transitions.
 
 ## Screenshots
 
-<table>
-  <tr>
-    <td width="50%">
-      <img src="docs/screenshots/grit-2560.jpg" alt="Launch trailer for Grit Factory">
-      <p align="center"><sub><a href="https://punchaudioplugins.com/">Grit Factory</a> by Punch Audio Plugins<br>Launch trailer, over an Ableton Live session</sub></p>
-    </td>
-    <td width="50%">
-      <img src="docs/screenshots/flint-2560.jpg" alt="Cinematic reveal for Flint">
-      <p align="center"><sub><a href="https://www.canvasaudio.net/plugins/flint">Flint Limiting Amplifier</a> by Canvas Audio<br>Cinematic reveal, over a Pro Tools session</sub></p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <img src="docs/screenshots/monarch-2560.jpg" alt="Three features video for Monarch">
-      <p align="center"><sub><a href="https://www.canvasaudio.net/plugins/monarch-tape-machine">Monarch Tape Machine</a> by Canvas Audio<br>Three features, over a Logic Pro session</sub></p>
-    </td>
-    <td width="50%" valign="middle">
-      <p align="center"><sub>All three plugin interfaces were designed by <a href="https://www.guimesh.com">GUIMESH</a>.<br><br>Plugin names and interfaces belong to their manufacturers. The DAW screens in the backgrounds belong to Ableton, Avid and Apple. All are shown as examples only.</sub></p>
-    </td>
-  </tr>
-</table>
+![Launch trailer for Grit Factory in Shotmesh](docs/screenshots/grit-2560.jpg)
+<p align="center"><sub><b><a href="https://punchaudioplugins.com/">Grit Factory</a></b> by Punch Audio Plugins &nbsp;|&nbsp; Launch trailer workflow</sub></p>
+
+<br>
+
+![Cinematic reveal for Flint in Shotmesh](docs/screenshots/flint-2560.jpg)
+<p align="center"><sub><b><a href="https://www.canvasaudio.net/plugins/flint">Flint Limiting Amplifier</a></b> by Canvas Audio &nbsp;|&nbsp; Cinematic reveal workflow</sub></p>
+
+<br>
+
+![Three features video for Monarch in Shotmesh](docs/screenshots/monarch-2560.jpg)
+<p align="center"><sub><b><a href="https://www.canvasaudio.net/plugins/monarch-tape-machine">Monarch Tape Machine</a></b> by Canvas Audio &nbsp;|&nbsp; Three features workflow</sub></p>
+
+<p align="center"><sub>Plugin interfaces designed by <a href="https://www.guimesh.com">GUIMESH</a>. Plugin names and interfaces belong to their manufacturers,
+and the DAW screens in the backgrounds belong to Ableton, Avid and Apple. All are shown as examples only.</sub></p>
 
 ## Getting started
 
