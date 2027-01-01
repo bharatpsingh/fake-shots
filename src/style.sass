@@ -2268,7 +2268,7 @@ dialog
     font: 10.5px var(--mono)
     color: var(--dim)
 
-// ---------- welcome: what are you making? workflow cards first, the plain ways in below
+// ---------- welcome: two columns, who and what on the left, where to begin on the right
 
 .start
   position: absolute
@@ -2278,7 +2278,7 @@ dialog
   place-items: center
   padding: 24px
   overflow-y: auto
-  overscroll-behavior: contain
+  place-items: safe center
   background: #121212e6
   transition: opacity .2s var(--ease-out)
 
@@ -2286,129 +2286,132 @@ dialog
     opacity: 0
 
   .start-card
-    width: min(920px, 100%)
+    width: min(860px, 100%)
+    display: grid
+    grid-template-columns: 1fr 1.05fr
+    border-radius: 0
     background: var(--panel)
     box-shadow: inset 0 0 0 1px var(--line-strong)
+    overflow: hidden
 
-  .start-choices, .start-setup
+  .start-intro
     display: flex
     flex-direction: column
-    gap: 20px
-    padding: 28px
-
-  .start-head
-    display: grid
-    gap: 8px
+    gap: 14px
+    padding: 32px 30px 28px
 
     h1
       margin: 0
-      font-size: 30px
-      line-height: 1.1
+      font-size: 40px
+      line-height: 1
       font-weight: 650
 
-    p
-      margin: 0
-      max-width: 62ch
-      font-size: 14px
-      line-height: 1.5
-      color: var(--dim)
+  .start-lede
+    margin: 0
+    max-width: 34ch
+    font-size: 15px
+    line-height: 1.55
+    color: var(--dim)
 
-    .back
-      justify-self: start
-      margin: 0 0 4px -8px
-      display: flex
-      align-items: center
-      gap: 6px
-      font-size: 12px
+  .start-credit
+    margin: auto 0 0
+    padding-top: 18px
+    border-top: 1px solid var(--line)
+    font-size: 13px
+    line-height: 1.55
+    color: var(--dim)
 
-      .icon-svg
-        transform: rotate(90deg)
+    a
+      color: var(--ink)
+      font-weight: 600
+      text-decoration: underline
+      text-decoration-color: var(--line-strong)
+      text-underline-offset: 3px
 
-  .workflow-grid
-    display: grid
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr))
-    gap: 8px
-
-  .workflow-card
-    min-height: 118px
-    padding: 16px
-    display: flex
-    flex-direction: column
-    align-items: flex-start
-    gap: 6px
-    text-align: left
-    background: var(--bg)
-    box-shadow: inset 0 0 0 1px var(--line)
+      &:hover
+        text-decoration-color: var(--ink)
 
     strong
-      font-size: 15px
-      font-weight: 600
       color: var(--ink)
+      font-weight: 700
 
-    span
-      font-size: 12.5px
-      line-height: 1.45
-      color: var(--dim)
+  .start-keys
+    margin: 0
+    font-size: 12px
+    color: var(--faint)
 
-    em
-      margin-top: auto
-      font: normal 11px var(--sans)
-      color: var(--faint)
-
-    &.blank
-      background: transparent
-
-  @media (hover: hover)
-    .workflow-card:hover:enabled
-      box-shadow: inset 0 0 0 1px var(--ink)
-
-  .start-more
-    display: flex
-    flex-wrap: wrap
-    gap: 6px
-
-  .start-link
-    min-height: 34px
-    padding: 0 12px
-    display: flex
-    align-items: center
-    gap: 8px
-    font-size: 13px
+  kbd
+    padding: 1px 6px
+    border-radius: 0
     background: var(--bg)
+    box-shadow: inset 0 0 0 1px var(--line-strong)
+    font: 11px var(--sans)
     color: var(--dim)
+
+  .start-actions
+    display: flex
+    flex-direction: column
+    gap: 6px
+    padding: 20px
+    min-width: 0
+    background: var(--bg)
+    border-left: 1px solid var(--line)
+
+  .start-row
+    min-height: 0
+    padding: 14px 16px
+    display: flex
+    align-items: flex-start
+    gap: 14px
+    text-align: left
+    background: var(--panel)
+    color: var(--dim)
+
+    .icon-svg
+      flex: none
+      margin-top: 1px
+
+    &:hover:enabled
+      color: var(--ink)
 
     &.resume
       background: var(--ink)
+      box-shadow: none
       color: var(--bg)
+
+      strong, .row-hint
+        color: var(--bg)
+
+      .row-hint
+        opacity: .65
+
+      &:hover:enabled
+        background: #fff
+
+  .row-text
+    display: grid
+    gap: 3px
+
+    strong
+      font-size: 14px
+      font-weight: 550
+      color: var(--ink)
+
+  .row-hint
+    font-size: 12px
+    line-height: 1.4
+    font-weight: 400
+    color: var(--faint)
 
   .start-foot
     display: flex
     align-items: center
-    gap: 16px
-    padding-top: 16px
-    border-top: 1px solid var(--line)
+    justify-content: space-between
+    margin-top: auto
+    padding-top: 10px
 
     .quiet
       margin: 0
-
-    .cta
-      margin-left: auto
-      min-width: 140px
-
-  .start-credit
-    margin: 0
-    margin-right: auto
-    font-size: 12px
-    line-height: 1.5
-    color: var(--faint)
-
-    a, strong
-      color: var(--dim)
-      font-weight: 600
-
-    a
-      text-decoration: underline
-      text-underline-offset: 3px
 
   .start-check
     display: flex
@@ -2421,15 +2424,91 @@ dialog
     input
       accent-color: var(--ink)
 
-  .setup-grid
-    display: grid
-    grid-template-columns: 1fr 1fr
-    gap: 24px
+@media (max-width: 760px)
+  .start .start-card
+    grid-template-columns: 1fr
 
-  .setup-files, .setup-texts
+  .start .start-actions
+    border-left: 0
+    border-top: 1px solid var(--line)
+
+  .start .start-intro h1
+    font-size: 30px
+
+
+// workflows in the right column, in the same rows, plus the setup step
+
+.start
+  overscroll-behavior: contain
+
+  .start-label
+    margin: 10px 0 2px
+    font-size: 12px
+    font-weight: 500
+    color: var(--faint)
+
+  .start-row.workflow
+    padding: 9px 14px
+    align-items: center
+
+    .icon-svg
+      margin-top: 0
+
+    .row-text
+      flex: 1
+      display: flex
+      align-items: baseline
+      justify-content: space-between
+      gap: 12px
+
+    strong
+      font-size: 13.5px
+
+  .start-more
     display: flex
-    flex-direction: column
-    gap: 12px
+    flex-wrap: wrap
+    gap: 0
+    margin: 6px 0 0 -8px
+
+  .start-link
+    min-height: 30px
+    padding: 0 8px
+    display: flex
+    align-items: center
+    gap: 6px
+    font-size: 12px
+    background: transparent
+    box-shadow: none
+    color: var(--dim)
+
+  @media (hover: hover)
+    .start-link:hover
+      color: var(--ink)
+
+  .start-setup
+    gap: 10px
+
+    .back
+      align-self: flex-start
+      margin: 0 0 0 -8px
+      display: flex
+      align-items: center
+      gap: 6px
+      font-size: 12px
+
+      .icon-svg
+        transform: rotate(90deg)
+
+    .start-foot
+      justify-content: flex-end
+
+    .cta
+      min-width: 140px
+
+  .setup-title
+    margin: 0
+    font-size: 18px
+    font-weight: 600
 
   .setup-file, .setup-field
     display: grid
@@ -2441,8 +2520,7 @@ dialog
 
   .setup-file
     padding: 12px
-    background: var(--bg)
-    box-shadow: inset 0 0 0 1px var(--line)
+    background: var(--panel)
     cursor: pointer
 
     input
@@ -2458,7 +2536,7 @@ dialog
       width: 100%
       padding: 8px 10px
       font: 13px var(--sans)
-      background: var(--bg)
+      background: var(--panel)
       color: var(--ink)
       border: 1px solid var(--line-strong)
       border-radius: 0
@@ -2472,18 +2550,12 @@ dialog
     min-height: 30px
     padding: 0 12px
     font-size: 12px
-    background: var(--bg)
+    background: var(--panel)
     color: var(--dim)
 
     &.on
       background: var(--ink)
       color: var(--bg)
-
-  .hint
-    margin: 0
-    font-size: 11.5px
-    line-height: 1.45
-    color: var(--faint)
 
 @media (max-width: 760px)
   .start
@@ -2491,12 +2563,6 @@ dialog
     z-index: 1000
     padding: 12px
     place-items: start center
-
-  .start .setup-grid
-    grid-template-columns: 1fr
-
-  .start .start-foot
-    flex-wrap: wrap
 
 // ---------- brand panel and render extras
 

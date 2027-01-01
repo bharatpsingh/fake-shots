@@ -42,63 +42,60 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
             showChoices()
         }, 200)
     }
-    const small = (icon: string, title: string, action: () => void) => (
+    const row = (icon: string, title: string, hint: string, action: () => void, className = "") => {
+        const titleElement: HTMLElement = <strong>{title}</strong>
+        const button: HTMLButtonElement = (
+            <button className={`start-row ${className}`} onclick={action}>
+                <Icon name={icon} size={18}/>
+                <span className="row-text">{titleElement}<span className="row-hint">{hint}</span></span>
+            </button>
+        )
+        return {button, titleElement}
+    }
+    const link = (icon: string, title: string, action: () => void) => (
         <button className="start-link" onclick={() => {
             action()
             dismiss()
-        }}><Icon name={icon} size={16}/><span>{title}</span></button>
+        }}><Icon name={icon} size={15}/><span>{title}</span></button>
     ) as HTMLButtonElement
-    const resume = small("render", "Continue", () => {/* the last shot is already loaded */})
-    resume.classList.add("resume")
-
-    const cards = Workflows.map(workflow => (
-        <button className="workflow-card" onclick={() => showSetup(workflow)}>
-            <strong>{workflow.name}</strong>
-            <span>{workflow.detail}</span>
-            <em>{workflow.length}</em>
-        </button>
-    ))
-    const blank: HTMLButtonElement = (
-        <button className="workflow-card blank" onclick={() => {
-            Actions.run("open")
-            dismiss()
-        }}>
-            <strong>Blank shot</strong>
-            <span>One picture and the whole studio, no template</span>
-            <em>any length</em>
-        </button>
-    )
+    const resume = row("render", "Continue", "", () => dismiss(), "resume")
+    const icons: Record<string, string> = {trailer: "render", beatcut: "audio", spotlight: "lens", tour: "layers", sale: "brand", outnow: "spark"}
+    // one line each: the name, and how long it runs; the description shows on hover and on the setup step
+    const cards = Workflows.map(workflow => {
+        const button = row(icons[workflow.id], workflow.name, workflow.length, () => showSetup(workflow), "workflow").button
+        button.title = workflow.detail
+        return button
+    })
+    const blank = row("picture", "Blank shot", "any length", () => {
+        Actions.run("open")
+        dismiss()
+    }, "workflow").button
+    blank.title = "One picture and the whole studio, no template"
     const show: HTMLInputElement = (
         <input type="checkbox" onchange={() => {
             try {localStorage.setItem(HideStorage, show.checked ? "0" : "1")} catch (_) {/* optional */}
         }}/>
     )
     const choices: HTMLElement = (
-        <div className="start-choices">
-            <header className="start-head">
-                <h1>What are you making?</h1>
-                <p>Pick one, answer a few questions and Shotmesh builds the video on the beat of your song.
-                    Everything stays editable in the studio afterwards.</p>
-            </header>
-            <div className="workflow-grid">{cards}{blank}</div>
+        <div className="start-actions">
+            {resume.button}
+            <h2 className="start-label">What are you making?</h2>
+            {cards}
+            {blank}
             <div className="start-more">
-                {resume}
-                {small("upload", "Open an image or video", () => Actions.run("open"))}
-                {small("record", "Record a window", () => Actions.run("record"))}
-                {small("picture", "Open a saved project", () => Actions.run("open-project"))}
+                {link("upload", "Open image or video", () => Actions.run("open"))}
+                {link("record", "Record a window", () => Actions.run("record"))}
+                {link("picture", "Open project", () => Actions.run("open-project"))}
             </div>
-            <footer className="start-foot">
-                <p className="start-credit">Made by <strong>GUIMESH</strong> on the <a href="https://github.com/andremichelle/fake-shots"
-                    target="_blank" rel="noopener">Fake Shots</a> lens renderer by <a href="https://github.com/andremichelle"
-                    target="_blank" rel="noopener">André Michelle</a>.</p>
+            <div className="start-foot">
                 <label className="start-check">{show}Show at start</label>
                 <button className="quiet" onclick={dismiss}>Close</button>
-            </footer>
+            </div>
         </div>
     )
 
     // ---------- the setup step of one workflow
-    const setup: HTMLElement = <div className="start-setup"/>
+    const setup: HTMLElement = <div className="start-actions start-setup"/>
     setup.hidden = true
     const showChoices = () => {
         setup.hidden = true
@@ -176,25 +173,16 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
             ? `Uses your brand kit${brand.company !== "" ? `: ${brand.company}` : ""}${brand.hasLogo ? ", with logo" : ""}.`
             : "Add your logo, colours and font once in the Brand panel, every end card uses them."
         setup.replaceChildren(
-            <header className="start-head">
-                <button className="quiet back" onclick={showChoices}><Icon name="chevron-down" size={16}/>All workflows</button>
-                <h1>{workflow.name}</h1>
-                <p>{workflow.detail}. {workflow.length}.</p>
-            </header>,
-            <div className="setup-grid">
-                <div className="setup-files">
-                    {picture.element}
-                    {workflow.fields.includes("extras") ? extras.element : null}
-                    {music.element}
-                    <div className="setup-field"><span>Frame</span><div className="chip-row">{formatButtons}</div></div>
-                    <p className="hint">The other frames come from the render dialog: Every format renders 9:16, 1:1 and 16:9 in one go.</p>
-                </div>
-                <div className="setup-texts">{fields}</div>
-            </div>,
-            <footer className="start-foot">
-                <p className="start-credit">{brandNote}</p>
-                {build}
-            </footer>
+            <button className="quiet back" onclick={showChoices}><Icon name="chevron-down" size={16}/>All workflows</button>,
+            <h2 className="setup-title">{workflow.name}</h2>,
+            <p className="row-hint">{workflow.detail}, {workflow.length}.</p>,
+            picture.element,
+            ...(workflow.fields.includes("extras") ? [extras.element] : []),
+            music.element,
+            ...fields,
+            <div className="setup-field"><span>Frame</span><div className="chip-row">{formatButtons}</div></div>,
+            <p className="row-hint">{brandNote} Every format in the render dialog makes 9:16, 1:1 and 16:9 in one go.</p>,
+            <div className="start-foot">{build}</div>
         )
         choices.hidden = true
         setup.hidden = false
@@ -202,7 +190,21 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
 
     const element: HTMLElement = (
         <div className="start">
-            <div className="start-card" role="dialog" aria-label="Welcome to Shotmesh">{choices}{setup}</div>
+            <div className="start-card" role="dialog" aria-label="Welcome to Shotmesh">
+                <div className="start-intro">
+                    <h1>Shotmesh</h1>
+                    <p className="start-lede">Tilted macro shots of your interface, with real lens blur and light,
+                        animated to music and rendered to video in your browser.</p>
+                    <p className="start-credit">
+                        Shotmesh is made by <strong>GUIMESH</strong>: animation, text, audio, layers and video export,
+                        built on the <a href="https://github.com/andremichelle/fake-shots" target="_blank" rel="noopener">Fake Shots</a> lens
+                        renderer by <a href="https://github.com/andremichelle" target="_blank" rel="noopener">André Michelle</a>.
+                    </p>
+                    <p className="start-keys"><kbd>Ctrl</kbd> <kbd>K</kbd> finds any command, <kbd>?</kbd> lists the shortcuts</p>
+                </div>
+                {choices}
+                {setup}
+            </div>
         </div>
     )
     let hidden = false
@@ -213,8 +215,8 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
     const update = () => {
         const picture = studio.media("plugin")
         const own = picture !== null || !studio.animation.isEmpty || studio.audio !== null
-        resume.hidden = !own
-        resume.querySelector("span")!.textContent = `Continue “${studio.projectName}”`
+        resume.button.hidden = !own
+        resume.titleElement.textContent = `Continue “${studio.projectName}”`
     }
     const onKey = (event: KeyboardEvent) => {
         if (event.key !== "Escape" || element.hidden) {return}
