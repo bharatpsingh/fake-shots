@@ -7,6 +7,8 @@ export type Recording = Readonly<{
     stop: () => Promise<Nullable<Blob>>
     /** Resolves when the recording ends, also when the browser's own "Stop sharing" ends it */
     stopped: Promise<Nullable<Blob>>
+    /** True when the picked source shares its sound too (a whole screen or a tab, with "Share audio" ticked) */
+    hasAudio: boolean
 }>
 
 /** Lets the user pick an app window, a screen or a tab and takes a still of it, or records it. */
@@ -18,7 +20,7 @@ export namespace Capture {
 
     /** Resolves with null if the user closes the picker. Must be called from a user gesture. */
     export const still = async (): Promise<Nullable<Blob>> => {
-        const stream = await request()
+        const stream = await request(false)
         if (stream === null) {return null}
         const video = document.createElement("video")
         try {
@@ -43,9 +45,12 @@ export namespace Capture {
 
     /** Records the picked window as a video, until stop() or until the sharing ends. Must be called from a user gesture. */
     export const record = async (): Promise<Nullable<Recording>> => {
-        const stream = await request()
+        const stream = await request(true)
         if (stream === null) {return null}
-        const mimeType = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"]
+        const hasAudio = stream.getAudioTracks().length > 0
+        const mimeType = (hasAudio
+            ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"]
+            : ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"])
             .find(type => MediaRecorder.isTypeSupported(type))
         const recorder = new MediaRecorder(stream, {mimeType, videoBitsPerSecond: 40_000_000})
         const parts: Array<Blob> = []
@@ -65,14 +70,19 @@ export namespace Capture {
         stream.getVideoTracks()[0]?.addEventListener("ended", () => stop())
         await new Promise(resolve => setTimeout(resolve, SettleMillis))
         recorder.start(250)
-        return {started: performance.now(), stop, stopped}
+        return {started: performance.now(), stop, stopped, hasAudio}
     }
 
-    const request = async (): Promise<Nullable<MediaStream>> => {
+    /**
+     * A DAW opens plugins in windows of their own, and Windows shares no sound from a single window,
+     * so recording starts on the whole screen with its sound: crop to the plugin afterwards.
+     */
+    const request = async (audio: boolean): Promise<Nullable<MediaStream>> => {
         // Chromium options that are missing in the DOM types
         const options: DisplayMediaStreamOptions & Record<string, unknown> = {
-            video: {displaySurface: "window"},
-            audio: false,
+            video: {displaySurface: audio ? "monitor" : "window"},
+            audio,
+            systemAudio: audio ? "include" : "exclude",
             selfBrowserSurface: "exclude",
             surfaceSwitching: "exclude"
         }

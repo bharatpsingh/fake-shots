@@ -4,7 +4,7 @@ import {AudioSettings, AudioTrack, DefaultAudio, normalizeLoudness, sanitizeAudi
 import {Capture, Recording} from "@/capture"
 import {History} from "@/history"
 import {Looks} from "@/looks"
-import {DefaultTiming, LayerTiming, Media, sanitizeTiming} from "@/media"
+import {Crop, DefaultTiming, FullCrop, LayerTiming, Media, sanitizeTiming} from "@/media"
 import {AudioTrackConfig, Container, MediaWriter} from "@/writer"
 import {FrameArchive} from "@/archive"
 import {GifLongSide, GifWriter} from "@/gif"
@@ -94,6 +94,7 @@ export class Studio {
     #markers: Array<number> = []
     #projectName: string = "Untitled shot"
     readonly #progress = new Notifier<number>()
+    readonly #cropRequest = new Notifier<Slot>()
     #analyser: Nullable<AnalyserNode> = null
     #meterData: Nullable<Float32Array<ArrayBuffer>> = null
 
@@ -333,12 +334,14 @@ export class Studio {
             this.removeOverlay(index)
             this.#overlays[index].state = {...DefaultOverlay, timing: {...DefaultTiming}}
         }
-        await MediaStore.remove("plugin")
-        // starts empty: the stage asks for your own screenshot
+        // starts empty: the stage asks for your own screenshot. The screen clears first;
+        // forgetting the stored file can wait behind a large video still being saved
         this.#media.plugin?.dispose()
         this.#media.plugin = null
         this.renderer?.clearImage()
+        this.renderer?.restart()
         this.#layers.notify(this)
+        void MediaStore.remove("plugin")
         this.history.commit()
         this.#saveSettings()
         this.showMessage("New project. Your saved looks are kept, Ctrl + Z brings the keys back.")
@@ -922,6 +925,15 @@ export class Studio {
     media(slot: Slot): Nullable<Media> {return this.#media[slot]}
 
     subscribeMessage(observer: Observer<string>): Subscription {return this.#message.subscribe(observer)}
+    /** After a capture or recording: time to cut the picture down to the plugin */
+    subscribeCropRequest(observer: Observer<Slot>): Subscription {return this.#cropRequest.subscribe(observer)}
+
+    crop(slot: Slot): Crop {return this.#timing[slot].crop}
+    setCrop(slot: Slot, crop: Crop): void {
+        this.setTiming(slot, {crop})
+        const media = this.#media[slot]
+        if (slot === "plugin" && media !== null) {this.#fitFront(media.aspect)}
+    }
     subscribeBusy(observer: Observer<boolean>): Subscription {return this.#busy.subscribe(observer)}
     subscribeLayout(observer: Observer<number>): Subscription {return this.#layout.subscribe(observer)}
     subscribeLayers(observer: Observer<this>): Subscription {return this.#layers.subscribe(observer)}
@@ -1005,7 +1017,10 @@ export class Studio {
             this.#layout.notify(this.#ratio)
         }
         const captured = blob
-        if (captured !== null) {await this.#load("plugin", () => Media.fromBlob(captured, "Capture.png"), {blob: captured, name: "Capture.png"})}
+        if (captured !== null) {
+            await this.#load("plugin", () => Media.fromBlob(captured, "Capture.png"), {blob: captured, name: "Capture.png"})
+            this.#cropRequest.notify("plugin")
+        }
     }
 
     get isRecording(): boolean {return this.#recording !== null}
@@ -1034,6 +1049,13 @@ export class Studio {
             }
             const name = blob.type.includes("mp4") ? "Recording.mp4" : "Recording.webm"
             await this.#load("plugin", () => Media.fromBlob(blob, name), {blob, name})
+            // the sound of the recording becomes the music track, in sync with the picture
+            if (recording.hasAudio) {
+                await this.loadAudio(new File([blob], name.replace("Recording", "Recording sound"), {type: blob.type}))
+            } else {
+                this.showMessage("Recorded without sound. To record your DAW's sound, share your entire screen and tick “Share system audio”.")
+            }
+            this.#cropRequest.notify("plugin")
         } catch (reason) {
             console.warn(reason)
             this.#recording = null
@@ -1071,6 +1093,8 @@ export class Studio {
             const media = await create()
             this.#media[slot]?.dispose()
             this.#media[slot] = media
+            // a new file starts whole: the crop of the last one does not fit it
+            if (store !== undefined) {this.#timing[slot] = {...this.#timing[slot], crop: FullCrop}}
             media.timing = this.#timing[slot]
             if (store !== undefined) {MediaStore.save(slot, store)}
             this.showMessage(media.shortened
@@ -1081,7 +1105,11 @@ export class Studio {
                 this.params.update({fill: false})
                 this.showMessage("“Always fill the frame” is off now, so the background shows around the picture.")
             }
-            if (media.isAnimated && this.animation.isEmpty && media.duration > this.animation.duration) {
+            // a new video on an empty timeline sets its length: the clip is the timeline
+            if (slot === "plugin" && media.isAnimated && this.animation.isEmpty && store !== undefined) {
+                this.animation.duration = Math.max(0.5, Math.round(media.duration * this.animation.fps) / this.animation.fps)
+                this.animation.setRange(0, this.animation.duration)
+            } else if (media.isAnimated && this.animation.isEmpty && media.duration > this.animation.duration) {
                 this.animation.duration = Math.ceil(media.duration * 10) / 10
             }
             this.#layers.notify(this)

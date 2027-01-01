@@ -1,13 +1,21 @@
 import {Studio} from "@/studio"
 import {BrandKit} from "@/brand"
 import {NumberKey, overlayKey, Values} from "@/params"
-import {DefaultText, TextSpec} from "@/text"
+import {DefaultText, TextSpec, textBox} from "@/text"
 
 /**
- * Workflows build a whole launch video from a few answers: the picture, the song, the plugin's name and copy.
+ * Workflows build a whole video from a few answers: the picture, the song, the plugin's name and copy.
  * Everything they make is ordinary keys and layers, so the full studio can change any of it afterwards.
+ *
+ * Each workflow is a recipe of steps (a title card, close-ups on the beat, a feature list, an end card…).
+ * Framing follows the real picture and the real frame: the interface and its text are laid out as one group,
+ * centred, the interface never cropped, the text never on it. Close-ups go where the interface has the most detail.
+ * Text goes on three lanes (big, accent, small): each lane is one layer showing one line at a time,
+ * so any number of lines fit in the five layers.
  */
-export type WorkflowId = "trailer" | "beatcut" | "spotlight" | "tour" | "sale" | "outnow"
+
+export type WorkflowField = "extras" | "music" | "name" | "tagline" | "features" | "presets" | "price" | "oldPrice"
+    | "offer" | "ends" | "store" | "version" | "when"
 
 export type WorkflowInput = {
     picture: File
@@ -22,74 +30,290 @@ export type WorkflowInput = {
     offer: string
     ends: string
     store: string
+    version: string
+    when: string
     ratio: number
 }
 
-export type WorkflowField = "extras" | "music" | "name" | "tagline" | "features" | "presets" | "price" | "oldPrice" | "offer" | "ends" | "store"
+type Length = number | "fill"
+type Pace = "half" | "bar" | "slow"
+type Step =
+    | { kind: "title", bars: Length, big: string, accent?: string, small?: string, dark?: boolean }
+    | { kind: "closeups", bars: Length, pace?: Pace }
+    | { kind: "features", bars: Length }
+    | { kind: "list", bars: Length, big: string }
+    | { kind: "reveal", bars: Length }
+    | { kind: "sweep", bars: Length }
+    | { kind: "loop", bars: Length, big: string, accent?: string }
+    | { kind: "detailLoop", bars: Length }
+    | { kind: "tour", bars: Length, slow: boolean }
+    | { kind: "wipe", bars: Length }
+    | { kind: "end", line: string, seconds?: number }
+
+export type Category = "Launch" | "Features" | "Presets and sound" | "Promos" | "Social"
+export const Categories: ReadonlyArray<Category> = ["Launch", "Features", "Presets and sound", "Promos", "Social"]
 
 export type Workflow = Readonly<{
-    id: WorkflowId
+    id: string
+    category: Category
     name: string
     detail: string
     length: string
+    seconds: number
+    steps: ReadonlyArray<Step>
+    /** the strength of the flash on cuts, 0 for none */
+    flash?: number
+    /** a frame that suits it, picked in the setup */
+    format?: number
     fields: ReadonlyArray<WorkflowField>
-    needsMusic?: boolean
 }>
 
-export const Workflows: ReadonlyArray<Workflow> = [
-    {id: "trailer", name: "Launch trailer", detail: "Cuts on the bars of your song, name, tagline, features and an end card",
-        length: "about 30 s", fields: ["music", "name", "tagline", "features", "price", "store"]},
-    {id: "beatcut", name: "Beat-cut teaser", detail: "A 15 s edit: a new camera angle every bar, a flash on each downbeat",
-        length: "15 s", fields: ["music", "name"]},
-    {id: "spotlight", name: "Feature spotlight", detail: "One feature, a slow move into the part of the interface that does it",
-        length: "8 s", fields: ["music", "name", "tagline"]},
-    {id: "tour", name: "Preset tour", detail: "Screenshots of your presets crossfade on the device, with each preset's name",
-        length: "3 s per preset", fields: ["extras", "presets", "music", "name"]},
-    {id: "sale", name: "Sale", detail: "The offer, old and new price and when it ends",
-        length: "10 s", fields: ["music", "name", "offer", "oldPrice", "price", "ends", "store"]},
-    {id: "outnow", name: "Out now", detail: "An end card with your logo, the price and where to buy",
-        length: "6 s", fields: ["music", "name", "price", "store"]}
+type Recipe = Omit<Workflow, "fields">
+
+const Recipes: ReadonlyArray<Recipe> = [
+    // ---------- launch
+    {id: "trailer", category: "Launch", name: "Launch trailer", length: "about 30 s", seconds: 30,
+        detail: "Name and tagline, close-ups on the bars with your features between them, and an end card",
+        steps: [{kind: "title", bars: 2, big: "{name}", accent: "{tagline}"}, {kind: "features", bars: "fill"}, {kind: "end", line: "Out now"}]},
+    {id: "beatcut", category: "Launch", name: "Beat-cut teaser", length: "15 s", seconds: 15, flash: 0.35,
+        detail: "A new close-up on every bar with a soft flash on the cut, the name at the end",
+        steps: [{kind: "closeups", bars: "fill"}, {kind: "title", bars: 2, big: "{name}", accent: "{tagline}"}]},
+    {id: "cinematic", category: "Launch", name: "Cinematic reveal", length: "20 s", seconds: 20,
+        detail: "The interface rises out of the dark, slow close-ups, then the name and an end card",
+        steps: [{kind: "reveal", bars: 2}, {kind: "closeups", bars: "fill", pace: "slow"},
+            {kind: "title", bars: 2, big: "{name}", accent: "{tagline}"}, {kind: "end", line: "Out now"}]},
+    {id: "hype", category: "Launch", name: "Hype cut", length: "15 s", seconds: 15, flash: 0.55,
+        detail: "Fast cuts twice a bar with bright flashes, the name hits at the end",
+        steps: [{kind: "closeups", bars: "fill", pace: "half"}, {kind: "end", line: "Out now", seconds: 4}]},
+    {id: "minimal", category: "Launch", name: "Minimal launch", length: "12 s", seconds: 12,
+        detail: "One calm glide across the interface, no cuts, then a clean end card",
+        steps: [{kind: "sweep", bars: "fill"}, {kind: "end", line: "Out now"}]},
+    // ---------- features
+    {id: "spotlight", category: "Features", name: "Feature spotlight", length: "8 s", seconds: 8,
+        detail: "One feature: the whole interface with its line, then a slow move into the detail",
+        steps: [{kind: "title", bars: "fill", big: "{tagline}", small: "{name}"}, {kind: "detailLoop", bars: "fill"}]},
+    {id: "three", category: "Features", name: "Three features", length: "about 20 s", seconds: 20,
+        detail: "Each feature gets a close-up and its line over the whole interface, then the name",
+        steps: [{kind: "features", bars: "fill"}, {kind: "title", bars: 2, big: "{name}", accent: "{tagline}"}]},
+    {id: "walkthrough", category: "Features", name: "Walkthrough", length: "20 s", seconds: 20,
+        detail: "The name, then a slow glide from control to control, then an end card",
+        steps: [{kind: "title", bars: 2, big: "{name}", accent: "{tagline}"}, {kind: "sweep", bars: "fill"}, {kind: "end", line: "Out now"}]},
+    {id: "featureList", category: "Features", name: "Feature list", length: "12 s", seconds: 12, format: 1,
+        detail: "The whole interface with its name while your features appear one by one under it",
+        steps: [{kind: "list", bars: "fill", big: "{name}"}]},
+    {id: "detailLoop", category: "Features", name: "Detail loop", length: "8 s", seconds: 8,
+        detail: "A close-up that turns and comes back to where it started, loops without a seam",
+        steps: [{kind: "detailLoop", bars: "fill"}]},
+    // ---------- presets and sound
+    {id: "tour", category: "Presets and sound", name: "Preset tour", length: "3 s per preset", seconds: 0,
+        detail: "Your preset screenshots crossfade on the device with each preset's name",
+        steps: [{kind: "tour", bars: "fill", slow: true}]},
+    {id: "roll", category: "Presets and sound", name: "Preset roll", length: "a bar per preset", seconds: 0, flash: 0.25,
+        detail: "A new preset and a new angle on every bar, names on the beat",
+        steps: [{kind: "tour", bars: "fill", slow: false}, {kind: "end", line: "Out now"}]},
+    {id: "presetOfWeek", category: "Presets and sound", name: "Preset of the week", length: "10 s", seconds: 10,
+        detail: "One preset by name, a few close-ups, then the plugin",
+        steps: [{kind: "title", bars: 2, big: "{preset}", accent: "Preset of the week"}, {kind: "closeups", bars: "fill", pace: "slow"},
+            {kind: "title", bars: 2, big: "{name}", small: "{store}"}]},
+    {id: "moody", category: "Presets and sound", name: "Moody showcase", length: "20 s", seconds: 20,
+        detail: "Dark and slow: the interface glows up, long close-ups, the name at the end",
+        steps: [{kind: "reveal", bars: 2}, {kind: "closeups", bars: "fill", pace: "slow"},
+            {kind: "title", bars: 2, big: "{name}", accent: "{tagline}", dark: true}]},
+    {id: "beforeAfter", category: "Presets and sound", name: "Before and after", length: "8 s", seconds: 8,
+        detail: "Two states of the interface, a wipe from the first to the second",
+        steps: [{kind: "wipe", bars: "fill"}, {kind: "end", line: "{name}", seconds: 3}]},
+    // ---------- promos
+    {id: "sale", category: "Promos", name: "Sale", length: "10 s", seconds: 10, flash: 0.3,
+        detail: "The offer with old and new price and when it ends, close-ups, an end card",
+        steps: [{kind: "title", bars: 2, big: "{offer}", accent: "{prices}", small: "{ends}"}, {kind: "closeups", bars: "fill"},
+            {kind: "end", line: "{offer}"}]},
+    {id: "flash", category: "Promos", name: "Flash sale", length: "8 s", seconds: 8, flash: 0.6,
+        detail: "Fast and bright: the offer, quick cuts twice a bar, the price",
+        steps: [{kind: "title", bars: 1, big: "{offer}", accent: "Flash sale"}, {kind: "closeups", bars: "fill", pace: "half"},
+            {kind: "end", line: "{offer}", seconds: 3}]},
+    {id: "intro", category: "Promos", name: "Intro price", length: "10 s", seconds: 10,
+        detail: "The name with its launch price, close-ups, and until when it lasts",
+        steps: [{kind: "title", bars: 2, big: "{name}", accent: "Intro price {price}", small: "{ends}"}, {kind: "closeups", bars: "fill"},
+            {kind: "end", line: "Intro price"}]},
+    {id: "update", category: "Promos", name: "Update out", length: "12 s", seconds: 12,
+        detail: "A new version: the version number, what is new, where to get it",
+        steps: [{kind: "title", bars: 2, big: "{name} {version}", accent: "Free update"}, {kind: "features", bars: "fill"},
+            {kind: "end", line: "Update out now"}]},
+    {id: "lastChance", category: "Promos", name: "Last chance", length: "8 s", seconds: 8, flash: 0.3,
+        detail: "The sale ends soon: the offer and the deadline, close-ups, the price",
+        steps: [{kind: "title", bars: 2, big: "Last chance", accent: "{offer}", small: "{ends}"}, {kind: "closeups", bars: "fill"},
+            {kind: "end", line: "{offer}"}]},
+    // ---------- social
+    {id: "outnow", category: "Social", name: "Out now card", length: "6 s", seconds: 6,
+        detail: "An end card with your logo, the name, the price and where to buy",
+        steps: [{kind: "end", line: "Out now", seconds: 6}]},
+    {id: "comingSoon", category: "Social", name: "Coming soon", length: "10 s", seconds: 10,
+        detail: "Out of the dark, a few slow close-ups, the name and the date",
+        steps: [{kind: "reveal", bars: 2}, {kind: "closeups", bars: "fill", pace: "slow"},
+            {kind: "title", bars: 2, big: "{name}", accent: "Coming soon", small: "{when}", dark: true}]},
+    {id: "reelsLoop", category: "Social", name: "Reels loop", length: "8 s", seconds: 8, format: 9 / 16,
+        detail: "The interface and its name sway and come back, loops without a seam",
+        steps: [{kind: "loop", bars: "fill", big: "{name}", accent: "{tagline}"}]},
+    {id: "story", category: "Social", name: "Story teaser", length: "10 s", seconds: 10, format: 9 / 16, flash: 0.3,
+        detail: "Close-ups on the bars, the name, and Link in bio",
+        steps: [{kind: "closeups", bars: "fill"}, {kind: "title", bars: 2, big: "{name}", accent: "Link in bio"}]},
+    {id: "thanks", category: "Social", name: "Thank you", length: "10 s", seconds: 10,
+        detail: "A thank-you line for your users, close-ups, the name",
+        steps: [{kind: "title", bars: 2, big: "Thank you", accent: "{tagline}"}, {kind: "closeups", bars: "fill", pace: "slow"},
+            {kind: "title", bars: 2, big: "{name}", small: "{store}"}]}
 ]
 
-const CameraKeys: ReadonlyArray<NumberKey> = ["yaw", "pitch", "roll", "zoom", "x", "y", "fx", "fy"]
-type Setup = Readonly<Partial<Values>>
+/** The answers a recipe needs: the fields its text names, and screenshots or features where its steps use them */
+const fieldsOf = (recipe: Recipe): ReadonlyArray<WorkflowField> => {
+    const text = JSON.stringify(recipe.steps)
+    const fields = new Set<WorkflowField>(["name", "music"])
+    const map: Record<string, ReadonlyArray<WorkflowField>> = {
+        tagline: ["tagline"], offer: ["offer"], prices: ["oldPrice", "price"], price: ["price"], ends: ["ends"],
+        store: ["store"], version: ["version"], when: ["when"], preset: ["presets"]
+    }
+    for (const [token, needs] of Object.entries(map)) {
+        if (text.includes(`{${token}}`)) {needs.forEach(field => fields.add(field))}
+    }
+    for (const step of recipe.steps) {
+        if (step.kind === "features" || step.kind === "list") {fields.add("features")}
+        if (step.kind === "tour") {["extras", "presets"].forEach(field => fields.add(field as WorkflowField))}
+        if (step.kind === "wipe") {fields.add("extras")}
+        if (step.kind === "end") {["price", "store"].forEach(field => fields.add(field as WorkflowField))}
+    }
+    const order: ReadonlyArray<WorkflowField> = ["extras", "music", "name", "tagline", "version", "features", "presets",
+        "offer", "oldPrice", "price", "ends", "when", "store"]
+    return order.filter(field => fields.has(field))
+}
 
-/** Camera angles that work on any interface: close on a corner, a wide tilt, close on the middle */
-const Setups: ReadonlyArray<Setup> = [
-    {yaw: -14, pitch: 16, roll: 0, zoom: 1.08, x: 0.5, y: 0.5, fx: 0.5, fy: 0.5},
-    {yaw: 30, pitch: -30, roll: -8, zoom: 2.4, x: 0.42, y: 0.22, fx: 0.4, fy: 0.2},
-    {yaw: -30, pitch: 28, roll: -8, zoom: 2.3, x: 0.25, y: 0.78, fx: 0.22, fy: 0.78},
-    {yaw: 32, pitch: 26, roll: 9, zoom: 2.3, x: 0.62, y: 0.78, fx: 0.62, fy: 0.8},
-    {yaw: -22, pitch: -20, roll: 6, zoom: 1.6, x: 0.5, y: 0.42, fx: 0.5, fy: 0.42},
-    {yaw: 18, pitch: 8, roll: -4, zoom: 1.9, x: 0.72, y: 0.4, fx: 0.72, fy: 0.4}
-]
+export const Workflows: ReadonlyArray<Workflow> = Recipes.map(recipe => ({...recipe, fields: fieldsOf(recipe)}))
 
-/** The bars of the song between two times, or a 120 bpm grid (a bar every 2 s) without music */
+type Point = readonly [number, number]
+type Shot = Readonly<Partial<Values>>
+type Lane = "big" | "accent" | "small"
+const CameraKeys: ReadonlyArray<NumberKey> = ["yaw", "pitch", "roll", "zoom", "x", "y", "fx", "fy", "ap"]
+
+/**
+ * Where the interface has the most going on: the image is cut into cells, each scored by its edges and contrast
+ * together with its neighbours (so a cluster of controls wins over one label), and the best cells that are not
+ * next to each other come back, best first, in image coordinates (0…1).
+ */
+const findDetails = async (file: File, count: number): Promise<{ aspect: number, points: Array<Point> }> => {
+    const fallback = {aspect: 16 / 9, points: [[0.3, 0.45], [0.7, 0.45], [0.5, 0.65], [0.3, 0.65]] as Array<Point>}
+    if (!file.type.startsWith("image/")) {return fallback}
+    let bitmap: ImageBitmap
+    try {bitmap = await createImageBitmap(file)} catch (_) {return fallback}
+    const aspect = bitmap.width / bitmap.height
+    const width = 120, height = Math.max(8, Math.round(width / aspect))
+    const canvas = document.createElement("canvas")
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext("2d", {willReadFrequently: true})!
+    context.drawImage(bitmap, 0, 0, width, height)
+    bitmap.close()
+    const data = context.getImageData(0, 0, width, height).data
+    const luma = (x: number, y: number) => {
+        const index = (y * width + x) * 4
+        return data[index] * 0.299 + data[index + 1] * 0.587 + data[index + 2] * 0.114
+    }
+    const columns = Math.max(4, Math.round(6 * Math.max(1, aspect))), rows = Math.max(4, Math.round(6 * Math.max(1, 1 / aspect)))
+    const raw: Array<Array<number>> = Array.from({length: rows}, () => new Array(columns).fill(0))
+    for (let row = 0; row < rows; row++) {
+        for (let column = 0; column < columns; column++) {
+            const x0 = Math.floor(column * width / columns), x1 = Math.floor((column + 1) * width / columns)
+            const y0 = Math.floor(row * height / rows), y1 = Math.floor((row + 1) * height / rows)
+            let energy = 0, sum = 0, sumSq = 0, n = 0
+            for (let y = Math.max(1, y0); y < Math.min(height - 1, y1); y++) {
+                for (let x = Math.max(1, x0); x < Math.min(width - 1, x1); x++) {
+                    const value = luma(x, y)
+                    energy += Math.abs(luma(x + 1, y) - luma(x - 1, y)) + Math.abs(luma(x, y + 1) - luma(x, y - 1))
+                    sum += value
+                    sumSq += value * value
+                    n++
+                }
+            }
+            if (n === 0) {continue}
+            const mean = sum / n
+            raw[row][column] = energy / n + Math.sqrt(Math.max(0, sumSq / n - mean * mean)) * 0.5
+        }
+    }
+    const scores: Array<{ score: number, column: number, row: number }> = []
+    for (let row = 0; row < rows; row++) {
+        for (let column = 0; column < columns; column++) {
+            let around = 0, count = 0
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    if ((dx !== 0 || dy !== 0) && raw[row + dy]?.[column + dx] !== undefined) {
+                        around += raw[row + dy][column + dx]
+                        count++
+                    }
+                }
+            }
+            // the outer ring is usually the frame, a header with the logo, or an empty margin
+            const edge = column === 0 || row === 0 || column === columns - 1 || row === rows - 1 ? 0.55 : 1
+            scores.push({score: (raw[row][column] + around / Math.max(1, count)) * edge, column, row})
+        }
+    }
+    scores.sort((a, b) => b.score - a.score)
+    const chosen: Array<{ column: number, row: number }> = []
+    for (const cell of scores) {
+        if (chosen.some(other => Math.abs(other.column - cell.column) <= 1 && Math.abs(other.row - cell.row) <= 1)) {continue}
+        chosen.push(cell)
+        if (chosen.length === count) {break}
+    }
+    const points = chosen.map(({column, row}) => [(column + 0.5) / columns, (row + 0.5) / rows] as Point)
+    return {aspect, points: points.length > 0 ? points : fallback.points}
+}
+
+/** The bars of the song between two times (at least 1.5 s apart), or a 120 bpm grid without music */
 const barsBetween = (studio: Studio, from: number, to: number): Array<number> => {
     const downbeats = studio.beatsBetween(from, to).filter(([, down]) => down).map(([time]) => time)
-    if (downbeats.length >= 2) {return downbeats}
+    if (downbeats.length >= 2) {
+        const spaced: Array<number> = []
+        for (const time of downbeats) {
+            if (spaced.length === 0 || time - spaced[spaced.length - 1] >= 1.5) {spaced.push(time)}
+        }
+        return spaced
+    }
     const bars: Array<number> = []
     for (let time = from; time < to - 0.01; time += 2) {bars.push(time)}
     return bars
 }
 
-/** The length of the video: the wish, rounded to end on a bar of the song */
 const fitLength = (studio: Studio, wish: number): number => {
     const bars = barsBetween(studio, 0, wish + 4).filter(time => time > wish * 0.75)
     if (bars.length === 0) {return wish}
     return bars.reduce((best, time) => Math.abs(time - wish) < Math.abs(best - wish) ? time : best)
 }
 
+type LaneEntry = { text: string, start: number, end: number, y: number, size: number }
+
 class Builder {
     readonly studio: Studio
     readonly length: number
     readonly frame: number
+    readonly view: number
+    readonly aspect: number
+    readonly details: ReadonlyArray<Point>
+    readonly flashStrength: number
+    readonly lanes: Record<Lane, Array<LaneEntry>> = {big: [], accent: [], small: []}
+    logoSpan: { start: number, y: number, height: number } | null = null
+    closeCount = 0
 
-    constructor(studio: Studio, length: number) {
+    constructor(studio: Studio, length: number, view: number, aspect: number, details: ReadonlyArray<Point>, flash: number) {
         this.studio = studio
         this.length = length
         this.frame = 1 / studio.animation.fps
+        this.view = view
+        this.aspect = aspect
+        this.details = details
+        this.flashStrength = flash
     }
+
+    get portrait(): boolean {return this.view < 0.9}
+    /** Font sizes as a share of the frame height */
+    get bigSize(): number {return this.portrait ? 0.052 : this.view < 1.2 ? 0.075 : 0.09}
+    get accentSize(): number {return this.bigSize * 0.48}
+    get smallSize(): number {return this.bigSize * 0.4}
 
     clampTime(time: number): number {return this.studio.animation.snap(Math.max(0, Math.min(this.length, time)))}
 
@@ -97,233 +321,363 @@ class Builder {
         this.studio.animation.setKeys(entries, this.clampTime(time))
     }
 
-    /** One camera setup from start to end, drifting slowly so it never sits still, cut hard into the next */
-    shot(setup: Setup, start: number, end: number, drift: number = 1): void {
-        const base = {...this.studio.params.values, ...setup}
+    /**
+     * Lays out the interface with text rows under it as one centred group, holds the shot from start to end
+     * with a slow push, and queues the rows on their lanes. Rows with no text are left out.
+     */
+    card(rows: ReadonlyArray<readonly [Lane, string]>, start: number, end: number, turn: number, push = 0.04,
+         logo = false): void {
+        const sized = rows.filter(([, text]) => text.trim() !== "").map(([lane, text]) => ({
+            lane, text: text.trim(), size: lane === "big" ? this.bigSize : lane === "accent" ? this.accentSize : this.smallSize
+        }))
+        const logoHeight = logo && BrandKit.get().hasLogo ? this.bigSize * 0.9 : 0
+        const lineGap = this.bigSize * 0.32
+        const textHeight = sized.reduce((sum, row) => sum + row.size * 1.2, 0) + lineGap * Math.max(0, sized.length - 1)
+            + (logoHeight > 0 ? logoHeight + lineGap : 0)
+        const gap = textHeight > 0 ? this.bigSize * 0.7 : 0
+        const outer = 0.07
+        const ui = Math.max(0.25, Math.min(0.8, 1 - 2 * outer - gap - textHeight, 0.88 * this.view / this.aspect))
+        const top = Math.max(outer * 0.5, (1 - (ui + gap + textHeight)) / 2)
+        const centre = top + ui / 2
+        const visible = 1 / ui
+        this.shot({yaw: 8 * turn, pitch: 4, roll: 0, zoom: ui, x: 0.5, y: 0.5 + (0.5 - centre) * visible, fx: 0.5, fy: 0.5, ap: 0},
+            start, end, push)
+        let y = top + ui + gap
+        if (logoHeight > 0) {
+            this.logoSpan = {start, y: y + logoHeight / 2, height: logoHeight}
+            y += logoHeight + lineGap
+        }
+        sized.forEach((row, index) => {
+            const delay = 0.15 * index
+            this.lanes[row.lane].push({text: row.text, start: Math.min(end - 0.5, start + delay), end, y: y + row.size * 0.6, size: row.size})
+            y += row.size * 1.2 + lineGap
+        })
+    }
+
+    /** A close-up on a detail: a bit under half of the interface's short side fills the frame's short side */
+    close(point: Point, turn: number, start: number, end: number, push = 0.08): void {
+        const detail = 0.45 * Math.min(1, this.aspect)
+        const zoom = Math.min(3.5, Math.min(1, this.view) / detail)
+        this.shot({yaw: 11 * turn, pitch: turn > 0 ? 6 : -5, roll: 0, zoom, x: point[0], y: point[1], fx: point[0], fy: point[1], ap: 0.04},
+            start, end, push)
+    }
+
+    nextDetail(): Point {return this.details[this.closeCount++ % this.details.length]}
+
+    shot(shot: Shot, start: number, end: number, push: number): void {
+        const base = {...this.studio.params.values, ...shot}
         const into = CameraKeys.map(key => [key, base[key]] as const)
         const out = CameraKeys.map(key => {
-            const value = base[key]
-            if (key === "zoom") {return [key, value * (1 + 0.12 * drift)] as const}
-            if (key === "yaw") {return [key, Math.max(-65, Math.min(65, value + 5 * drift))] as const}
-            return [key, value] as const
+            if (key === "zoom") {return [key, base.zoom * (1 + push)] as const}
+            if (key === "yaw") {return [key, base.yaw - Math.sign(base.yaw || 1) * 2] as const}
+            return [key, base[key]] as const
         })
         this.key(into, start)
         this.key(out, Math.max(start + this.frame, end - this.frame))
         const animation = this.studio.animation
-        const ids = new Set(CameraKeys.map(key => animation.keyAt(key, this.clampTime(start))?.id ?? -1))
-        animation.applyPreset(ids, "easeOut")
+        animation.applyPreset(new Set(CameraKeys.map(key => animation.keyAt(key, this.clampTime(start))?.id ?? -1)), "sine")
     }
 
-    flash(time: number, strength: number = 0.8): void {
-        if (time <= 0.05) {return}
-        this.key([["flash", 0]], time - 0.04)
-        this.key([["flash", strength]], time)
-        this.key([["flash", 0]], time + 0.3)
+    flash(time: number): void {
+        if (time <= 0.05 || this.flashStrength <= 0) {return}
+        this.key([["flash", 0]], time - this.frame)
+        this.key([["flash", this.flashStrength]], time)
+        this.key([["flash", 0]], time + 0.25)
     }
 
-    /** A text layer that fades and types on at start and fades out at end */
-    async text(spec: Partial<TextSpec>, start: number, end: number,
-               place: Readonly<{ x?: number, y?: number, s?: number }> = {}, typeOn: boolean = false): Promise<number> {
+    exposure(start: number, end: number, from: number, to: number): void {
+        this.key([["expo", from]], start)
+        this.key([["expo", to]], end)
+    }
+
+    /** Builds every lane as one text layer showing one line at a time, and the logo */
+    async flush(): Promise<void> {
         const brand = BrandKit.get()
-        const index = await this.studio.addText({...DefaultText, font: brand.font, color: brand.textColor, shadow: 0.35, ...spec})
-        if (index < 0) {return -1}
-        const key = (param: "x" | "y" | "s" | "a" | "w") => overlayKey(index, param)
-        this.studio.params.update({[key("x")]: place.x ?? 0.5, [key("y")]: place.y ?? 0.5, [key("s")]: place.s ?? 0.5, [key("a")]: 1, [key("w")]: 1})
-        if (typeOn) {this.studio.setOverlayState(index, {reveal: "words"})}
-        const fade = 0.25
-        if (start > 0) {this.key([[key("a"), 0]], start - this.frame)}
-        this.key([[key("a"), 0]], start)
-        this.key([[key("a"), 1]], start + fade)
-        if (typeOn) {
-            this.key([[key("w"), 0]], start)
-            this.key([[key("w"), 1]], start + Math.min(0.9, (end - start) * 0.5))
+        const styles: Record<Lane, Partial<TextSpec>> = {
+            big: {weight: 800, color: brand.textColor},
+            accent: {weight: 600, color: brand.color},
+            small: {weight: 400, color: brand.textColor}
         }
-        if (end < this.length - 0.01) {
-            this.key([[key("a"), 1]], end - fade)
-            this.key([[key("a"), 0]], end)
-        }
-        return index
-    }
-
-    /** Brings a text layer back later in another place: the place cuts with Constant keys, the layer fades in */
-    reuse(index: number, start: number, end: number, place: Readonly<{ x?: number, y?: number, s?: number }>): void {
-        if (index < 0) {return}
         const {animation, params} = this.studio
-        const values = params.values
-        const params3 = (["x", "y", "s"] as const).map(param => [overlayKey(index, param), place[param] ?? values[overlayKey(index, param)]] as const)
-        this.key(params3.map(([key]) => [key, values[key]] as const), 0)
-        this.key(params3, start)
-        animation.applyPreset(new Set(params3.map(([key]) => animation.keyAt(key, 0)?.id ?? -1)), "constant")
-        const alpha = overlayKey(index, "a")
-        this.key([[alpha, 0]], start)
-        this.key([[alpha, 1]], start + 0.25)
-        if (end < this.length - 0.01) {
-            this.key([[alpha, 1]], end - 0.25)
-            this.key([[alpha, 0]], end)
-        }
-    }
-
-    /** One text layer that shows its lines one after another, each in its own span, dipping between them */
-    async sequence(lines: ReadonlyArray<string>, spans: ReadonlyArray<readonly [number, number]>, spec: Partial<TextSpec>,
-                   place: Readonly<{ x?: number, y?: number, s?: number }>): Promise<number> {
-        if (lines.length === 0) {return -1}
-        const first = spans[0][0], last = spans[spans.length - 1][1]
-        const index = await this.text({...spec, content: lines.join("\n")}, first, last, place)
-        if (index < 0) {return -1}
-        this.studio.setOverlayState(index, {reveal: "lines"})
-        const {animation} = this.studio
-        const reveal = overlayKey(index, "w"), alpha = overlayKey(index, "a")
-        spans.forEach(([start], line) => {
-            this.key([[reveal, (line + 0.5) / lines.length]], start)
-            if (line > 0) {
-                this.key([[alpha, 1]], start - 0.2)
-                this.key([[alpha, 0]], start)
-                this.key([[alpha, 1]], start + 0.25)
+        for (const lane of ["big", "accent", "small"] as const) {
+            const entries = this.lanes[lane].sort((a, b) => a.start - b.start)
+            if (entries.length === 0) {continue}
+            const lines = Array.from(new Set(entries.map(entry => entry.text)))
+            const longest = lines.reduce((a, b) => a.length >= b.length ? a : b)
+            const spec: TextSpec = {...DefaultText, font: brand.font, shadow: 0.2, ...styles[lane], content: lines.join("\n")}
+            const index = await this.studio.addText(spec)
+            if (index < 0) {continue}
+            this.studio.setOverlayState(index, {reveal: lines.length > 1 ? "lines" : "left"})
+            const key = (param: "x" | "y" | "s" | "a" | "w") => overlayKey(index, param)
+            const width = (size: number) => this.textWidth({...spec, content: longest}, size)
+            params.update({[key("x")]: 0.5, [key("y")]: entries[0].y, [key("s")]: width(entries[0].size), [key("w")]: 1, [key("a")]: 0})
+            if (entries[0].start > 0) {this.key([[key("a"), 0]], 0)}
+            for (const entry of entries) {
+                const line = lines.indexOf(entry.text)
+                const placement: Array<readonly [NumberKey, number]> = [[key("y"), entry.y], [key("s"), width(entry.size)]]
+                if (lines.length > 1) {placement.push([key("w"), (line + 0.5) / lines.length])}
+                this.key(placement, entry.start)
+                this.key([[key("a"), 0]], entry.start)
+                this.key([[key("a"), 1]], entry.start + 0.3)
+                if (entry.end < this.length - 0.01) {
+                    this.key([[key("a"), 1]], entry.end - 0.3)
+                    this.key([[key("a"), 0]], entry.end)
+                }
             }
-        })
-        animation.applyPreset(new Set(animation.keys(reveal).map(key => key.id)), "constant")
-        return index
+            for (const param of ["y", "s", "w"] as const) {
+                animation.applyPreset(new Set(animation.keys(key(param)).map(k => k.id)), "constant")
+            }
+        }
+        if (this.logoSpan !== null) {await this.logo(this.logoSpan.start + 0.2, this.logoSpan.y, this.logoSpan.height)}
     }
 
-    /** The brand logo as a flat layer, shown from start to the end */
-    async logo(start: number, place: Readonly<{ x: number, y: number, s: number }>): Promise<number> {
+    /** The layer width (share of the frame width) that gives this font size, never wider than the safe area */
+    textWidth(spec: Readonly<TextSpec>, size: number): number {
+        const box = textBox(spec)
+        const height = size * box.height / box.fontSize
+        return Math.min(0.86, box.width / box.height * height / this.view)
+    }
+
+    async logo(start: number, y: number, height: number): Promise<void> {
         const logo = await BrandKit.logo()
-        if (logo === null) {return -1}
+        if (logo === null) {return}
+        let aspect = 1
+        try {
+            const bitmap = await createImageBitmap(logo.blob)
+            aspect = bitmap.width / bitmap.height
+            bitmap.close()
+        } catch (_) {/* keeps a square */}
         const index = await this.studio.addOverlayBlob(logo.blob, logo.name)
-        if (index < 0) {return -1}
+        if (index < 0) {return}
         this.studio.setOverlayState(index, {placement: "screen"})
         const key = (param: "x" | "y" | "s" | "a") => overlayKey(index, param)
-        this.studio.params.update({[key("x")]: place.x, [key("y")]: place.y, [key("s")]: place.s, [key("a")]: 1})
-        if (start > 0) {
-            this.key([[key("a"), 0]], start)
-            this.key([[key("a"), 1]], start + 0.3)
-        }
-        return index
-    }
-
-    /** Darkens the picture under an end card so the text reads (exposure, so the text layers stay bright) */
-    dim(start: number, amount: number = 0.4): void {
-        const exposure = this.studio.params.values.expo
-        this.key([["expo", exposure]], start)
-        this.key([["expo", Math.max(0.3, exposure * amount)]], start + 0.5)
-    }
-
-    /** A camera cut on every bar from start to end, with a flash on each downbeat */
-    beatCut(start: number, end: number, flashes: boolean = true, offset: number = 0): void {
-        const bars = barsBetween(this.studio, start, end).filter(time => time >= start - 0.01 && time < end - 0.2)
-        if (bars.length === 0 || bars[0] > start + 0.01) {bars.unshift(start)}
-        bars.forEach((time, index) => {
-            const next = bars[index + 1] ?? end
-            this.shot(Setups[(index + offset) % Setups.length], time, next, index % 2 === 0 ? 1 : -1)
-            if (flashes && index > 0) {this.flash(time)}
-        })
+        this.studio.params.update({[key("x")]: 0.5, [key("y")]: y, [key("s")]: Math.min(0.5, aspect * height / this.view), [key("a")]: 0})
+        this.key([[key("a"), 0]], start)
+        this.key([[key("a"), 1]], start + 0.3)
     }
 }
 
-const isPortrait = (ratio: number) => ratio > 0 && ratio < 0.9
-
-export const runWorkflow = async (studio: Studio, id: WorkflowId, input: WorkflowInput): Promise<void> => {
+export const runWorkflow = async (studio: Studio, id: string, input: WorkflowInput): Promise<void> => {
+    const workflow = Workflows.find(entry => entry.id === id)
+    if (workflow === undefined) {return}
+    const {aspect, points} = await findDetails(input.picture, 6)
     await studio.newProject()
     studio.projectName = input.name.trim() || "Launch video"
     studio.ratio = input.ratio
     await studio.loadPicture(input.picture)
     if (input.music !== null) {await studio.loadAudio(input.music)}
-    const wish = id === "trailer" ? 30 : id === "beatcut" ? 15 : id === "spotlight" ? 8 : id === "sale" ? 10 : id === "outnow" ? 6
-        : Math.max(1, Math.min(4, input.extras.length) + 1) * 3
+    // text lanes and the logo come first in the five layers, screenshots get what is left
+    const onlyTour = workflow.steps.every(step => step.kind === "tour")
+    const reserve = onlyTour ? 1 : 3 + (BrandKit.get().hasLogo ? 1 : 0)
+    const extras = input.extras.slice(0, Math.max(1, 5 - reserve))
+    const presetCount = extras.length + 1
+    const usesTour = workflow.steps.some(step => step.kind === "tour")
+    const tourSlow = workflow.steps.some(step => step.kind === "tour" && step.slow)
+    const wish = usesTour ? presetCount * (tourSlow ? 3 : 2) + (workflow.steps.some(step => step.kind === "end") ? 4 : 0)
+        : workflow.seconds
     const length = input.music === null ? wish : fitLength(studio, wish)
-    const {animation} = studio
+    const {animation, params} = studio
     animation.duration = length
     animation.setRange(0, length)
-    const build = new Builder(studio, length)
+    // a product shot: the interface floats over a dark backdrop with a soft shadow
+    params.update({fill: false, shadow: 0.55, radius: 0.012, vig: 0.25})
+    const build = new Builder(studio, length, input.ratio, aspect, points, workflow.flash ?? 0)
     const brand = BrandKit.get()
-    const portrait = isPortrait(input.ratio)
-    const title = (size: number) => portrait ? Math.min(0.86, size * 1.5) : size
-    const name = input.name.trim() || "Your plugin"
     const store = input.store.trim() || brand.website
-    /** The closing card: a line such as "Out now", the name, price and store, and the logo. Layers passed in move here */
-    const endCard = async (start: number, line: string, reuse: Readonly<{ line?: number, name?: number }> = {}) => {
-        build.dim(start)
-        const hasLogo = brand.hasLogo
-        await build.logo(start, {x: 0.5, y: portrait ? 0.3 : 0.24, s: portrait ? 0.3 : 0.14})
-        const top = hasLogo ? (portrait ? 0.44 : 0.42) : 0.36
-        const linePlace = {y: top, s: title(0.22)}, namePlace = {y: top + (portrait ? 0.09 : 0.13), s: title(0.5)}
-        if (reuse.line !== undefined && reuse.line >= 0) {build.reuse(reuse.line, start, length, linePlace)}
-        else {await build.text({content: line, weight: 400, color: brand.color}, start, length, linePlace)}
-        if (reuse.name !== undefined && reuse.name >= 0) {build.reuse(reuse.name, start + 0.15, length, namePlace)}
-        else {await build.text({content: name, weight: 800}, start + 0.15, length, namePlace)}
-        const details = [input.price.trim(), store].filter(part => part !== "").join("\n")
-        if (details !== "") {
-            await build.text({content: details, weight: 400}, start + 0.35, length, {y: top + (portrait ? 0.2 : 0.3), s: title(0.3)})
+    const prices = [input.oldPrice.trim() ? `was ${input.oldPrice.trim()}` : "", input.price.trim() ? `now ${input.price.trim()}` : ""]
+        .filter(part => part !== "").join("   ")
+    const fill = (template: string): string => template
+        .replace("{name}", input.name.trim() || "Your plugin")
+        .replace("{tagline}", input.tagline.trim())
+        .replace("{offer}", input.offer.trim() || "Sale")
+        .replace("{prices}", prices)
+        .replace("{price}", input.price.trim())
+        .replace("{ends}", input.ends.trim())
+        .replace("{store}", store)
+        .replace("{version}", input.version.trim())
+        .replace("{when}", input.when.trim())
+        .replace("{preset}", input.presets[0]?.trim() || "Preset one")
+        .replace(/\s+/g, " ").trim()
+
+    // ---------- time: fixed steps take their bars, "fill" steps share the rest
+    const bars = barsBetween(studio, 0, length)
+    const grid = [...bars.filter(time => time < length - 0.5), length]
+    const barLength = grid.length > 1 ? (grid[grid.length - 1] - grid[0]) / (grid.length - 1) : 2
+    const sizes = workflow.steps.map(step => step.kind === "end" ? Math.max(1, Math.round((step.seconds ?? 4) / barLength))
+        : step.bars === "fill" ? 0 : step.bars)
+    const fixed = sizes.reduce((sum, size) => sum + size, 0)
+    const fills = workflow.steps.filter((step, index) => step.kind !== "end" && sizes[index] === 0).length
+    const spare = Math.max(fills, grid.length - 1 - fixed)
+    const spans: Array<readonly [number, number]> = []
+    let bar = 0
+    workflow.steps.forEach((_, index) => {
+        const count = sizes[index] === 0 ? Math.max(1, Math.floor(spare / Math.max(1, fills))) : sizes[index]
+        const last = index === workflow.steps.length - 1
+        const from = bar, to = last ? grid.length - 1 : Math.min(grid.length - 1, bar + count)
+        spans.push([grid[Math.min(from, grid.length - 1)], grid[to]])
+        bar = to
+    })
+
+    const barsIn = (start: number, end: number, pace: Pace = "bar"): Array<number> => {
+        const inside = grid.filter(time => time >= start - 0.01 && time < end - 0.4)
+        if (inside.length === 0 || inside[0] > start + 0.01) {inside.unshift(start)}
+        if (pace === "slow") {return inside.filter((_, index) => index % 2 === 0)}
+        if (pace === "half") {
+            return inside.flatMap((time, index) => {
+                const next = inside[index + 1] ?? end
+                return next - time >= 1.6 ? [time, (time + next) / 2] : [time]
+            })
         }
+        return inside
     }
-    switch (id) {
-        case "beatcut": {
-            build.beatCut(0, length)
-            await build.text({content: name, weight: 800}, Math.max(0, length - 3), length, {y: 0.5, s: title(0.55)})
-            break
-        }
-        case "trailer": {
-            build.beatCut(0, length)
-            const bars = barsBetween(studio, 0, length)
-            const at = (index: number) => bars[Math.min(bars.length - 1, index)] ?? index * 2
-            const opening = await build.text({content: name, weight: 800}, 0, at(2), {y: 0.5, s: title(0.6)})
-            // tagline and features share one layer, a line at a time
-            const copy = [input.tagline.trim(), ...input.features.map(line => line.trim())].filter(line => line !== "").slice(0, 4)
-            const endStart = Math.max(at(3), length - 5)
-            const span = (endStart - at(2)) / Math.max(1, copy.length)
-            await build.sequence(copy, copy.map((_, index) => [at(2) + span * index, at(2) + span * (index + 1)] as const),
-                {weight: 600}, {y: portrait ? 0.78 : 0.82, s: title(0.5)})
-            await endCard(endStart, "Out now", {name: opening})
-            break
-        }
-        case "spotlight": {
-            build.shot({yaw: -26, pitch: 22, roll: -5, zoom: 1.5, x: 0.45, y: 0.45, fx: 0.45, fy: 0.45}, 0, length * 0.55, 1.2)
-            build.shot({yaw: 20, pitch: -14, roll: 4, zoom: 2.6, x: 0.55, y: 0.5, fx: 0.55, fy: 0.5}, length * 0.55, length, 1)
-            build.flash(length * 0.55, 0.6)
-            await build.text({content: input.tagline.trim() || name, weight: 600}, 0.3, length * 0.55, {y: portrait ? 0.78 : 0.82, s: title(0.5)}, true)
-            await build.text({content: name, weight: 800}, length * 0.6, length, {y: portrait ? 0.78 : 0.82, s: title(0.45)})
-            break
-        }
-        case "tour": {
-            const extras = input.extras.slice(0, 4)
-            const count = extras.length + 1
-            const segment = length / count
-            // one slow turn across the whole tour, the screenshots swap on the device
-            build.shot({yaw: -24, pitch: 18, roll: -4, zoom: 1.35, x: 0.5, y: 0.5, fx: 0.5, fy: 0.5}, 0, length, 1.4)
-            for (let index = 0; index < extras.length; index++) {
-                const slot = await studio.addOverlayBlob(extras[index], extras[index].name)
-                if (slot < 0) {break}
-                studio.setOverlayState(slot, {placement: "surface"})
-                const key = (param: "x" | "y" | "s" | "a") => overlayKey(slot, param)
-                studio.params.update({[key("x")]: 0.5, [key("y")]: 0.5, [key("s")]: 1, [key("a")]: 0})
-                const start = segment * (index + 1)
-                build.key([[key("a"), 0]], start - 0.35)
-                build.key([[key("a"), 1]], start)
+
+    for (let index = 0; index < workflow.steps.length; index++) {
+        const step = workflow.steps[index]
+        const [start, end] = spans[index]
+        if (end - start < 0.3) {continue}
+        const turn = index % 2 === 0 ? 1 : -1
+        switch (step.kind) {
+            case "title": {
+                build.card([["big", fill(step.big)], ["accent", fill(step.accent ?? "")], ["small", fill(step.small ?? "")]], start, end, turn)
+                if (step.dark) {build.exposure(start, start + 0.5, 1, 0.8)}
+                if (index > 0) {build.flash(start)}
+                break
             }
-            const names = Array.from({length: count}, (_, index) => input.presets[index]?.trim() || `Preset ${index + 1}`)
-            await build.sequence(names, names.map((_, index) => [segment * index, segment * (index + 1)] as const),
-                {weight: 600}, {y: portrait ? 0.82 : 0.85, s: title(0.4)})
-            break
-        }
-        case "sale": {
-            const cut = length * 0.6
-            build.beatCut(0, cut, true)
-            build.shot(Setups[0], cut, length, 0.6)
-            const offer = await build.text({content: input.offer.trim() || "Sale", weight: 800, color: brand.color}, 0.2, cut, {y: 0.42, s: title(0.6)})
-            const prices = [input.oldPrice.trim() ? `was ${input.oldPrice.trim()}` : "", input.price.trim() ? `now ${input.price.trim()}` : ""]
-                .filter(part => part !== "").join("   ")
-            const facts = [prices, input.ends.trim()].filter(part => part !== "").join("\n")
-            if (facts !== "") {await build.text({content: facts, weight: 600}, 1.2, cut, {y: portrait ? 0.62 : 0.66, s: title(0.42)})}
-            await endCard(cut, input.offer.trim() || "Sale", {line: offer})
-            break
-        }
-        case "outnow": {
-            build.shot(Setups[4], 0, length, 0.8)
-            await endCard(0.4, "Out now")
-            break
+            case "closeups": {
+                const cuts = barsIn(start, end, step.pace)
+                cuts.forEach((time, cut) => {
+                    build.close(build.nextDetail(), cut % 2 === 0 ? 1 : -1, time, cuts[cut + 1] ?? end)
+                    if (cut > 0 || index > 0) {build.flash(time)}
+                })
+                break
+            }
+            case "features": {
+                const features = input.features.map(line => line.trim()).filter(line => line !== "").slice(0, 4)
+                const cuts = barsIn(start, end)
+                // a close-up, then the feature over the whole interface, in turn; spare bars are close-ups
+                let feature = 0
+                cuts.forEach((time, cut) => {
+                    const next = cuts[cut + 1] ?? end
+                    if (cut % 2 === 1 && feature < features.length) {
+                        build.card([["accent", features[feature]]], time, next, feature % 2 === 0 ? -1 : 1)
+                        feature++
+                    } else {
+                        build.close(build.nextDetail(), cut % 4 === 0 ? 1 : -1, time, next)
+                    }
+                    if (cut > 0 || index > 0) {build.flash(time)}
+                })
+                break
+            }
+            case "list": {
+                const features = input.features.map(line => line.trim()).filter(line => line !== "").slice(0, 4)
+                build.card([["big", fill(step.big)], ["accent", features[0] ?? ""]], start, end, turn, 0.06)
+                const spanLength = (end - start - 0.6) / Math.max(1, features.length)
+                const accent = build.lanes.accent.pop()
+                if (accent !== undefined) {
+                    features.forEach((text, feature) => build.lanes.accent.push({
+                        ...accent, text, start: start + 0.6 + spanLength * feature, end: start + 0.6 + spanLength * (feature + 1)
+                    }))
+                    const lastEntry = build.lanes.accent[build.lanes.accent.length - 1]
+                    lastEntry.end = end
+                }
+                break
+            }
+            case "reveal": {
+                build.card([], start, end, turn, 0.1)
+                build.exposure(start, end, 0.15, 1)
+                break
+            }
+            case "sweep": {
+                const stops = barsIn(start, end)
+                const zoom = Math.min(2.6, Math.min(1, input.ratio) / (0.6 * Math.min(1, aspect)))
+                stops.forEach((time, stop) => {
+                    const point = build.nextDetail()
+                    build.key([["zoom", zoom], ["x", point[0]], ["y", point[1]], ["fx", point[0]], ["fy", point[1]],
+                        ["yaw", stop % 2 === 0 ? 9 : -9], ["pitch", 5], ["roll", 0], ["ap", 0.03]], time)
+                })
+                const last = build.details[(build.closeCount - 1) % build.details.length]
+                build.key([["zoom", zoom * 1.06], ["x", last[0]], ["y", last[1]], ["fx", last[0]], ["fy", last[1]]], end - build.frame)
+                for (const channel of ["zoom", "x", "y", "fx", "fy", "yaw"] as const) {
+                    animation.applyPreset(new Set(animation.keys(channel).filter(k => k.time >= start - 0.01 && k.time < end).map(k => k.id)), "easeInOut")
+                }
+                break
+            }
+            case "loop":
+            case "detailLoop": {
+                // out and back to the same pose, so the last frame meets the first
+                const middle = (start + end) / 2
+                if (step.kind === "loop") {
+                    build.card([["big", fill(step.big)], ["accent", fill(step.accent ?? "")]], start, end, -1, 0)
+                } else {
+                    build.close(build.details[0], -1, start, end, 0)
+                }
+                const yaw = params.values.yaw
+                build.key([["yaw", -10]], start)
+                build.key([["yaw", 10]], middle)
+                build.key([["yaw", -10]], end)
+                animation.applyPreset(new Set(animation.keys("yaw").filter(k => k.time >= start - 0.01).map(k => k.id)), "sine")
+                void yaw
+                break
+            }
+            case "tour": {
+                const names = Array.from({length: presetCount}, (_, preset) => input.presets[preset]?.trim() || `Preset ${preset + 1}`)
+                const segment = (end - start) / presetCount
+                const cuts = step.slow ? names.map((_, preset) => start + segment * preset) : barsIn(start, end)
+                for (let preset = 0; preset < extras.length; preset++) {
+                    const slot = await studio.addOverlayBlob(extras[preset], extras[preset].name)
+                    if (slot < 0) {break}
+                    studio.setOverlayState(slot, {placement: "surface"})
+                    const key = (param: "x" | "y" | "s" | "a") => overlayKey(slot, param)
+                    params.update({[key("x")]: 0.5, [key("y")]: 0.5, [key("s")]: 1, [key("a")]: 0})
+                    const at = start + segment * (preset + 1)
+                    build.key([[key("a"), 0]], at - (step.slow ? 0.4 : build.frame))
+                    build.key([[key("a"), 1]], at)
+                }
+                if (step.slow) {
+                    build.card([["big", names[0]]], start, end, 1, 0.08)
+                    const entry = build.lanes.big.pop()!
+                    names.forEach((text, preset) => build.lanes.big.push({...entry, text, start: start + segment * preset,
+                        end: preset === names.length - 1 ? end : start + segment * (preset + 1)}))
+                } else {
+                    cuts.forEach((time, cut) => {
+                        const preset = Math.min(presetCount - 1, Math.floor((time - start) / segment + 1e-3))
+                        build.card([["big", names[preset]]], time, cuts[cut + 1] ?? end, cut % 2 === 0 ? 1 : -1)
+                        if (cut > 0) {build.flash(time)}
+                    })
+                }
+                break
+            }
+            case "wipe": {
+                const after = extras[0]
+                build.card([["accent", "Before"]], start, end, 1, 0.05)
+                const entry = build.lanes.accent.pop()!
+                const middle = start + (end - start) * 0.5
+                build.lanes.accent.push({...entry, start, end: middle - 0.3}, {...entry, text: "After", start: middle + 0.5, end})
+                if (after !== undefined) {
+                    const slot = await studio.addOverlayBlob(after, after.name)
+                    if (slot >= 0) {
+                        studio.setOverlayState(slot, {placement: "surface", reveal: "left"})
+                        const key = (param: "x" | "y" | "s" | "a" | "w") => overlayKey(slot, param)
+                        params.update({[key("x")]: 0.5, [key("y")]: 0.5, [key("s")]: 1, [key("a")]: 1, [key("w")]: 0})
+                        build.key([[key("w"), 0]], middle - 0.4)
+                        build.key([[key("w"), 1]], middle + 0.5)
+                        animation.applyPreset(new Set(animation.keys(key("w")).map(k => k.id)), "easeInOut")
+                    }
+                }
+                break
+            }
+            case "end": {
+                const details = [input.price.trim(), store].filter(part => part !== "").join("   ·   ")
+                build.card([["accent", fill(step.line)], ["big", fill("{name}")], ["small", details]], start, end, -1, 0.03, true)
+                // a line that already is the name is not said twice
+                if (fill(step.line) === fill("{name}")) {build.lanes.accent.pop()}
+                if (index > 0) {build.flash(start)}
+                break
+            }
         }
     }
+    await build.flush()
     animation.time = 0
     studio.history.touch()
-    studio.showMessage(`${Workflows.find(entry => entry.id === id)?.name} built, ${length.toFixed(1)} s. Change anything, then render.`)
+    studio.showMessage(`${workflow.name} built, ${length.toFixed(1)} s. Change anything, then render.`)
 }

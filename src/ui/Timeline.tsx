@@ -12,6 +12,7 @@ type Construct = { lifecycle: Lifecycle, studio: Studio }
 type Row =
     | { kind: "summary" }
     | { kind: "audio" }
+    | { kind: "picture" }
     | { kind: "group", name: string, channels: ReadonlyArray<NumberKey> }
     | { kind: "channel", channel: NumberKey, label: string, color: string }
 
@@ -280,6 +281,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
 
     const rows = (): Array<Row> => {
         const result: Array<Row> = [{kind: "summary"}]
+        if (studio.media("plugin")?.isAnimated === true) {result.push({kind: "picture"})}
         if (studio.audio !== null) {result.push({kind: "audio"})}
         let color = 0
         for (const {name, channels} of ChannelGroups) {
@@ -607,7 +609,10 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 context.fillStyle = "#1c1c1e"
                 context.fillRect(0, y, Gutter, RowHeight)
             }
-            if (row.kind === "audio") {
+            if (row.kind === "picture") {
+                context.fillStyle = "#8fd6a0"
+                context.fillText(`▶  ${studio.media("plugin")?.name ?? "Picture"}`.slice(0, 24), 12, middle)
+            } else if (row.kind === "audio") {
                 context.fillStyle = "#7ab8ff"
                 context.fillText(`♪  ${studio.audio?.name ?? "Music"}`.slice(0, 24), 12, middle)
             } else if (row.kind === "summary") {
@@ -642,6 +647,10 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 drawAudioClip(y)
                 return
             }
+            if (row.kind === "picture") {
+                drawPictureClip(y)
+                return
+            }
             const byFrame = rowFrames(row)
             // holds: a bar between two keys of a channel with the same value
             if (row.kind === "channel") {
@@ -661,6 +670,27 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 diamond(x, middle, size, fill, "#0a0a0b")
             }
         })
+    }
+
+    /** The moving picture (a video or recording) as a clip, with a mark where it loops */
+    const drawPictureClip = (y: number) => {
+        const media = studio.media("plugin")
+        if (media === null || !media.isAnimated) {return}
+        const {offset, speed, trimIn, trimOut, loop} = studio.timing("plugin")
+        const start = Math.min(trimIn, media.duration - 0.01)
+        const end = trimOut > start ? Math.min(trimOut, media.duration) : media.duration
+        const length = (end - start) / speed
+        const clipEnd = loop ? viewEnd : offset + length
+        const x0 = Math.max(Gutter, timeToX(offset)), x1 = Math.min(width(), timeToX(clipEnd))
+        if (x1 <= x0) {return}
+        context.fillStyle = "#1c3324"
+        context.fillRect(x0, y + 2, x1 - x0, RowHeight - 4)
+        context.fillStyle = "#8fd6a0"
+        context.fillRect(x0, y + 2, Math.min(x1 - x0, Math.max(0, timeToX(offset + length) - x0)), 2)
+        context.fillStyle = "#8fd6a066"
+        for (let mark = offset + length; loop && mark < viewEnd && length > 0.05; mark += length) {
+            context.fillRect(timeToX(mark), y + 4, 1, RowHeight - 8)
+        }
     }
 
     /** The music as a clip: drag it to slide, drag its edges to trim. */

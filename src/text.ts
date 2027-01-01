@@ -160,3 +160,9 @@ export const renderText = async (spec: Readonly<TextSpec>): Promise<Blob> => {
     drawText(canvas, spec)
     return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob === null ? reject(new Error("Text too large")) : resolve(blob), "image/png"))
 }
+
+/** The size the text is drawn at: canvas width and height in pixels, and the font size inside them */
+export const textBox = (spec: Readonly<TextSpec>): { width: number, height: number, fontSize: number } => {
+    const box = layout(spec)
+    return {width: box.width, height: box.height, fontSize: Size}
+}

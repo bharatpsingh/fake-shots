@@ -22,8 +22,18 @@ const VideoTypes = /\.(mp4|m4v|mov|webm)$/i
 type Frame = Readonly<{ bitmap: ImageBitmap, end: number }>
 
 /** Where a moving layer sits on the timeline: shifted, sped up or slowed down, trimmed, looped or held. */
-export type LayerTiming = { offset: number, speed: number, trimIn: number, trimOut: number, loop: boolean }
-export const DefaultTiming: Readonly<LayerTiming> = {offset: 0, speed: 1, trimIn: 0, trimOut: 0, loop: true}
+export type LayerTiming = { offset: number, speed: number, trimIn: number, trimOut: number, loop: boolean, crop: Crop }
+/** The part of the picture in use, as shares of its width and height: left, top, width, height */
+export type Crop = readonly [number, number, number, number]
+export const FullCrop: Crop = [0, 0, 1, 1]
+export const DefaultTiming: Readonly<LayerTiming> = {offset: 0, speed: 1, trimIn: 0, trimOut: 0, loop: true, crop: FullCrop}
+
+export const sanitizeCrop = (input: unknown): Crop => {
+    if (!Array.isArray(input) || input.length !== 4 || !input.every(value => typeof value === "number" && Number.isFinite(value))) {return FullCrop}
+    const [x, y, w, h] = input as Array<number>
+    const left = Math.min(0.98, Math.max(0, x)), top = Math.min(0.98, Math.max(0, y))
+    return [left, top, Math.min(1 - left, Math.max(0.02, w)), Math.min(1 - top, Math.max(0.02, h))]
+}
 
 export const sanitizeTiming = (input: unknown): LayerTiming => {
     const record = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>
@@ -34,7 +44,8 @@ export const sanitizeTiming = (input: unknown): LayerTiming => {
         speed: number(record.speed, 1, 0.1, 8),
         trimIn: number(record.trimIn, 0, 0, 3600),
         trimOut: number(record.trimOut, 0, 0, 3600),
-        loop: typeof record.loop === "boolean" ? record.loop : true
+        loop: typeof record.loop === "boolean" ? record.loop : true,
+        crop: sanitizeCrop(record.crop)
     }
 }
 
@@ -163,11 +174,17 @@ export class Media {
     #frameIndex: number = -1
     #fresh: boolean = false
 
-    private constructor(readonly name: string, readonly width: number, readonly height: number,
+    readonly fullWidth: number
+    readonly fullHeight: number
+    #cropCanvas: Nullable<HTMLCanvasElement> = null
+
+    private constructor(readonly name: string, width: number, height: number,
                         /** seconds, zero for a still */
                         readonly duration: number, source: Source,
                         /** true when an animation was too long to keep every frame */
                         readonly shortened: boolean = false) {
+        this.fullWidth = width
+        this.fullHeight = height
         this.#source = source
         if (source.kind === "video") {source.video.onseeked = () => this.#fresh = true}
     }
@@ -179,7 +196,30 @@ export class Media {
         if (this.#source.kind === "video") {this.#source.video.playbackRate = this.#timing.speed}
         this.invalidate()
     }
+    /** The size in use, after the crop */
+    get width(): number {return Math.max(1, Math.round(this.fullWidth * this.#timing.crop[2]))}
+    get height(): number {return Math.max(1, Math.round(this.fullHeight * this.#timing.crop[3]))}
+    get isCropped(): boolean {return this.#timing.crop.some((value, index) => Math.abs(value - FullCrop[index]) > 1e-4)}
     get aspect(): number {return this.width / this.height}
+
+    /** The source cut to the crop, or the source itself when nothing is cropped */
+    #cropped(source: TexImageSource): TexImageSource {
+        if (!this.isCropped) {return source}
+        const [x, y, w, h] = this.#timing.crop
+        if (this.#cropCanvas === null) {this.#cropCanvas = document.createElement("canvas")}
+        const canvas = this.#cropCanvas
+        if (canvas.width !== this.width || canvas.height !== this.height) {
+            canvas.width = this.width
+            canvas.height = this.height
+        }
+        const context = canvas.getContext("2d")!
+        context.drawImage(source as CanvasImageSource, x * this.fullWidth, y * this.fullHeight, w * this.fullWidth, h * this.fullHeight,
+            0, 0, canvas.width, canvas.height)
+        return canvas
+    }
+
+    /** The whole uncropped picture at a time, for choosing a crop */
+    async fullFrameAt(time: number): Promise<TexImageSource> {return this.#frameAtRaw(time)}
     get label(): string {
         const size = `${this.width} × ${this.height}`
         return this.isAnimated ? `${this.name} · ${size} · ${this.duration.toFixed(1)} s` : `${this.name} · ${size}`
@@ -187,6 +227,11 @@ export class Media {
 
     /** The picture to upload for the live view at timeline time t, or null if the uploaded one is still right. */
     frame(time: number, playing: boolean): Nullable<TexImageSource> {
+        const frame = this.#frameRaw(time, playing)
+        return frame === null ? null : this.#cropped(frame)
+    }
+
+    #frameRaw(time: number, playing: boolean): Nullable<TexImageSource> {
         const source = this.#source
         switch (source.kind) {
             case "image":
@@ -222,7 +267,9 @@ export class Media {
     }
 
     /** The exact picture at timeline time t, for rendering a video frame by frame. */
-    async frameAt(time: number): Promise<TexImageSource> {
+    async frameAt(time: number): Promise<TexImageSource> {return this.#cropped(await this.#frameAtRaw(time))}
+
+    async #frameAtRaw(time: number): Promise<TexImageSource> {
         const source = this.#source
         switch (source.kind) {
             case "image":

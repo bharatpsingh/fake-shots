@@ -2407,6 +2407,10 @@ dialog
     display: flex
     align-items: center
     justify-content: space-between
+    gap: 8px
+
+    .restore
+      margin-right: auto
     margin-top: auto
     padding-top: 10px
 
@@ -2469,6 +2473,83 @@ dialog
     flex-wrap: wrap
     gap: 0
     margin: 6px 0 0 -8px
+
+  .workflow-categories
+    display: flex
+    flex-direction: column
+    gap: 4px
+
+  .workflow-category
+    display: flex
+    flex-direction: column
+    gap: 4px
+
+  .category-head
+    min-height: 34px
+    padding: 0 12px
+    display: flex
+    align-items: center
+    gap: 8px
+    background: var(--panel)
+    color: var(--ink)
+    font-size: 13px
+    font-weight: 600
+    text-align: left
+
+    span
+      flex: 1
+
+    em
+      font: normal 11px var(--sans)
+      color: var(--faint)
+
+    .icon-svg
+      color: var(--dim)
+      transition: transform .15s var(--ease-out)
+
+    &.open .icon-svg
+      transform: rotate(180deg)
+
+  .workflow-item
+    position: relative
+    display: flex
+
+    .start-row
+      flex: 1
+      padding-right: 40px
+
+  .workflow-hide
+    position: absolute
+    right: 6px
+    top: 50%
+    transform: translateY(-50%)
+    width: 26px
+    height: 26px
+    min-height: 0
+    padding: 0
+    display: grid
+    place-items: center
+    background: transparent
+    box-shadow: none
+    color: var(--faint)
+    opacity: 0
+
+  .workflow-item:focus-within .workflow-hide
+    opacity: 1
+
+  @media (hover: hover)
+    .workflow-item:hover .workflow-hide
+      opacity: 1
+
+    .workflow-hide:hover
+      color: var(--ink)
+
+  @media (hover: none)
+    .workflow-hide
+      opacity: 1
+
+  .start-row.workflow .row-hint
+    margin-right: 4px
 
   .start-link
     min-height: 30px
@@ -2564,9 +2645,71 @@ dialog
     padding: 12px
     place-items: start center
 
+// ---------- crop to the plugin
+
+.crop-dialog
+  width: min(1100px, 94vw)
+  padding: 24px
+  border: 0
+  border-radius: 0
+  background: var(--panel)
+  color: var(--ink)
+  box-shadow: inset 0 0 0 1px var(--line-strong)
+
+  &::backdrop
+    background: #000000b0
+
+  header
+    margin-bottom: 14px
+
+    h2
+      margin: 0 0 6px
+      font-size: 18px
+
+    p
+      margin: 0
+      font-size: 13px
+      color: var(--dim)
+
+  .crop-frame
+    position: relative
+    max-height: 68vh
+    margin: 0 auto
+    cursor: crosshair
+    touch-action: none
+    user-select: none
+
+  .crop-canvas
+    display: block
+    width: 100%
+    height: 100%
+
+  .crop-box
+    position: absolute
+    box-shadow: 0 0 0 9999px #000000a0, inset 0 0 0 2px #fff
+    cursor: move
+    pointer-events: none
+
+  footer
+    display: flex
+    align-items: center
+    gap: 8px
+    margin-top: 14px
+
+  .crop-size
+    margin-right: auto
+    font-size: 12px
+    color: var(--faint)
+
+  .crop-frame
+    overflow: hidden
+
+.crop-open
+  width: 100%
+
 // ---------- brand panel and render extras
 
-.brand
+.brand-kit
   display: flex
   flex-direction: column
   gap: 10px

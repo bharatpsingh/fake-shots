@@ -4,14 +4,17 @@ import {Studio} from "@/studio"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
 import {BrandKit} from "@/brand"
-import {runWorkflow, Workflow, WorkflowField, WorkflowInput, Workflows} from "@/workflows"
+import {Categories, Category, runWorkflow, Workflow, WorkflowField, WorkflowInput, Workflows} from "@/workflows"
 
 const HideStorage = "guimeshHideStart"
 const InputStorage = "shotmeshWorkflowText"
 
 type TextField = Exclude<WorkflowField, "extras" | "music">
 type Remembered = Record<TextField, string>
-const Blank: Remembered = {name: "", tagline: "", features: "", presets: "", price: "", oldPrice: "", offer: "50% off", ends: "", store: ""}
+const Blank: Remembered = {name: "", tagline: "", features: "", presets: "", price: "", oldPrice: "", offer: "50% off", ends: "", store: "",
+    version: "", when: ""}
+const HiddenStorage = "shotmeshHiddenWorkflows"
+const OpenStorage = "shotmeshOpenCategory"
 const Labels: Record<TextField, readonly [string, string, boolean]> = {
     name: ["Plugin name", "Grit Factory", false],
     tagline: ["Tagline", "Analog saturation with attitude", false],
@@ -21,7 +24,9 @@ const Labels: Record<TextField, readonly [string, string, boolean]> = {
     oldPrice: ["Old price", "$99", false],
     offer: ["Offer", "50% off", false],
     ends: ["Ends", "Until Sunday", false],
-    store: ["Store link", "yourcompany.com/plugin", false]
+    store: ["Store link", "yourcompany.com/plugin", false],
+    version: ["Version", "v2.0", false],
+    when: ["Date", "March 12", false]
 }
 const Formats: ReadonlyArray<readonly [string, number]> = [["9:16", 9 / 16], ["1:1", 1], ["4:5", 0.8], ["16:9", 16 / 9]]
 
@@ -59,13 +64,61 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
         }}><Icon name={icon} size={15}/><span>{title}</span></button>
     ) as HTMLButtonElement
     const resume = row("render", "Continue", "", () => dismiss(), "resume")
-    const icons: Record<string, string> = {trailer: "render", beatcut: "audio", spotlight: "lens", tour: "layers", sale: "brand", outnow: "spark"}
-    // one line each: the name, and how long it runs; the description shows on hover and on the setup step
-    const cards = Workflows.map(workflow => {
-        const button = row(icons[workflow.id], workflow.name, workflow.length, () => showSetup(workflow), "workflow").button
-        button.title = workflow.detail
-        return button
-    })
+    const icons: Record<string, string> = {
+        trailer: "render", beatcut: "audio", cinematic: "light", hype: "spark", minimal: "lens",
+        spotlight: "lens", three: "layers", walkthrough: "camera", featureList: "menu", detailLoop: "loop",
+        tour: "layers", roll: "shuffle", presetOfWeek: "note", moody: "light", beforeAfter: "swap",
+        sale: "brand", flash: "spark", intro: "brand", update: "redo", lastChance: "record",
+        outnow: "render", comingSoon: "hide", reelsLoop: "loop", story: "picture", thanks: "note"
+    }
+    // ---------- workflows in categories, one category open at a time; any workflow can be hidden from here
+    let hiddenIds = new Set<string>()
+    try {hiddenIds = new Set(JSON.parse(localStorage.getItem(HiddenStorage) ?? "[]"))} catch (_) {/* optional */}
+    let openCategory: Category | "" = "Launch"
+    try {
+        const stored = localStorage.getItem(OpenStorage)
+        if (stored !== null) {openCategory = stored as Category | ""}
+    } catch (_) {/* optional */}
+    const saveHidden = () => {
+        try {localStorage.setItem(HiddenStorage, JSON.stringify([...hiddenIds]))} catch (_) {/* optional */}
+        renderCategories()
+    }
+    const categoryList: HTMLElement = <div className="workflow-categories"/>
+    const restore: HTMLButtonElement = <button className="start-link restore" onclick={() => {
+        hiddenIds.clear()
+        saveHidden()
+    }}/>
+    const renderCategories = () => {
+        categoryList.replaceChildren(...Categories.map(category => {
+            const entries = Workflows.filter(workflow => workflow.category === category && !hiddenIds.has(workflow.id))
+            const open = openCategory === category
+            const header: HTMLButtonElement = (
+                <button className={`category-head${open ? " open" : ""}`} aria-expanded={String(open)} onclick={() => {
+                    openCategory = open ? "" : category
+                    try {localStorage.setItem(OpenStorage, openCategory)} catch (_) {/* optional */}
+                    renderCategories()
+                }}>
+                    <span>{category}</span>
+                    <em>{String(entries.length)}</em>
+                    <Icon name="chevron-down" size={15}/>
+                </button>
+            )
+            const rows = open ? entries.map(workflow => {
+                const item = row(icons[workflow.id] ?? "spark", workflow.name, workflow.length, () => showSetup(workflow), "workflow").button
+                item.title = workflow.detail
+                const hide: HTMLButtonElement = (
+                    <button className="workflow-hide" aria-label={`Hide ${workflow.name}`} title="Hide from the welcome" onclick={() => {
+                        hiddenIds.add(workflow.id)
+                        saveHidden()
+                    }}><Icon name="close" size={13}/></button>
+                )
+                return <div className="workflow-item">{item}{hide}</div>
+            }) : []
+            return <div className="workflow-category">{header}{rows}</div>
+        }))
+        restore.textContent = `Show ${hiddenIds.size} hidden`
+        restore.hidden = hiddenIds.size === 0
+    }
     const blank = row("picture", "Blank shot", "any length", () => {
         Actions.run("open")
         dismiss()
@@ -80,7 +133,7 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
         <div className="start-actions">
             {resume.button}
             <h2 className="start-label">What are you making?</h2>
-            {cards}
+            {categoryList}
             {blank}
             <div className="start-more">
                 {link("upload", "Open image or video", () => Actions.run("open"))}
@@ -88,6 +141,7 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
                 {link("picture", "Open project", () => Actions.run("open-project"))}
             </div>
             <div className="start-foot">
+                {restore}
                 <label className="start-check">{show}Show at start</label>
                 <button className="quiet" onclick={dismiss}>Close</button>
             </div>
@@ -115,7 +169,9 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
             return {input, element}
         }
         const picture = file("Screenshot of your plugin", "image/*,video/*", false, "Required. PNG or JPG at 2× looks best")
-        const extras = file("More preset screenshots", "image/*", true, "Up to 4, same size as the first")
+        const wipe = workflow.steps.some(step => step.kind === "wipe")
+        const extras = wipe ? file("The after screenshot", "image/*", false, "Same size as the first")
+            : file("More preset screenshots", "image/*", true, "Up to 4, same size as the first")
         const music = file("Song", "audio/*", false, workflow.id === "beatcut" ? "The cuts follow its bars" : "Optional, cuts land on its bars")
         const texts = new Map<TextField, HTMLInputElement | HTMLTextAreaElement>()
         const fields = workflow.fields.filter((field): field is TextField => field !== "extras" && field !== "music").map(field => {
@@ -150,6 +206,7 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
                     name: read("name"), tagline: read("tagline"),
                     features: lines(read("features")), presets: lines(read("presets")),
                     price: read("price"), oldPrice: read("oldPrice"), offer: read("offer"), ends: read("ends"), store: read("store"),
+                    version: read("version"), when: read("when"),
                     ratio: format
                 }
                 build.disabled = true
@@ -184,6 +241,10 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
             <p className="row-hint">{brandNote} Every format in the render dialog makes 9:16, 1:1 and 16:9 in one go.</p>,
             <div className="start-foot">{build}</div>
         )
+        if (workflow.format !== undefined) {
+            format = workflow.format
+            formatButtons.forEach((button, index) => button.classList.toggle("on", Math.abs(Formats[index][1] - format) < 0.01))
+        }
         choices.hidden = true
         setup.hidden = false
     }
@@ -207,6 +268,7 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
             </div>
         </div>
     )
+    renderCategories()
     let hidden = false
     try {hidden = localStorage.getItem(HideStorage) === "1"} catch (_) {/* optional */}
     show.checked = !hidden

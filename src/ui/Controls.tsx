@@ -648,6 +648,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
                 <div className="pair">{capture}{record}</div>
                 {pluginInfo}
                 <label className="field device"><span>Device</span>{device}</label>
+                <button className="crop-open" onclick={() => Actions.run("crop-picture")}>Crop to the plugin…</button>
                 <LayerTiming lifecycle={lifecycle} studio={studio} slot="plugin"/>
                 <ul className="tips">
                     <li><kbd>Click</kbd> the picture to set the focus</li>

@@ -8,6 +8,7 @@ import {Actions} from "@/ui/actions"
 import {buildControls} from "@/ui/Controls"
 import {Palette} from "@/ui/Palette"
 import {RenderDialog} from "@/ui/RenderDialog"
+import {CropDialog} from "@/ui/CropDialog"
 import {Stage} from "@/ui/Stage"
 import {StartScreen} from "@/ui/StartScreen"
 import {Timeline} from "@/ui/Timeline"
@@ -20,6 +21,7 @@ const toggleFocus = () => document.body.classList.toggle("clean")
 
 const palette = Palette({lifecycle})
 const render = RenderDialog({lifecycle, studio})
+const cropper = CropDialog({lifecycle, studio})
 const controls = buildControls({lifecycle, studio})
 const stage = <Stage lifecycle={lifecycle} studio={studio} onToggleFocus={toggleFocus} onRender={render.open}/>
 stage.append(<StartScreen lifecycle={lifecycle} studio={studio}/>)
@@ -36,6 +38,7 @@ replaceChildren(document.body,
     </div>,
     controls.inspector,
     render.dialog,
+    cropper.dialog,
     palette.dialog
 )
 

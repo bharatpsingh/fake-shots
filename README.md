@@ -39,6 +39,8 @@ The original makes still shots. Shotmesh turns them into finished, animated clip
 
 ### Workflows
 
+- 25 workflows in five categories (Launch, Features, Presets and sound, Promos, Social), each a dropdown on the welcome.
+  The × on a workflow hides it from the welcome, "Show hidden" brings them back
 - The welcome shows **What are you making?** Pick a workflow, give it your screenshot, a song and a few lines
   (name, tagline, features, preset names, price, store link) and choose the frame. **Build video** makes the project:
   camera cuts on the bars of the song (a 120 bpm grid without one), a flash on downbeats, text that fades and types on,
@@ -71,8 +73,12 @@ The original makes still shots. Shotmesh turns them into finished, animated clip
 - Click the picture to set the focus. Drag to move, Shift + drag to tilt, scroll to zoom
 - Click a slider's number to type a value, double-click the slider to reset it,
   arrow keys step it 1 % (Shift 10 %, Alt 0.1 %)
-- **Capture** takes a screenshot of any open app, screen or tab; **Record** records a window while you use your plugin
-  and the recording becomes the moving picture
+- **Capture** takes a screenshot of any open app, screen or tab; **Record** records while you use your plugin
+  and the recording becomes the moving picture, its length the timeline's length
+- A DAW opens plugins in windows of their own: **Record** starts on the whole screen, tick **Share system audio**
+  and the DAW's sound becomes the music track. **Crop to the plugin** opens after every capture and recording
+  (and in the Picture panel): drag a box around the plugin window
+- A video or recording shows as a clip on the timeline, under Summary
 
 ### Layers and text
 

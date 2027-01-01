@@ -66,7 +66,7 @@ export const BrandSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
     lifecycle.ownAll(BrandKit.subscribe(update), Fonts.subscribe(fillFonts))
     update()
     return (
-        <section className="brand">
+        <section className="brand-kit">
             <div className="brand-logo">
                 <button onclick={() => logoFile.click()}>Choose logo</button>
                 {removeLogo}
