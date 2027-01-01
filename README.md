@@ -178,6 +178,12 @@ While `npm run dev` runs, a [DialKit](https://github.com/joshpuckett/dialkit) pa
 
 Every push to `main` deploys to GitHub Pages (`.github/workflows/pages.yml`).
 
+## Contributors
+
+- **Bharat Singh** ([GUIMESH](https://guimesh.com), [@bharatpsingh](https://github.com/bharatpsingh)): idea, design direction, testing and every decision
+- **Claude** (Anthropic's AI, [@claude](https://github.com/claude)): wrote the code with Bharat
+- **André Michelle** ([@andremichelle](https://github.com/andremichelle)): created Fake Shots, the renderer Shotmesh is built on
+
 ## License and credits
 
 Fake Shots is © André Michelle. Shotmesh, the additions and the name, are © Bharat Singh (GUIMESH).
