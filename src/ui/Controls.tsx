@@ -619,7 +619,8 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
     const pluginInfo: HTMLElement = <p className="media-info"/>
     // the video's own sound: on plays it as the music track, off mutes it (in the preview and the render)
     const videoSoundOn: HTMLInputElement = <input type="checkbox" onchange={() => studio.setVideoSound(videoSoundOn.checked)}/>
-    const videoSound: HTMLElement = <label className="switch video-sound" title="Play the sound of the video, or mute it">Video sound{videoSoundOn}</label>
+    const videoSoundState: HTMLElement = <span className="video-sound-state"/>
+    const videoSound: HTMLElement = <label className="switch video-sound" title="Click to play the sound of the video, or to mute it">Video sound{videoSoundState}{videoSoundOn}</label>
     const backgroundInfo: HTMLElement = <p className="media-info"/>
     const capture: HTMLButtonElement = (
         <button className="capture" title="Take a still of any app window" onclick={() => studio.captureScreen()}>Capture</button>
@@ -667,6 +668,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
         pluginInfo.textContent = studio.media("plugin")?.label ?? ""
         videoSound.hidden = studio.media("plugin")?.isAnimated !== true
         videoSoundOn.checked = studio.audioIsVideoSound && !studio.audioSettings.muted
+        videoSoundState.textContent = videoSoundOn.checked ? "On" : "Off (muted)"
         const background = studio.media("background")
         backgroundInfo.textContent = background?.label ?? "No background, the color shows instead."
         removeBackground.hidden = background === null
