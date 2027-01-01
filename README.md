@@ -18,7 +18,7 @@ The original makes still shots. Shotmesh turns them into finished, animated clip
   a live render bar on the picture, a welcome screen and a command palette (Ctrl/⌘ + K)
 - **Picture and layers** – the tilted picture and the background can each be an image, an animated GIF or WebP
   or a video; up to five layers on top, images, videos or **text**, on the tilted surface or flat on screen
-- **Text** – font, weight, alignment, italic, colour, shadow, glow and outline; types on by words or by letters
+- **Text** – font, weight, alignment, italic, colour, shadow, glow and outline, or outline only (hollow letters); types on by words or by letters
 - **Camera** – turn, tilt, roll, zoom, perspective, pan left / right and up / down, and a handheld shake
 - **Lens and light** – focus point, blur, bokeh, fringing; a key light with its own colour and a second rim light
 - **Grade** – colour, effects (screen pixels, halation, distortion, sharpen), exposure, bloom, vignette, grain,
@@ -84,6 +84,8 @@ The original makes still shots. Shotmesh turns them into finished, animated clip
   (and in the Picture panel): drag a box around the plugin window
 - A video or recording shows as a clip on the timeline, under Summary
 - The music has its own lane with its waveform: drag it to slide, its edges to trim, the squares on top to set the fades
+- Double-click anything in the timeline (a key, a channel, a layer clip, the music) and its settings open in the inspector,
+  the setting flashing once so you find it
 - Every layer and text layer has a row of clips, one bar for each stretch it is visible, with its length.
   Drag a bar to move it, its edges to trim its fade in or out; the keys move with it, so the dope sheet stays exact
 

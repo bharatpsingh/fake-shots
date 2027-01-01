@@ -114,7 +114,7 @@ export const Slider = ({lifecycle, studio, def: {key, label, min, max, step}}: C
                 }}><Icon name="lock" size={12}/></button>
     )
     const row: HTMLElement = (
-        <div className="slider">
+        <div className="slider" data-key={key}>
             <span className="tools"><KeyButton lifecycle={lifecycle} studio={studio} channels={[key]} label={label}/>{lock}</span>
             <label><span>{label}</span>{input}</label>
             {output}
@@ -197,7 +197,7 @@ export const Pad = ({lifecycle, studio, label, xKey, yKey}: {
         area.setAttribute("aria-valuetext", readout.textContent)
     }))
     return (
-        <div className="pad">
+        <div className="pad" data-key={xKey} data-key2={yKey}>
             <div className="pad-head">
                 <span className="pad-label">{label}</span>
                 <KeyButton lifecycle={lifecycle} studio={studio} channels={[xKey, yKey]} label={label}/>

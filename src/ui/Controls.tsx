@@ -16,6 +16,7 @@ import {Pad, Slider} from "@/ui/Slider"
 import {Locks} from "@/locks"
 import {DeviceFrame, DeviceFrames} from "@/device"
 import {setOn} from "@/ui/state"
+import {Reveal} from "@/ui/reveal"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio }
 
@@ -348,6 +349,8 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             <input type="color" aria-label="Text color" title="Text color" onchange={() => studio.updateText(index, {color: color.value})}/>
         )
         const italic: HTMLInputElement = <input type="checkbox" onchange={() => studio.updateText(index, {italic: italic.checked})}/>
+        // hollow letters: only the outline shows, in the text color, as thick as Outline
+        const hollow: HTMLInputElement = <input type="checkbox" onchange={() => studio.updateText(index, {fill: !hollow.checked})}/>
         const styleRange = (label: string, key: "shadow" | "glow" | "outline") => {
             const input: HTMLInputElement = (
                 <input type="range" min="0" max="1" step="0.01" aria-label={label}
@@ -364,7 +367,7 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             <div className="text-editor">
                 {content}
                 <div className="row">{font}{weight}{fontFile}</div>
-                <div className="row">{align}<label className="switch">Italic{italic}</label>{color}</div>
+                <div className="row">{align}<label className="switch">Italic{italic}</label><label className="switch">Outline only{hollow}</label>{color}</div>
                 {shadow.row}{glow.row}
                 <div className="row outline-row">{outline.row}{outlineColor}</div>
             </div>
@@ -399,7 +402,7 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
                 {timing}
             </div>
         )
-        const card: HTMLElement = <div className="layer">{header}{body}</div>
+        const card: HTMLElement = <div className="layer" data-layer={String(index)}>{header}{body}</div>
         const update = () => {
             const {media, state} = studio.overlay(index)
             card.hidden = media === null
@@ -432,6 +435,8 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
                 align.value = text.align
                 color.value = text.color
                 italic.checked = text.italic
+                hollow.checked = text.fill === false
+                outlineColor.disabled = text.fill === false
                 for (const [control, value] of [[shadow, text.shadow], [glow, text.glow], [outline, text.outline]] as const) {
                     control.input.valueAsNumber = value
                     control.input.style.setProperty("--fill", `${value * 100}%`)
@@ -801,6 +806,39 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
     try {stored = localStorage.getItem(PanelStorage) ?? "Picture"} catch (_) {/* optional */}
     select(stored)
 
+    // a double-click in the timeline opens the panel of that setting and points at it
+    const point = (element: Element | null) => {
+        if (element === null) {return}
+        element.scrollIntoView({block: "center"})
+        element.classList.remove("revealed")
+        void (element as HTMLElement).offsetWidth
+        element.classList.add("revealed")
+        setTimeout(() => element.classList.remove("revealed"), 1400)
+        ;(element.querySelector("input, .pad-area, button.layer-name") as HTMLElement | null)?.focus({preventScroll: true})
+    }
+    lifecycle.own(Reveal.subscribe(target => {
+        if (target.kind === "panel") {
+            select(target.name)
+            return
+        }
+        const layer = target.kind === "layer" ? target.index
+            : /^o[1-5]/.test(target.channel) ? Number(target.channel[1]) - 1 : -1
+        if (layer >= 0) {
+            select("Layers")
+            studio.selectOverlay(layer)
+            requestAnimationFrame(() => point(target.kind === "channel"
+                ? scroll.querySelector(`[data-key="${target.channel}"], [data-key2="${target.channel}"]`) ?? scroll.querySelector(`[data-layer="${layer}"]`)
+                : scroll.querySelector(`[data-layer="${layer}"]`)))
+            return
+        }
+        if (target.kind !== "channel") {return}
+        const channel = target.channel
+        const panel = Panels.find(entry => (entry.channels as ReadonlyArray<string>).includes(channel))
+            ?? Panels.find(entry => bodies[entry.name]?.querySelector(`[data-key="${channel}"], [data-key2="${channel}"]`) !== null)
+        if (panel === undefined) {return}
+        select(panel.name)
+        requestAnimationFrame(() => point(scroll.querySelector(`[data-key="${channel}"], [data-key2="${channel}"]`)))
+    }))
     Actions.add(
         ...Panels.map((panel, index) => ({
             id: `panel-${panel.name}`, label: `Show ${panel.name}`, group: "Panels", keywords: panel.about.toLowerCase(),

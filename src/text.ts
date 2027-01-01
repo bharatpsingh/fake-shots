@@ -13,6 +13,8 @@ export type TextSpec = {
     outlineColor: string
     /** letter spacing in em: titles a little tighter, small labels spaced out */
     tracking?: number
+    /** false draws only the outline, hollow letters like Figma's stroke with no fill */
+    fill?: boolean
 }
 /** A built-in font, or the family name of one you loaded */
 export type TextFont = string
@@ -47,7 +49,8 @@ export const sanitizeText = (input: unknown): TextSpec | null => {
         glow: unit(record.glow),
         outline: unit(record.outline),
         outlineColor: typeof record.outlineColor === "string" && /^#[0-9a-f]{6}$/i.test(record.outlineColor) ? record.outlineColor : "#000000",
-        tracking: typeof record.tracking === "number" && Number.isFinite(record.tracking) ? Math.max(-0.1, Math.min(0.5, record.tracking)) : 0
+        tracking: typeof record.tracking === "number" && Number.isFinite(record.tracking) ? Math.max(-0.1, Math.min(0.5, record.tracking)) : 0,
+        fill: record.fill !== false
     }
 }
 
@@ -157,13 +160,17 @@ export const drawText = (canvas: HTMLCanvasElement, spec: Readonly<TextSpec>, pr
         paint("shadow")
         context.restore()
     }
-    if (spec.outline > 0) {
-        context.strokeStyle = spec.outlineColor
-        context.lineWidth = Size * spec.outline * 0.16
+    // outline only: the stroke in the text colour, no fill, at least a visible line
+    const hollow = spec.fill === false
+    if (spec.outline > 0 || hollow) {
+        context.strokeStyle = hollow ? spec.color : spec.outlineColor
+        context.lineWidth = Size * Math.max(spec.outline, hollow ? 0.18 : 0) * 0.16
         paint("outline")
     }
-    context.fillStyle = spec.color
-    paint("fill")
+    if (!hollow) {
+        context.fillStyle = spec.color
+        paint("fill")
+    }
 }
 
 /** The full text as a PNG with a transparent background, the stored picture of a text layer */

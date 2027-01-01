@@ -7,6 +7,7 @@ import {Motion, Motions, Studio, Transitions} from "@/studio"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
 import {setOn} from "@/ui/state"
+import {Reveal} from "@/ui/reveal"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio }
 
@@ -1442,7 +1443,24 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         Events.subscribe(canvas, "contextmenu", Events.PreventDefault),
         Events.subscribe(canvas, "dblclick", event => {
             const point = local(event)
-            if (point.y < Ruler) {animation.setRange(0, animation.duration)}
+            if (point.y < Ruler) {
+                animation.setRange(0, animation.duration)
+                return
+            }
+            // a double-click on anything opens its settings in the inspector
+            const row = rows()[rowAt(point.y)]
+            if (row === undefined) {return}
+            const hit = hitTest(point.x, point.y)
+            if (row.kind === "layer") {Reveal.show({kind: "layer", index: row.index})}
+            else if (row.kind === "audio") {Reveal.show({kind: "panel", name: "Audio"})}
+            else if (row.kind === "picture") {Reveal.show({kind: "panel", name: "Picture"})}
+            else if (row.kind === "channel") {Reveal.show({kind: "channel", channel: row.channel})}
+            else if (hit.kind === "keys" && hit.keys.length > 0) {
+                // a summary or group key: the channel of the first key under the pointer
+                const id = hit.keys[0].id
+                const channel = rowChannels(row).find(candidate => animation.keys(candidate).some(key => key.id === id))
+                if (channel !== undefined) {Reveal.show({kind: "channel", channel})}
+            } else if (row.kind === "group" && row.channels.length > 0) {Reveal.show({kind: "channel", channel: row.channels[0]})}
         }),
         Events.subscribe(canvas, "wheel", event => {
             event.preventDefault()

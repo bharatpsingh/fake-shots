@@ -3161,3 +3161,21 @@ body.clean
 @media (prefers-reduced-motion: reduce)
   .tour-spotlight
     transition: none
+
+// ---------- a setting opened from the timeline flashes once so the eye finds it
+
+.revealed
+  animation: revealed 1.4s var(--ease-out)
+
+@keyframes revealed
+  0%, 30%
+    background: color-mix(in srgb, var(--accent-hi) 14%, transparent)
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-hi) 45%, transparent)
+  100%
+    background: transparent
+    box-shadow: inset 0 0 0 1px transparent
+
+@media (prefers-reduced-motion: reduce)
+  .revealed
+    animation: none
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-hi) 45%, transparent)
