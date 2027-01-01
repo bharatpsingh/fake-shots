@@ -9,6 +9,7 @@ import {buildControls} from "@/ui/Controls"
 import {Palette} from "@/ui/Palette"
 import {RenderDialog} from "@/ui/RenderDialog"
 import {CropDialog} from "@/ui/CropDialog"
+import {Tour} from "@/ui/Tour"
 import {Stage} from "@/ui/Stage"
 import {StartScreen} from "@/ui/StartScreen"
 import {Timeline} from "@/ui/Timeline"
@@ -39,6 +40,7 @@ replaceChildren(document.body,
     controls.inspector,
     render.dialog,
     cropper.dialog,
+    <Tour lifecycle={lifecycle}/>,
     palette.dialog
 )
 

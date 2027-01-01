@@ -50,6 +50,8 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
             element.hidden = true
             element.classList.remove("leaving")
             showChoices()
+            // the first time the studio shows, a short tour of it
+            Actions.run("tour-first")
         }, 150)
     }
     const reveal = () => {

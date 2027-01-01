@@ -53,6 +53,9 @@ The original makes still shots. Shotmesh turns them into finished, animated clip
 
 ### Studio
 
+- The first time the studio opens, a five-step tour points out the picture, the panels, the frame bar, the timeline
+  and Render. Skip or Esc closes it, the arrow keys step through it, "Show the tour" in the command palette plays it again
+
 - The **panel rail** beside the inspector switches it, grouped the way a shot is made:
   Media (Picture, Background, Layers), Shot (Camera, Lens, Light), Grade (Color, Effects, Finish), Motion and Sound (Audio).
   Alt + 1 … 9 jumps to a panel, a dot marks one with animated settings, the bottom button shows the labels
@@ -108,7 +111,7 @@ Every number is its own channel, like in Blender: animate as many as you like, e
 - **Dope sheet**: click or box-select keys, drag them, G grabs, S scales around the playhead,
   Ctrl + C / Ctrl + V copy and paste, Delete removes, M adds a marker, [ and ] set the play range
 - **Graph**: drag keys and bezier handles, Alt breaks the handles, N switches normalized and real values
-- **Interpolation** (T): auto, linear, constant, ease in & out, ease in, ease out, sine, cubic, expo, back,
+- **Interpolation** (T): auto, linear, constant, ease in & out, ease in, ease out, sine, cubic, expo, back,; the wheel zooms time, Shift + wheel pans, Alt + wheel (or over the channel names) scrolls the rows
   elastic, bounce, spring, soft spring
 - Drag the top edge of the timeline to size it, the tab on that edge (or a double-click) minimises it
 - Space plays, J K L shuttle, arrows step a frame, up and down jump between keys, D switches the editor (Tab moves on to the next control)

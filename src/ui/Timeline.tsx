@@ -204,7 +204,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 <dt>I</dt><dd>Key every number at the playhead</dd>
                 <dt>M</dt><dd>Add or remove a marker at the playhead, ↑ ↓ jump to it</dd>
                 <dt>[ ]</dt><dd>Set the in and out point of the range at the playhead</dd>
-                <dt>Ctrl K</dt><dd>Command palette: every command, look and panel</dd>
+                <dt>Ctrl K</dt><dd>Command palette: every command, look and panel ("Show the tour" plays the tour again)</dd>
                 <dt>Ctrl E</dt><dd>Render</dd>
                 <dt>Ctrl S / O</dt><dd>Save or open a project</dd>
                 <dt>F</dt><dd>Hide the interface, only the picture</dd>
@@ -221,7 +221,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 <dt>D</dt><dd>Dope sheet or graph</dd>
                 <dt>N</dt><dd>Graph: normalized or real values</dd>
                 <dt>Alt + drag</dt><dd>Graph: break a handle, dope sheet: pan</dd>
-                <dt>Wheel</dt><dd>Zoom time (Ctrl in the dope sheet), Shift pans</dd>
+                <dt>Wheel</dt><dd>Zoom time around the pointer, Shift pans, Alt or over the names scrolls the rows</dd>
                 <dt>Home</dt><dd>Show everything</dd>
                 <dt>Ruler</dt><dd>Click to scrub, drag the triangles to set the range, double-click to reset it</dd>
             </dl>
@@ -1447,20 +1447,24 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         Events.subscribe(canvas, "wheel", event => {
             event.preventDefault()
             const point = local(event)
-            const zoom = event.ctrlKey || event.metaKey || (mode === "graph" && !event.shiftKey && Math.abs(event.deltaY) > Math.abs(event.deltaX))
-            if (zoom) {
+            // the wheel over the tracks zooms time; over the channel names, or with Alt, it scrolls the rows;
+            // Shift or a sideways swipe pans
+            const sideways = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)
+            const rowsScroll = !sideways && (point.x < Gutter || event.altKey)
+            const zoom = !sideways && !rowsScroll
+            if (rowsScroll) {
+                scroll += event.deltaY
+            } else if (zoom) {
                 const at = xToTime(point.x)
                 const factor = Math.exp(event.deltaY * 0.0015)
                 const span = clamp((viewEnd - viewStart) * factor, 4 / animation.fps, 240)
                 const ratio = (at - viewStart) / (viewEnd - viewStart)
                 viewStart = at - span * ratio
                 viewEnd = viewStart + span
-            } else if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
-                const shift = (event.shiftKey ? event.deltaY : event.deltaX) / plotWidth() * (viewEnd - viewStart)
+            } else {
+                const shift = (event.shiftKey ? event.deltaY || event.deltaX : event.deltaX) / plotWidth() * (viewEnd - viewStart)
                 viewStart += shift
                 viewEnd += shift
-            } else {
-                scroll += event.deltaY
             }
             redraw()
         }, {passive: false}),
