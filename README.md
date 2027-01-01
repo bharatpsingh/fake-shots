@@ -81,7 +81,7 @@ fourteen easing curves, one-click camera moves and transitions.
 ![Three features video for Monarch in Shotmesh](docs/screenshots/monarch-2560.jpg)
 <p align="center"><sub><b><a href="https://www.canvasaudio.net/plugins/monarch-tape-machine">Monarch Tape Machine</a></b> by Canvas Audio &nbsp;|&nbsp; Three features workflow</sub></p>
 
-<p align="center"><sub>Plugin interfaces designed by <a href="https://www.guimesh.com">GUIMESH</a>. Plugin names and interfaces belong to their manufacturers,
+<p align="center"><sub>Plugin interfaces designed by GUIMESH. Plugin names and interfaces belong to their manufacturers,
 and the DAW screens in the backgrounds belong to Ableton, Avid and Apple. All are shown as examples only.</sub></p>
 
 ## Getting started
@@ -242,7 +242,7 @@ Built with [Vite](https://vite.dev), TypeScript and [@opendaw/lib-jsx](https://w
 
 | | |
 |---|---|
-| **Bharat Singh** ([GUIMESH](https://www.guimesh.com), [@bharatpsingh](https://github.com/bharatpsingh)) | Product, design and testing |
+| **Bharat Singh** (GUIMESH, [@bharatpsingh](https://github.com/bharatpsingh)) | Product, design and testing |
 | **Claude** ([Anthropic](https://www.anthropic.com)) | Development |
 | **André Michelle** ([@andremichelle](https://github.com/andremichelle)) | Original Fake Shots renderer |
 
