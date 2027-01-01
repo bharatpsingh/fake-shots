@@ -2,7 +2,7 @@ import {clamp, Lifecycle, Nullable} from "@opendaw/lib-std"
 import {Events} from "@opendaw/lib-dom"
 import {createElement} from "@opendaw/lib-jsx"
 import {FrameRates, Key, Preset, Presets} from "@/animation"
-import {ChannelGroups, channelLabel, NumberKey} from "@/params"
+import {ChannelGroups, channelLabel, NumberKey, OverlayCount, overlayKey} from "@/params"
 import {Motion, Motions, Studio, Transitions} from "@/studio"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
@@ -14,6 +14,7 @@ type Row =
     | { kind: "summary" }
     | { kind: "audio" }
     | { kind: "picture" }
+    | { kind: "layer", index: number }
     | { kind: "group", name: string, channels: ReadonlyArray<NumberKey> }
     | { kind: "channel", channel: NumberKey, label: string, color: string }
 
@@ -25,13 +26,17 @@ type Drag =
     | { kind: "move", x: number, y: number, originals: Map<number, Original>, modal: boolean }
     | { kind: "scale", x: number, originals: Map<number, Original>, modal: boolean }
     | { kind: "handle", channel: NumberKey, key: Key, side: "left" | "right" }
-    | { kind: "audio", part: "slide" | "in" | "out", x: number, offset: number, trimIn: number, trimEnd: number }
+    | { kind: "audio", part: "slide" | "in" | "out" | "fadeIn" | "fadeOut", x: number, offset: number, trimIn: number, trimEnd: number, fadeIn: number, fadeOut: number }
+    | { kind: "clip", part: "slide" | "in" | "out", x: number, originals: Map<number, number> }
 
 type Original = { channel: NumberKey, time: number, value: number }
 
 const Gutter = 176
 const Ruler = 26
 const RowHeight = 22
+// the music gets a lane of its own, tall enough to see the waveform and grab its trims and fades
+const AudioHeight = 64
+const ClipHeight = 28
 // curve colours stay clear of the key states (green animated, yellow keyed, orange changed)
 const Palette = ["#ff7a6b", "#d58cff", "#5fe0e0", "#ff8fc7", "#b7e36b", "#9aa7ff", "#e8b07a", "#c9c98a"]
 // selected keys: an editor blue, apart from the white of plain keys and the key-state colours
@@ -293,6 +298,9 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         const result: Array<Row> = [{kind: "summary"}]
         if (studio.media("plugin")?.isAnimated === true) {result.push({kind: "picture"})}
         if (studio.audio !== null) {result.push({kind: "audio"})}
+        for (let index = OverlayCount - 1; index >= 0; index--) {
+            if (studio.overlay(index).media !== null) {result.push({kind: "layer", index})}
+        }
         let color = 0
         for (const {name, channels} of ChannelGroups) {
             const animated = channels.filter(([channel]) => animation.isAnimated(channel))
@@ -307,8 +315,24 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     }
     const rowChannels = (row: Row): ReadonlyArray<NumberKey> =>
         row.kind === "summary" ? animation.animatedKeys : row.kind === "group" ? row.channels : row.kind === "channel" ? [row.channel] : []
-    const rowY = (index: number) => Ruler + index * RowHeight - scroll
-    const rowAt = (y: number) => Math.floor((y - Ruler + scroll) / RowHeight)
+    const heightOf = (row: Row | undefined): number => row?.kind === "audio" ? AudioHeight : row?.kind === "layer" ? ClipHeight : RowHeight
+    const rowY = (index: number) => {
+        const list = rows()
+        let y = Ruler - scroll
+        for (let i = 0; i < index; i++) {y += heightOf(list[i] ?? {kind: "summary"})}
+        return y
+    }
+    const rowAt = (y: number) => {
+        const list = rows()
+        let top = Ruler - scroll
+        for (let i = 0; i < list.length; i++) {
+            const bottom = top + heightOf(list[i])
+            if (y >= top && y < bottom) {return i}
+            top = bottom
+        }
+        return list.length + Math.floor((y - top) / RowHeight)
+    }
+    const contentHeight = (list: ReadonlyArray<Row>) => list.reduce((sum, row) => sum + heightOf(row), 0)
     const colorOf = (channel: NumberKey): string => {
         const found = rows().find(row => row.kind === "channel" && row.channel === channel)
         return found?.kind === "channel" ? found.color : theme().ink
@@ -410,7 +434,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         context.font = "12px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
         context.textBaseline = "middle"
         const list = rows()
-        const maxScroll = Math.max(0, list.length * RowHeight - (h - Ruler))
+        const maxScroll = Math.max(0, contentHeight(list) - (h - Ruler))
         scroll = clamp(scroll, 0, maxScroll)
         currentRanges = mode === "graph" ? ranges() : currentRanges
 
@@ -424,13 +448,20 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         if (mode === "dope") {
             list.forEach((row, index) => {
                 const y = rowY(index)
-                if (y + RowHeight < Ruler || y > h) {return}
-                context.fillStyle = row.kind === "channel" ? (index % 2 === 0 ? "#101011" : "#0d0d0e") : "#161617"
-                context.fillRect(Gutter, y, w - Gutter, RowHeight)
+                if (y + heightOf(row) < Ruler || y > h) {return}
+                context.fillStyle = row.kind === "channel" ? (index % 2 === 0 ? "#101011" : "#0d0d0e")
+                    : row.kind === "audio" || row.kind === "layer" ? "#0e0e0f" : "#161617"
+                context.fillRect(Gutter, y, w - Gutter, heightOf(row))
+                if (row.kind === "audio" || row.kind === "layer") {
+                    // lanes are set apart by a hairline
+                    context.fillStyle = "#1d1d1f"
+                    context.fillRect(Gutter, y + heightOf(row) - 1, w - Gutter, 1)
+                }
             })
         }
         drawGrid(h)
-        drawWaveform(h)
+        // the dope sheet has the music in its own lane; the graph editor keeps it faintly behind the curves
+        if (mode === "graph") {drawWaveform(h)}
         context.fillStyle = "#00000073"
         const startX = timeToX(animation.start), endX = timeToX(animation.end)
         context.fillRect(Gutter, Ruler, Math.max(0, startX - Gutter), h - Ruler)
@@ -617,18 +648,27 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         const showing = new Set(graphChannels())
         list.forEach((row, index) => {
             const y = rowY(index)
-            if (y + RowHeight < Ruler || y > h) {return}
-            const middle = y + RowHeight / 2
+            if (y + heightOf(row) < Ruler || y > h) {return}
+            const middle = y + (row.kind === "audio" ? 14 : heightOf(row) / 2)
             if (index === hoverRow) {
                 context.fillStyle = "#1c1c1e"
-                context.fillRect(0, y, Gutter, RowHeight)
+                context.fillRect(0, y, Gutter, heightOf(row))
             }
-            if (row.kind === "picture") {
+            if (row.kind === "layer") {
+                context.fillStyle = theme().ink
+                context.fillText(`${row.index + 1}  ${layerName(row.index)}`.slice(0, 24), 12, middle)
+            } else if (row.kind === "picture") {
                 context.fillStyle = "#8fd6a0"
                 context.fillText(`▶  ${studio.media("plugin")?.name ?? "Picture"}`.slice(0, 24), 12, middle)
             } else if (row.kind === "audio") {
                 context.fillStyle = "#7ab8ff"
                 context.fillText(`♪  ${studio.audio?.name ?? "Music"}`.slice(0, 24), 12, middle)
+                const settings = studio.audioSettings
+                context.fillStyle = theme().faint
+                context.font = "11px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
+                context.fillText(`Fade in ${settings.fadeIn.toFixed(1)} s · out ${settings.fadeOut.toFixed(1)} s`, 12, middle + 18)
+                context.fillText(settings.muted ? "Muted" : settings.loop ? "Loops" : "Plays once", 12, middle + 33)
+                context.font = "12px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
             } else if (row.kind === "summary") {
                 context.fillStyle = theme().ink
                 context.fillText(mode === "dope" ? "Summary" : "All channels", 12, middle)
@@ -655,10 +695,14 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     const drawDope = (list: ReadonlyArray<Row>, h: number) => {
         list.forEach((row, index) => {
             const y = rowY(index)
-            if (y + RowHeight < Ruler || y > h) {return}
+            if (y + heightOf(row) < Ruler || y > h) {return}
             const middle = y + RowHeight / 2
             if (row.kind === "audio") {
                 drawAudioClip(y)
+                return
+            }
+            if (row.kind === "layer") {
+                drawLayerClips(row.index, y)
                 return
             }
             if (row.kind === "picture") {
@@ -716,27 +760,119 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         const x0 = Math.max(Gutter, timeToX(start))
         const x1 = Math.min(width(), Number.isFinite(end) ? timeToX(end) : width())
         if (x1 <= x0) {return}
-        context.fillStyle = settings.muted ? "#2a2a2d" : "#1b2a3d"
-        context.beginPath()
-        context.rect(x0, y + 2, x1 - x0, RowHeight - 4)
-        context.fill()
+        const top = y + 4, height = AudioHeight - 9
+        context.fillStyle = settings.muted ? "#1d1d20" : "#13202f"
+        context.fillRect(x0, top, x1 - x0, height)
+        // the waveform, with its fades shaped into it
         context.fillStyle = settings.muted ? "#5c5c61" : "#7ab8ff"
-        const middle = y + RowHeight / 2
+        const middle = top + height / 2
+        const clipEnd = Number.isFinite(end) ? end : viewEnd
         for (let x = Math.ceil(x0); x < x1; x++) {
-            const peak = track.peakAt(settings, xToTime(x)) * (RowHeight / 2 - 4)
+            const t = xToTime(x)
+            const fade = Math.min(1, settings.fadeIn > 0 ? (t - start) / settings.fadeIn : 1,
+                settings.fadeOut > 0 && Number.isFinite(end) ? (clipEnd - t) / settings.fadeOut : 1)
+            const peak = track.peakAt(settings, t) * (height / 2 - 2) * Math.max(0, fade)
             context.fillRect(x, middle - peak, 1, peak * 2 || 1)
         }
-        // trim handles
+        // fade curves and their handles: drag the squares along the top
+        context.strokeStyle = theme().ink
+        context.lineWidth = 1
+        const fadeInX = timeToX(start + settings.fadeIn), fadeOutX = Number.isFinite(end) ? timeToX(end - settings.fadeOut) : Number.NaN
+        context.beginPath()
+        if (settings.fadeIn > 0) {
+            context.moveTo(timeToX(start), top + height)
+            context.lineTo(fadeInX, top)
+        }
+        if (Number.isFinite(fadeOutX) && settings.fadeOut > 0) {
+            context.moveTo(fadeOutX, top)
+            context.lineTo(timeToX(end), top + height)
+        }
+        context.stroke()
         context.fillStyle = theme().ink
-        if (timeToX(start) >= Gutter) {context.fillRect(timeToX(start), y + 2, 2, RowHeight - 4)}
-        if (Number.isFinite(end) && timeToX(end) <= width()) {context.fillRect(timeToX(end) - 2, y + 2, 2, RowHeight - 4)}
+        if (fadeInX >= Gutter && fadeInX <= width()) {context.fillRect(fadeInX - 4, top - 1, 8, 8)}
+        if (Number.isFinite(fadeOutX) && fadeOutX >= Gutter && fadeOutX <= width()) {context.fillRect(fadeOutX - 4, top - 1, 8, 8)}
+        // trim handles on the clip edges
+        if (timeToX(start) >= Gutter) {context.fillRect(timeToX(start), top, 3, height)}
+        if (Number.isFinite(end) && timeToX(end) <= width()) {context.fillRect(timeToX(end) - 3, top, 3, height)}
         if (settings.loop) {
             const length = track.trimEnd(settings) - Math.min(settings.trimIn, track.duration)
             context.fillStyle = "#ededed66"
             for (let loop = start + length; loop < viewEnd && length > 0.05; loop += length) {
-                context.fillRect(timeToX(loop), y + 4, 1, RowHeight - 8)
+                context.fillRect(timeToX(loop), top + 2, 1, height - 4)
             }
         }
+    }
+
+    // ---------- layers as clips: one bar for every stretch a layer is visible, drag to move, edges to trim
+
+    const LayerParams = ["x", "y", "s", "r", "a", "w", "b"] as const
+    type Clip = { start: number, end: number, label: string }
+    let clipCache: Map<number, Array<Clip>> = new Map()
+    const layerName = (index: number): string => {
+        const {media, state} = studio.overlay(index)
+        const text = state.text?.content.split("\n")[0].trim()
+        return text !== undefined && text !== "" ? `“${text}”` : media?.name ?? `Layer ${index + 1}`
+    }
+    const clipsOf = (index: number): Array<Clip> => {
+        const cached = clipCache.get(index)
+        if (cached !== undefined) {return cached}
+        const {media, state} = studio.overlay(index)
+        const result: Array<Clip> = []
+        if (media === null) {return result}
+        const alpha = overlayKey(index, "a"), reveal = overlayKey(index, "w")
+        const lines = state.text?.content.split("\n") ?? []
+        const labelAt = (time: number) => {
+            if (state.text === null) {return media.name}
+            if (state.reveal === "lines" && lines.length > 1) {
+                const progress = animation.valueAt(reveal, time) ?? studio.params.values[reveal]
+                return lines[Math.min(lines.length - 1, Math.max(0, Math.floor(progress * lines.length - 1e-6)))]
+            }
+            return lines[0]
+        }
+        const step = 1 / animation.fps
+        let start: number | null = null
+        for (let time = 0; time <= animation.duration + 1e-9; time += step) {
+            const visible = state.visible && (animation.valueAt(alpha, time) ?? studio.params.values[alpha]) > 0.001
+            if (visible && start === null) {start = time}
+            if (!visible && start !== null) {
+                result.push({start, end: time, label: labelAt((start + time) / 2)})
+                start = null
+            }
+        }
+        if (start !== null) {result.push({start, end: animation.duration, label: labelAt((start + animation.duration) / 2)})}
+        clipCache.set(index, result)
+        return result
+    }
+    const drawLayerClips = (index: number, y: number) => {
+        const top = y + 4, height = ClipHeight - 8
+        for (const clip of clipsOf(index)) {
+            const x0 = Math.max(Gutter, timeToX(clip.start)), x1 = Math.min(width(), timeToX(clip.end))
+            if (x1 - x0 < 1) {continue}
+            context.fillStyle = "#e6e6e6"
+            context.fillRect(x0, top, x1 - x0, height)
+            context.save()
+            context.beginPath()
+            context.rect(x0 + 6, top, Math.max(0, x1 - x0 - 12), height)
+            context.clip()
+            context.fillStyle = "#121212"
+            context.font = "11px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
+            const length = `${(clip.end - clip.start).toFixed(1)}s`
+            const lengthWidth = context.measureText(length).width
+            const room = x1 - x0 - 12
+            context.fillText(clip.label, x0 + 6, top + height / 2)
+            if (room > lengthWidth + context.measureText(clip.label).width + 12) {
+                context.fillStyle = "#555558"
+                context.fillText(length, x1 - 6 - lengthWidth, top + height / 2)
+            }
+            context.restore()
+        }
+        context.font = "12px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
+    }
+    // a bar starts on the first visible frame, its fade-in key sits one frame before: a frame of slack on both sides
+    const layerKeys = (index: number, from: number, to: number) => {
+        const slack = 1.01 / animation.fps
+        return LayerParams.flatMap(param => animation.keys(overlayKey(index, param)))
+            .filter(key => key.time >= from - slack && key.time <= to + slack)
     }
 
     const drawGraph = () => {
@@ -818,7 +954,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         | { kind: "gutter", row: number, remove: boolean }
         | { kind: "keys", keys: Array<Key> }
         | { kind: "handle", channel: NumberKey, key: Key, side: "left" | "right" }
-        | { kind: "audio", part: "slide" | "in" | "out" }
+        | { kind: "audio", part: "slide" | "in" | "out" | "fadeIn" | "fadeOut" }
+        | { kind: "clip", index: number, clip: Clip, part: "slide" | "in" | "out" }
         | { kind: "empty" }
 
     const hitTest = (x: number, y: number): Hit => {
@@ -832,11 +969,27 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         if (mode === "dope") {
             const row = rows()[rowAt(y)]
             if (row === undefined) {return {kind: "empty"}}
+            if (row.kind === "layer") {
+                for (const clip of clipsOf(row.index)) {
+                    const x0 = timeToX(clip.start), x1 = timeToX(clip.end)
+                    if (x < x0 - 4 || x > x1 + 4) {continue}
+                    const edge = Math.min(6, (x1 - x0) / 3)
+                    return {kind: "clip", index: row.index, clip, part: x < x0 + edge ? "in" : x > x1 - edge ? "out" : "slide"}
+                }
+                return {kind: "empty"}
+            }
             if (row.kind === "audio") {
                 const track = studio.audio
                 if (track === null) {return {kind: "empty"}}
-                const [start, end] = track.clip(studio.audioSettings)
+                const settings = studio.audioSettings
+                const [start, end] = track.clip(settings)
                 const startX = timeToX(start), endX = Number.isFinite(end) ? timeToX(end) : Number.POSITIVE_INFINITY
+                // the fade squares sit along the top of the lane
+                const top = rowY(rows().indexOf(row)) + 4
+                if (y < top + 12) {
+                    if (Math.abs(x - timeToX(start + settings.fadeIn)) < 7) {return {kind: "audio", part: "fadeIn"}}
+                    if (Number.isFinite(end) && Math.abs(x - timeToX(end - settings.fadeOut)) < 7) {return {kind: "audio", part: "fadeOut"}}
+                }
                 if (Math.abs(x - startX) < 6) {return {kind: "audio", part: "in"}}
                 if (Math.abs(x - endX) < 6) {return {kind: "audio", part: "out"}}
                 return x > startX && x < endX ? {kind: "audio", part: "slide"} : {kind: "empty"}
@@ -916,6 +1069,9 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             animation.settle(new Set(drag.originals.keys()))
         } else if (drag?.kind === "box") {
             boxSelect(drag)
+        } else if (drag?.kind === "clip") {
+            if (cancel) {animation.transform(new Map(Array.from(drag.originals, ([id, time]) => [id, {time}])))}
+            animation.settle(new Set(drag.originals.keys()))
         }
         drag = null
         redraw()
@@ -927,7 +1083,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         const top = Math.min(box.y, box.y2), bottom = Math.max(box.y, box.y2)
         if (mode === "dope") {
             rows().forEach((row, index) => {
-                const middle = rowY(index) + RowHeight / 2
+                const middle = rowY(index) + heightOf(row) / 2
                 if (middle < top || middle > bottom) {return}
                 for (const channel of rowChannels(row)) {
                     for (const key of animation.keys(channel)) {
@@ -1088,6 +1244,10 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     // --- events
 
     lifecycle.ownAll(
+        // clip bars are worked out again whenever keys, layers or values change
+        animation.subscribeChanges(() => clipCache = new Map()),
+        studio.subscribeLayers(() => clipCache = new Map()),
+        studio.params.subscribe(() => clipCache = new Map()),
         animation.subscribeChanges(update),
         animation.subscribeTime(() => {
             time.textContent = clock(animation.time)
@@ -1170,7 +1330,17 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                     const track = studio.audio
                     if (track === null) {break}
                     const settings = studio.audioSettings
-                    drag = {kind: "audio", part: hit.part, x: point.x, offset: settings.offset, trimIn: settings.trimIn, trimEnd: track.trimEnd(settings)}
+                    drag = {kind: "audio", part: hit.part, x: point.x, offset: settings.offset, trimIn: settings.trimIn, trimEnd: track.trimEnd(settings),
+                        fadeIn: settings.fadeIn, fadeOut: settings.fadeOut}
+                    break
+                }
+                case "clip": {
+                    // the keys of this stretch move: all of them to slide, the ones of its fade-in or fade-out to trim
+                    const {clip, index, part} = hit
+                    const edge = Math.min(0.75, (clip.end - clip.start) / 2)
+                    const keys = part === "slide" ? layerKeys(index, clip.start, clip.end)
+                        : part === "in" ? layerKeys(index, clip.start, clip.start + edge) : layerKeys(index, clip.end - edge, clip.end)
+                    drag = {kind: "clip", part, x: point.x, originals: new Map(keys.map(key => [key.id, key.time]))}
                     break
                 }
                 case "empty":
@@ -1186,7 +1356,13 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 hoverRow = row
                 redraw()
             }
-            if (drag === null) {return}
+            if (drag === null) {
+                // the pointer shows what a drag would do: move a clip, or trim and fade its edges
+                const hit = hitTest(point.x, point.y)
+                canvas.style.cursor = (hit.kind === "clip" || hit.kind === "audio")
+                    ? (hit.part === "slide" ? "grab" : "ew-resize") : ""
+                return
+            }
             switch (drag.kind) {
                 case "scrub":
                     animation.time = clamp(studio.snapTime(xToTime(point.x), 14 / pixelsPerSecond()), 0, animation.duration)
@@ -1201,9 +1377,22 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                         studio.setAudio({offset: animation.snap(drag.offset + dt)})
                     } else if (drag.part === "in") {
                         studio.setAudio({trimIn: clamp(drag.trimIn + dt, 0, drag.trimEnd - 0.05)})
+                    } else if (drag.part === "fadeIn") {
+                        studio.setAudio({fadeIn: clamp(drag.fadeIn + dt, 0, 30)})
+                    } else if (drag.part === "fadeOut") {
+                        studio.setAudio({fadeOut: clamp(drag.fadeOut - dt, 0, 30)})
                     } else {
                         studio.setAudio({trimOut: clamp(drag.trimEnd + dt, drag.trimIn + 0.05, track.duration)})
                     }
+                    break
+                }
+                case "clip": {
+                    const times = Array.from(drag.originals.values())
+                    if (times.length === 0) {break}
+                    // the whole stretch stays inside the timeline and lands on frames
+                    const low = Math.min(...times), high = Math.max(...times)
+                    const dt = clamp((point.x - drag.x) / pixelsPerSecond(), -low, animation.duration - high)
+                    animation.transform(new Map(Array.from(drag.originals, ([id, time]) => [id, {time: animation.snap(time + dt)}])))
                     break
                 }
                 case "range": {

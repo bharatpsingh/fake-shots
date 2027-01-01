@@ -80,6 +80,9 @@ The original makes still shots. Shotmesh turns them into finished, animated clip
   and the DAW's sound becomes the music track. **Crop to the plugin** opens after every capture and recording
   (and in the Picture panel): drag a box around the plugin window
 - A video or recording shows as a clip on the timeline, under Summary
+- The music has its own lane with its waveform: drag it to slide, its edges to trim, the squares on top to set the fades
+- Every layer and text layer has a row of clips, one bar for each stretch it is visible, with its length.
+  Drag a bar to move it, its edges to trim its fade in or out; the keys move with it, so the dope sheet stays exact
 
 ### Layers and text
 
