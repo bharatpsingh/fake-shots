@@ -1,5 +1,8 @@
 # Shotmesh by GUIMESH
 
+![The Shotmesh welcome screen with workflow categories](docs/screenshots/welcome.jpg)
+<sub>The welcome screen. Pick a workflow, add your screenshot and music, and Shotmesh builds the video.</sub>
+
 Turn any plugin UI into a cinematic product shot: real lens blur, light and camera moves on your interface,
 text and layers on top, animated to music and rendered to video, all in the browser.
 
@@ -19,9 +22,10 @@ His renderer is the heart of it; Shotmesh adds the studio around it. Built with 
 <sub>Flint Limiting Amplifier by Canvas Audio. GUI design: GUIMESH.</sub>
 
 ![Shotmesh with Three features for Monarch](docs/screenshots/monarch.jpg)
-<sub>Monarch Tape Machine by Canvas Audio. GUI design: GUIMESH.</sub>
+<sub>Monarch Tape Machine by Canvas Audio, over a Logic Pro session. GUI design: GUIMESH.</sub>
 
-Plugin names and interfaces belong to their manufacturers and are shown as examples only.
+Plugin names and interfaces belong to their manufacturers, and the Logic Pro screen in the Monarch background
+belongs to Apple. All are shown as examples only.
 
 ## What Shotmesh adds
 
@@ -193,9 +197,9 @@ Every push to `main` deploys to GitHub Pages (`.github/workflows/pages.yml`).
 
 ## Contributors
 
-- **Bharat Singh** ([GUIMESH](https://guimesh.com), [@bharatpsingh](https://github.com/bharatpsingh)): product, design and testing
-- **Claude** ([Anthropic](https://www.anthropic.com)): development
-- **André Michelle** ([@andremichelle](https://github.com/andremichelle)): original Fake Shots renderer
+- **Bharat Singh** ([GUIMESH](https://guimesh.com), [@bharatpsingh](https://github.com/bharatpsingh)): Product, design and testing
+- **Claude** ([Anthropic](https://www.anthropic.com)): Development
+- **André Michelle** ([@andremichelle](https://github.com/andremichelle)): Original Fake Shots renderer
 
 ## License and credits
 
