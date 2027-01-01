@@ -1,6 +1,6 @@
 import {clamp, int, Notifier, Nullable, Observer, Subscription} from "@opendaw/lib-std"
 import {Animation, Preset} from "@/animation"
-import {AudioSettings, AudioTrack, DefaultAudio, sanitizeAudio, toWav} from "@/audio"
+import {AudioSettings, AudioTrack, DefaultAudio, normalizeLoudness, sanitizeAudio, toWav} from "@/audio"
 import {Capture, Recording} from "@/capture"
 import {History} from "@/history"
 import {Looks} from "@/looks"
@@ -745,7 +745,7 @@ export class Studio {
     /** Draws a text layer partly typed on when its Reveal goes by words or letters */
     #typeText(renderer: Renderer, index: number, values: Readonly<Values>): void {
         const {media, state} = this.#overlays[index]
-        if (media === null || state.text === null || (state.reveal !== "words" && state.reveal !== "letters")) {return}
+        if (media === null || state.text === null || (state.reveal !== "words" && state.reveal !== "letters" && state.reveal !== "lines")) {return}
         const slot = this.#textCanvases[index]
         const progress = Math.max(0, Math.min(1, values[overlayKey(index, "w")]))
         if (Math.abs(progress - slot.progress) < 1e-4) {return}
@@ -798,17 +798,30 @@ export class Studio {
     }
 
     /** A line or a few of text as a layer, in the first free slot */
-    async addText(spec: TextSpec): Promise<void> {
+    async addText(spec: TextSpec): Promise<number> {
         const index = this.freeOverlay
         if (index < 0) {
             this.showMessage(`All ${OverlayCount} layers are in use, remove one first.`)
-            return
+            return -1
         }
         this.#overlays[index].state = {...this.#overlays[index].state, text: {...spec}, placement: "screen"}
         await this.#loadOverlay(index, await renderText(spec), Studio.#textName(spec), true)
         this.history.touch()
         this.#saveSettings()
+        return index
     }
+
+    /** A picture from the brand kit or a workflow as a layer; returns its slot, or -1 when all are in use */
+    async addOverlayBlob(blob: Blob, name: string): Promise<number> {
+        const index = this.freeOverlay
+        if (index < 0) {return -1}
+        this.#overlays[index].state = {...this.#overlays[index].state, text: null}
+        await this.#loadOverlay(index, blob, name, true)
+        return index
+    }
+
+    /** The picture from a file, for workflows that need it before they build the shot */
+    async loadPicture(file: File): Promise<void> {await this.loadFile("plugin", file)}
 
     /** Draws the text again after an edit; where it sits and its keys stay */
     async updateText(index: number, change: Partial<TextSpec>): Promise<void> {
@@ -1291,18 +1304,19 @@ export class Studio {
      * Renders the play range frame by frame: an MP4, MOV or WebM video, an animated GIF, or numbered PNGs in one zip.
      * The lens passes of a frame spread over the shutter time, which blurs what moves, like a film camera.
      */
-    async exportVideo(longSide: int, format: VideoFormat, passes: int, shutter: number = 0, bitrate: number = 0, ratio: number = 0): Promise<void> {
+    async exportVideo(longSide: int, format: VideoFormat, passes: int, shutter: number = 0, bitrate: number = 0, ratio: number = 0,
+                      options: Readonly<{ loudness?: boolean, suffix?: string }> = {}): Promise<boolean> {
         const renderer = this.renderer
-        if (renderer === null || !renderer.hasImage || this.#isBusy) {return}
+        if (renderer === null || !renderer.hasImage || this.#isBusy) {return false}
         if (this.#recording !== null) {
             this.showMessage("Stop the recording first, then export.")
-            return
+            return false
         }
         // the zip file must be asked for first, while the click still counts as a user gesture
         let archive: Nullable<FrameArchive> = null
         if (format === "png") {
             archive = await FrameArchive.create(`${this.fileStem}-${Studio.#stamp()}-frames.zip`)
-            if (archive === null) {return}
+            if (archive === null) {return false}
         }
         const {animation} = this
         this.setSpeed(0)
@@ -1323,6 +1337,12 @@ export class Studio {
             const track = this.#audioSettings.muted || format === "gif" ? null : this.#audio
             const sound = track === null ? null
                 : await track.render(this.#audioSettings, start, start + frameCount / fps, 48000, time => this.audioLevel(time))
+            // as loud as social apps play it: -14 LUFS, peaks kept below -1 dB
+            let loudnessNote = ""
+            if (sound !== null && options.loudness === true) {
+                const change = normalizeLoudness(sound, -14, -1)
+                loudnessNote = ` Music set to -14 LUFS (${change >= 0 ? "+" : ""}${change.toFixed(1)} dB).`
+            }
             if (sound !== null && archive !== null) {await archive.add("shotmesh-audio.wav", toWav(sound))}
             let extension: string = format
             let note = side < longSide ? ` GIFs stop at ${GifLongSide} px, larger ones get huge.` : ""
@@ -1341,7 +1361,7 @@ export class Studio {
                 }
                 if (config === null) {
                     this.showMessage("This browser cannot encode video at this size. Try a smaller size, Chrome or Edge, or the PNG zip.")
-                    return
+                    return false
                 }
                 const audioConfig: Nullable<AudioTrackConfig> = sound === null ? null
                     : container === "webm" ? await Studio.#opusConfig() : await Studio.#audioConfig()
@@ -1417,9 +1437,9 @@ export class Studio {
                 this.showMessage("Export cancelled.")
                 await writer?.cancel()
                 await archive?.cancel()
-                return
+                return false
             }
-            const fileName = `${this.fileStem}-${Studio.#stamp()}.${extension}`
+            const fileName = `${this.fileStem}${options.suffix ?? ""}-${Studio.#stamp()}.${extension}`
             if (encoder !== null && writer !== null) {
                 this.showMessage("Finishing the video")
                 await encoder.flush()
@@ -1433,12 +1453,14 @@ export class Studio {
                 const blob = await archive.finish()
                 if (blob !== null) {Studio.download(blob, archive.name)}
             }
-            this.showMessage(`Exported ${frameCount} frames in ${Studio.#clock(Math.round((performance.now() - started) / 1000))}.${note}`)
+            this.showMessage(`Exported ${frameCount} frames in ${Studio.#clock(Math.round((performance.now() - started) / 1000))}.${note}${loudnessNote}`)
+            return true
         } catch (reason) {
             console.warn(reason)
             await writer?.cancel()
             await archive?.cancel()
             this.showMessage(`The export failed${reason instanceof Error ? `: ${reason.message}` : "."}`)
+            return false
         } finally {
             if (encoder !== null && encoder.state !== "closed") {encoder.close()}
             this.#isExporting = false
@@ -1450,6 +1472,57 @@ export class Studio {
             this.#apply(restoreTime)
             this.#layout.notify(this.#ratio)
         }
+    }
+
+    /**
+     * Renders the same project in several frames one after another, each file named after its frame.
+     * Flat layers keep their size against the short side and stay inside the safe area, so text set for
+     * a wide frame still fits a tall one.
+     */
+    async exportFormats(formats: ReadonlyArray<Readonly<{ ratio: number, longSide: int, suffix: string }>>, format: VideoFormat,
+                        passes: int, shutter: number, bitrate: number, loudness: boolean): Promise<void> {
+        const values = {...this.params.values}
+        const keys = this.animation.toJSON()
+        const ratio = this.#ratio
+        const from = ratio > 0 ? ratio : 16 / 9
+        let done = 0
+        try {
+            for (let index = 0; index < formats.length; index++) {
+                const entry = formats[index]
+                this.#reframe(values, from, entry.ratio)
+                this.showMessage(`Rendering ${entry.suffix.replace(/^-/, "")} (${index + 1} of ${formats.length})`)
+                const ok = await this.exportVideo(entry.longSide, format, passes, shutter, bitrate, entry.ratio, {loudness, suffix: entry.suffix})
+                this.params.update(values)
+                this.animation.load(keys)
+                if (!ok) {break}
+                done++
+            }
+        } finally {
+            this.params.update(values)
+            this.animation.load(keys)
+            this.ratio = ratio
+        }
+        if (done === formats.length) {this.showMessage(`Rendered ${done} formats.`)}
+    }
+
+    #reframe(values: Readonly<Values>, from: number, to: number): void {
+        const factor = Math.max(from, 1) / Math.max(to, 1)
+        const update: Partial<Values> = {}
+        const changes = new Map<number, { value: number }>()
+        this.#overlays.forEach(({media, state}, index) => {
+            if (media === null || state.placement !== "screen") {return}
+            const size = overlayKey(index, "s"), x = overlayKey(index, "x"), y = overlayKey(index, "y")
+            const fit = (value: number) => Math.min(0.88, value * factor)
+            const inside = (value: number) => Math.max(0.08, Math.min(0.92, value))
+            update[size] = fit(values[size])
+            update[x] = inside(values[x])
+            update[y] = inside(values[y])
+            for (const key of this.animation.keys(size)) {changes.set(key.id, {value: fit(key.value)})}
+            for (const key of this.animation.keys(x)) {changes.set(key.id, {value: inside(key.value)})}
+            for (const key of this.animation.keys(y)) {changes.set(key.id, {value: inside(key.value)})}
+        })
+        this.params.update(update)
+        if (changes.size > 0) {this.animation.transform(changes)}
     }
 
     static download(blob: Blob, name: string): void {

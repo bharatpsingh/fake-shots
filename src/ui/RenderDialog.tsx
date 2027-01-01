@@ -29,14 +29,19 @@ const Storage = "guimeshRender"
 
 type Settings = {
     target: string, format: VideoFormat, passes: number, shutter: number,
-    width: number, height: number, bitrate: number
+    width: number, height: number, bitrate: number, every: boolean, loudness: boolean
 }
+
+/** "Every format": the three frames social video needs, from one project */
+const EveryFormat: ReadonlyArray<Readonly<{ ratio: number, longSide: number, suffix: string }>> = [
+    {ratio: 9 / 16, longSide: 1920, suffix: "-9x16"}, {ratio: 1, longSide: 1080, suffix: "-1x1"}, {ratio: 16 / 9, longSide: 1920, suffix: "-16x9"}
+]
 
 const even = (value: number) => Math.max(16, Math.min(7680, Math.round(value / 2) * 2))
 
 /** The render dialog: destination or any custom size, format, frame rate, samples, shutter and bitrate, with live progress. */
 export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studio }) => {
-    let settings: Settings = {target: "youtube", format: "mp4", passes: 24, shutter: 180, width: 1920, height: 1080, bitrate: 0}
+    let settings: Settings = {target: "youtube", format: "mp4", passes: 24, shutter: 180, width: 1920, height: 1080, bitrate: 0, every: false, loudness: false}
     try {settings = {...settings, ...JSON.parse(localStorage.getItem(Storage) ?? "{}")}} catch (_) {/* optional */}
     const save = () => {
         try {localStorage.setItem(Storage, JSON.stringify(settings))} catch (_) {/* optional */}
@@ -148,11 +153,25 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
             studio.savePng(frame()[1], frame()[0])
         }}>Save still PNG</button>
     )
+    const toggle = (label: string, read: () => boolean, write: (value: boolean) => void) => {
+        const input: HTMLInputElement = <input type="checkbox" onchange={() => {
+            write(input.checked)
+            save()
+        }}/>
+        return {element: <label className="render-check">{input}<span>{label}</span></label> as HTMLElement, update: () => input.checked = read()}
+    }
+    const every = toggle("Every format: 9:16, 1:1 and 16:9 in one go", () => settings.every, value => settings.every = value)
+    const loud = toggle("Music at -14 LUFS for Instagram, YouTube and TikTok", () => settings.loudness, value => settings.loudness = value)
     const render: HTMLButtonElement = (
         <button className="cta" onclick={() => {
             if (studio.isExporting) {return studio.cancelExport()}
+            if (settings.every && settings.format !== "png" && settings.format !== "gif") {
+                studio.exportFormats(EveryFormat, settings.format, settings.passes, settings.shutter, settings.bitrate * 1e6, settings.loudness)
+                return
+            }
             applyFrame()
-            studio.exportVideo(frame()[1], settings.format, settings.passes, settings.shutter, settings.bitrate * 1e6, frame()[0])
+            studio.exportVideo(frame()[1], settings.format, settings.passes, settings.shutter, settings.bitrate * 1e6, frame()[0],
+                {loudness: settings.loudness})
         }}>
             <Icon name="render" size={16}/><span>Render video</span>
         </button>
@@ -176,6 +195,7 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
                 <div className="option"><span>Quality</span><div className="option-row">{quality.element}{samples.element}</div></div>
                 <div className="option"><span>Motion blur</span><div className="option-row">{shutter.element}{angle.element}</div></div>
                 <div className="option"><span>Video</span><div className="option-row">{fps}{bitrate.element}</div></div>
+                <div className="option"><span>Deliver</span><div className="option-col">{every.element}{loud.element}</div></div>
                 <div className="option"><span>File name</span><div className="option-row">{name}<em className="ext"/></div></div>
             </div>
             {summary}
@@ -201,7 +221,9 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
             }
         })
         custom.hidden = entry.id !== "custom"
-        ;[format, quality, shutter, width, height, samples, angle, bitrate].forEach(control => control.update())
+        ;[format, quality, shutter, width, height, samples, angle, bitrate, every, loud].forEach(control => control.update())
+        const batch = settings.every && settings.format !== "png" && settings.format !== "gif"
+        targetCards.forEach(({card}) => card.classList.toggle("muted", batch))
         fps.value = String(studio.animation.fps)
         if (document.activeElement !== name) {name.value = studio.projectName}
         dialog.querySelector(".ext")!.textContent = settings.format === "png" ? "-frames.zip" : `.${settings.format}`
@@ -216,11 +238,12 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
         const audio = studio.audio !== null && !studio.audioSettings.muted
         const rate = settings.bitrate > 0 ? `${settings.bitrate} Mbit/s` : "auto bitrate"
         summary.replaceChildren(
-            ...[`${w} × ${h}`, `${frames} frames`, `${seconds.toFixed(2)} s at ${animation.fps} fps`, `${settings.passes} samples`,
+            ...[batch ? "3 files: 1080 × 1920, 1080 × 1080, 1920 × 1080" : `${w} × ${h}`, `${frames} frames`, `${seconds.toFixed(2)} s at ${animation.fps} fps`, `${settings.passes} samples`,
                 settings.format === "png" ? `PNG zip${audio ? " + WAV" : ""}`
                     : settings.format === "gif" ? "GIF, no sound"
                         : settings.format === "webm" ? `VP9${audio ? " + Opus" : ""}, ${rate}` : `H.264${audio ? " + AAC" : ""}, ${rate}`,
-                settings.shutter > 0 ? `${settings.shutter}° shutter` : "No motion blur"]
+                settings.shutter > 0 ? `${settings.shutter}° shutter` : "No motion blur",
+                ...(settings.loudness && audio && settings.format !== "gif" ? ["-14 LUFS, peaks under -1 dB"] : [])]
                 .map(text => <span>{text}</span>))
         render.querySelector("span")!.textContent = studio.isExporting ? "Cancel render" : settings.format === "png" ? "Render frames" : settings.format === "gif" ? "Render GIF" : "Render video"
         render.classList.toggle("cancel", studio.isExporting)

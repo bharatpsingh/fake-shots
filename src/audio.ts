@@ -289,3 +289,67 @@ export const toWav = (buffer: AudioBuffer): Blob => {
     }
     return new Blob([bytes.buffer], {type: "audio/wav"})
 }
+
+/**
+ * Integrated loudness in LUFS (ITU-R BS.1770: K-weighting, 400 ms blocks, absolute and relative gates).
+ * The filter coefficients are the standard ones for 48 kHz, the rate Shotmesh renders music at.
+ */
+export const measureLoudness = (buffer: AudioBuffer): number => {
+    const rate = buffer.sampleRate
+    const block = Math.round(rate * 0.4), hop = Math.round(rate * 0.1)
+    const channels = Array.from({length: buffer.numberOfChannels}, (_, index) => {
+        const input = buffer.getChannelData(index)
+        const output = new Float32Array(input.length)
+        // high shelf, then the high-pass of the K curve
+        const stages: ReadonlyArray<readonly [number, number, number, number, number]> = [
+            [1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585],
+            [1, -2, 1, -1.99004745483398, 0.99007225036621]
+        ]
+        output.set(input)
+        for (const [b0, b1, b2, a1, a2] of stages) {
+            let x1 = 0, x2 = 0, y1 = 0, y2 = 0
+            for (let i = 0; i < output.length; i++) {
+                const x = output[i]
+                const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+                x2 = x1; x1 = x; y2 = y1; y1 = y
+                output[i] = y
+            }
+        }
+        return output
+    })
+    const powers: Array<number> = []
+    for (let start = 0; start + block <= buffer.length; start += hop) {
+        let sum = 0
+        for (const data of channels) {
+            let channelSum = 0
+            for (let i = start; i < start + block; i++) {channelSum += data[i] * data[i]}
+            sum += channelSum / block
+        }
+        powers.push(sum)
+    }
+    const lufs = (power: number) => -0.691 + 10 * Math.log10(Math.max(power, 1e-12))
+    const absolute = powers.filter(power => lufs(power) > -70)
+    if (absolute.length === 0) {return -70}
+    const mean = absolute.reduce((a, b) => a + b, 0) / absolute.length
+    const relative = absolute.filter(power => lufs(power) > lufs(mean) - 10)
+    return lufs(relative.reduce((a, b) => a + b, 0) / Math.max(1, relative.length))
+}
+
+/** Brings the music to a loudness target, never letting a sample peak above the ceiling (dBFS) */
+export const normalizeLoudness = (buffer: AudioBuffer, target: number = -14, ceiling: number = -1): number => {
+    const loudness = measureLoudness(buffer)
+    if (loudness <= -70) {return 0}
+    let gain = 10 ** ((target - loudness) / 20)
+    let peak = 0
+    for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+        const data = buffer.getChannelData(channel)
+        for (let i = 0; i < data.length; i++) {peak = Math.max(peak, Math.abs(data[i]))}
+    }
+    const limit = 10 ** (ceiling / 20)
+    if (peak * gain > limit) {gain = limit / peak}
+    for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+        const data = buffer.getChannelData(channel)
+        for (let i = 0; i < data.length; i++) {data[i] *= gain}
+    }
+    return 20 * Math.log10(gain)
+}

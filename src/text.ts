@@ -52,7 +52,7 @@ export const sanitizeText = (input: unknown): TextSpec | null => {
 const Size = 180
 
 /** How the text animates in when a text layer's Reveal is set to words or letters */
-export type TextUnits = "words" | "letters"
+export type TextUnits = "words" | "letters" | "lines"
 
 type Layout = Readonly<{ font: string, lines: ReadonlyArray<string>, widths: ReadonlyArray<number>, width: number, height: number, pad: number, lineHeight: number }>
 
@@ -77,6 +77,22 @@ const layout = (spec: Readonly<TextSpec>): Layout => {
  */
 export const drawText = (canvas: HTMLCanvasElement, spec: Readonly<TextSpec>, progress: number = 1, units: TextUnits = "words"): void => {
     const box = layout(spec)
+    // one line at a time, centred: Reveal steps through the lines, like preset names in a tour
+    if (units === "lines") {
+        const index = Math.min(box.lines.length - 1, Math.max(0, Math.floor(progress * box.lines.length - 1e-6)))
+        const single = layout({...spec, content: box.lines[index]})
+        const tallest = layout({...spec, content: box.lines.reduce((a, b) => a.length >= b.length ? a : b)})
+        if (canvas.width !== tallest.width || canvas.height !== single.height) {
+            canvas.width = tallest.width
+            canvas.height = single.height
+        }
+        const one = canvas.getContext("2d")!
+        one.clearRect(0, 0, canvas.width, canvas.height)
+        const inner = document.createElement("canvas")
+        drawText(inner, {...spec, content: box.lines[index]}, 1, "words")
+        one.drawImage(inner, (canvas.width - inner.width) / 2, 0)
+        return
+    }
     if (canvas.width !== box.width || canvas.height !== box.height) {
         canvas.width = box.width
         canvas.height = box.height

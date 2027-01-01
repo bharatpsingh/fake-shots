@@ -11,6 +11,7 @@ import {Modulator, ModulatorCount, ModulatorTargets} from "@/modulate"
 import {Slot} from "@/renderer"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
+import {BrandSection} from "@/ui/BrandSection"
 import {Pad, Slider} from "@/ui/Slider"
 import {Locks} from "@/locks"
 import {DeviceFrame, DeviceFrames} from "@/device"
@@ -371,6 +372,7 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
                 <option value="left">Reveal from left</option><option value="right">Reveal from right</option>
                 <option value="top">Reveal from top</option><option value="bottom">Reveal from bottom</option>
                 <option value="words">Type on by words</option><option value="letters">Type on by letters</option>
+                <option value="lines">One line at a time</option>
             </select>
         )
         const animate: HTMLSelectElement = (
@@ -414,7 +416,7 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             reveal.value = state.reveal
             // typing on by words or letters only makes sense for text
             for (const option of Array.from(reveal.options)) {
-                if (option.value === "words" || option.value === "letters") {option.hidden = state.text === null}
+                if (option.value === "words" || option.value === "letters" || option.value === "lines") {option.hidden = state.text === null}
             }
             const text = state.text
             textEditor.hidden = text === null
@@ -482,7 +484,8 @@ const Panels: ReadonlyArray<Panel> = [
     {name: "Effects", icon: "effects", group: "Grade", about: "Screen pixels, halation, distortion, sharpening", channels: groupKeys("Effects")},
     {name: "Finish", icon: "finish", group: "Grade", about: "Exposure, bloom, vignette and grain", channels: groupKeys("Finish")},
     {name: "Motion", icon: "spark", group: "Shot", about: "Speed ramps, wiggles and settings that follow the music", channels: ["tspeed"]},
-    {name: "Audio", icon: "audio", group: "Sound", about: "Music that plays with the timeline and goes into the video", channels: ["vol"]}
+    {name: "Audio", icon: "audio", group: "Sound", about: "Music that plays with the timeline and goes into the video", channels: ["vol"]},
+    {name: "Brand", icon: "brand", group: "Brand", about: "Your logo, colours, font and store link, used by every workflow", channels: []}
 ]
 const PanelStorage = "guimeshPanel"
 
@@ -656,7 +659,8 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
         ),
         Layers: <LayersSection lifecycle={lifecycle} studio={studio}/>,
         Motion: <MotionSection lifecycle={lifecycle} studio={studio}/>,
-        Audio: <AudioSection lifecycle={lifecycle} studio={studio}/>
+        Audio: <AudioSection lifecycle={lifecycle} studio={studio}/>,
+        Brand: <BrandSection lifecycle={lifecycle} studio={studio}/>
     }
     for (const name of ["Background", "Camera", "Lens", "Light", "Color", "Effects", "Finish"]) {
         bodies[name] = <section>{groupBody(name)}</section>

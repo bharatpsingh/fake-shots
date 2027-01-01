@@ -51,6 +51,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     let normalize = true
     let viewStart = 0
     let viewEnd = animation.duration
+    // a new length (typed, fitted to music or set by a workflow) shows the whole timeline again
+    let shownDuration = animation.duration
     let scroll = 0
     let drag: Nullable<Drag> = null
     let mouse = {x: 0, y: 0}
@@ -978,6 +980,11 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         time.textContent = clock(animation.time)
         time.dataset.total = clock(animation.duration)
         if (document.activeElement !== duration) {duration.value = String(animation.duration)}
+        if (shownDuration !== animation.duration) {
+            shownDuration = animation.duration
+            viewStart = 0
+            viewEnd = animation.duration
+        }
         fps.value = String(animation.fps)
         loop.classList.toggle("on", studio.loop)
 

@@ -7,8 +7,8 @@ export type Slot = "plugin" | "background"
 export type Placement = "surface" | "screen"
 
 type Overlay = { texture: WebGLTexture, aspect: number, placement: Placement, visible: boolean, loaded: boolean, reveal: RevealDirection }
-export type RevealDirection = "left" | "right" | "top" | "bottom" | "words" | "letters"
-export const RevealDirections: ReadonlyArray<RevealDirection> = ["left", "right", "top", "bottom", "words", "letters"]
+export type RevealDirection = "left" | "right" | "top" | "bottom" | "words" | "letters" | "lines"
+export const RevealDirections: ReadonlyArray<RevealDirection> = ["left", "right", "top", "bottom", "words", "letters", "lines"]
 import fullscreenSource from "@/shaders/fullscreen.vert?raw"
 import sceneSource from "@/shaders/scene.frag?raw"
 import brightSource from "@/shaders/bright.frag?raw"
@@ -304,7 +304,7 @@ export class Renderer {
                 Math.max(1e-3, values[overlayKey(index, "s")]), values[overlayKey(index, "r")] * Math.PI / 180], index * 4)
             modes.set([overlay.aspect, active ? Math.max(0, Math.min(1, values[overlayKey(index, "a")])) : 0,
                 // words and letters are drawn into the text itself, the wipe stays open
-                overlay.reveal === "words" || overlay.reveal === "letters" ? 1 : Math.max(0, Math.min(1, values[overlayKey(index, "w")])),
+                overlay.reveal === "words" || overlay.reveal === "letters" || overlay.reveal === "lines" ? 1 : Math.max(0, Math.min(1, values[overlayKey(index, "w")])),
                 RevealDirections.indexOf(overlay.reveal)], index * 4)
         })
         gl.uniform4fv(uniforms["oXf[0]"] ?? uniforms.oXf, transforms)

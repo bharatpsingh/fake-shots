@@ -4,6 +4,7 @@ import {Animation} from "@/animation"
 import {Defaults, hueColor, isOverlayKey, sanitize, shaken, SliderGroups} from "@/params"
 import {modulate, sanitizeModulators} from "@/modulate"
 import {DefaultText, sanitizeText} from "@/text"
+import {measureLoudness, normalizeLoudness} from "@/audio"
 
 const near = (actual: number, expected: number, tolerance = 1e-6) =>
     assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not ${expected}`)
@@ -110,4 +111,25 @@ test("light colours come from the colour wheel", () => {
     assert.deepEqual(hueColor(0), [1, 0, 0])
     assert.deepEqual(hueColor(120), [0, 1, 0])
     assert.deepEqual(hueColor(240), [0, 0, 1])
+})
+
+/** A mono buffer that looks enough like an AudioBuffer for the loudness maths */
+const sineBuffer = (amplitude: number, seconds: number, rate = 48000) => {
+    const data = new Float32Array(Math.round(seconds * rate))
+    for (let i = 0; i < data.length; i++) {data[i] = amplitude * Math.sin(2 * Math.PI * 1000 * i / rate)}
+    return {sampleRate: rate, numberOfChannels: 1, length: data.length, getChannelData: () => data} as unknown as AudioBuffer
+}
+
+test("a 1 kHz tone at -20 dBFS measures -23 LUFS", () => {
+    near(measureLoudness(sineBuffer(0.1, 3)), -23, 0.3)
+})
+
+test("normalising lands on -14 LUFS and keeps peaks under the ceiling", () => {
+    const buffer = sineBuffer(0.1, 3)
+    normalizeLoudness(buffer, -14, -1)
+    near(measureLoudness(buffer), -14, 0.3)
+    const loud = sineBuffer(0.95, 3)
+    normalizeLoudness(loud, -6, -1)
+    const peak = loud.getChannelData(0).reduce((max, value) => Math.max(max, Math.abs(value)), 0)
+    assert.ok(peak <= 10 ** (-1 / 20) + 1e-6, `peak ${peak}`)
 })

@@ -29,9 +29,27 @@ The original makes still shots. Shotmesh turns them into finished, animated clip
 - **Audio** – a music clip you slide and trim, beat detection with snapping, keyed volume, fades and a level meter
 - **Render** – MP4 or MOV (H.264 with AAC), WebM, animated GIF, or a PNG sequence with the music in one zip;
   destinations for Reels, Instagram, YouTube and more, or any custom size, samples, motion blur, frame rate and bitrate
+- **Workflows** – the welcome asks what you are making: a launch trailer, a beat-cut teaser, a feature spotlight,
+  a preset tour, a sale or an out-now end card. A few answers build the whole video on the bars of your song
+- **Brand kit** – your logo, colours, font and store link, saved once and used on every end card
+- **Delivery** – every format (9:16, 1:1 and 16:9) in one render, and music at −14 LUFS for social apps
 - **Your files stay** – pictures, videos, music and settings come back after a reload
 
 ## Use
+
+### Workflows
+
+- The welcome shows **What are you making?** Pick a workflow, give it your screenshot, a song and a few lines
+  (name, tagline, features, preset names, price, store link) and choose the frame. **Build video** makes the project:
+  camera cuts on the bars of the song (a 120 bpm grid without one), a flash on downbeats, text that fades and types on,
+  and an end card with your brand kit. It is all ordinary keys and layers, change anything afterwards
+- **Preset tour** crossfades your preset screenshots on the device while one text layer steps through the names
+  (the **One line at a time** reveal, also in the Layers panel)
+- **Blank shot**, opening a picture, recording a window and saved projects are still on the welcome;
+  **New video from a workflow…** in the command palette brings it back
+- The **Brand** panel keeps your logo, company, store link, font and colours in this browser
+
+### Studio
 
 - The **panel rail** beside the inspector switches it, grouped the way a shot is made:
   Media (Picture, Background, Layers), Shot (Camera, Lens, Light), Grade (Color, Effects, Finish), Motion and Sound (Audio).
@@ -110,6 +128,10 @@ Every number is its own channel, like in Blender: animate as many as you like, e
 - **GIF** plays inline on Discord, forums and KVR; it has no sound and stops at 960 px
 - **PNG zip** holds numbered frames and the music as a WAV, for editors
 - **Save still PNG** renders one frame at full quality
+- **Every format** renders 1080 × 1920, 1080 × 1080 and 1920 × 1080 one after another, named -9x16, -1x1 and -16x9.
+  Flat layers keep their size against the short side and stay inside the safe area
+- **Music at −14 LUFS** measures the song (ITU-R BS.1770, gated) and sets it to the loudness Instagram,
+  YouTube and TikTok play at, with peaks kept under −1 dB
 
 ### Projects and looks
 
