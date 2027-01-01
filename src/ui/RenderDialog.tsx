@@ -6,6 +6,7 @@ import {GifLongSide} from "@/gif"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
 import {PageFrame} from "@/ui/frame"
+import {setOn} from "@/ui/state"
 
 /** Where the clip is going, with the frame and size that place wants. The custom one takes any width and height. */
 type Target = Readonly<{ id: string, name: string, detail: string, ratio: number, longSide: number }>
@@ -119,7 +120,7 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
         })
         return {
             element: <div className="segmented wide">{buttons.map(({button}) => button)}</div> as HTMLElement,
-            update: () => buttons.forEach(({button, value}) => button.classList.toggle("on", value === get()))
+            update: () => buttons.forEach(({button, value}) => setOn(button, value === get()))
         }
     }
     const format = segmented<VideoFormat>([
@@ -214,7 +215,7 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
     const update = () => {
         const entry = target()
         targetCards.forEach(({entry: card, card: element, detail}) => {
-            element.classList.toggle("on", card.id === entry.id)
+            setOn(element, card.id === entry.id)
             if (card.id === "page") {
                 const [w, h] = PageFrame.output(pageRatio())
                 detail.textContent = `${w} × ${h} · ${PageFrame.get().scale}×`

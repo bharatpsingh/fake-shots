@@ -41,6 +41,9 @@ const KeyButton = ({lifecycle, studio, channels, label}: {
             target.classList.toggle("keyed", keyed)
             target.classList.toggle("changed", changed)
         }
+        // the state in words as well as in colour
+        const state = `${keyed ? ", keyed here" : animated ? ", animated" : ""}${changed ? ", changed, not keyed" : ""}`
+        button.setAttribute("aria-label", `Key ${label}${state}`)
     }
     lifecycle.ownAll(
         animation.subscribeChanges(update),
@@ -77,6 +80,10 @@ export const Slider = ({lifecycle, studio, def: {key, label, min, max, step}}: C
     // click the number to type an exact value, Enter sets it, Esc cancels
     output.tabIndex = 0
     output.title = "Click to type a value"
+    // a button to type the value, not a live region: the slider itself already says its value
+    output.setAttribute("role", "button")
+    output.setAttribute("aria-live", "off")
+    output.setAttribute("aria-label", `Type a value for ${label}`)
     const edit = () => {
         const field: HTMLInputElement = <input type="number" className="exact" step="any" value={String(params.values[key])}/>
         const finish = (commit: boolean) => {
@@ -148,7 +155,7 @@ export const Pad = ({lifecycle, studio, label, xKey, yKey}: {
     const [x0, x1] = range(xKey), [y0, y1] = range(yKey)
     const dot: HTMLElement = <span className="pad-dot"/>
     const readout: HTMLElement = <span className="pad-readout"/>
-    const area: HTMLElement = <div className="pad-area" tabIndex={0} aria-label={label}>{dot}</div>
+    const area: HTMLElement = <div className="pad-area" tabIndex={0} role="slider" aria-label={label} aria-roledescription="2D pad">{dot}</div>
     const setFrom = (event: PointerEvent) => {
         const box = area.getBoundingClientRect()
         let u = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width))
@@ -187,12 +194,14 @@ export const Pad = ({lifecycle, studio, label, xKey, yKey}: {
         dot.style.left = `${Math.max(0, Math.min(1, u)) * 100}%`
         dot.style.top = `${Math.max(0, Math.min(1, v)) * 100}%`
         readout.textContent = `${values[xKey].toFixed(2)}, ${values[yKey].toFixed(2)}`
+        area.setAttribute("aria-valuetext", readout.textContent)
     }))
     return (
         <div className="pad">
             <div className="pad-head">
+                <span className="pad-label">{label}</span>
                 <KeyButton lifecycle={lifecycle} studio={studio} channels={[xKey, yKey]} label={label}/>
-                <span className="pad-label">{label}</span>{readout}
+                {readout}
             </div>
             {area}
         </div>

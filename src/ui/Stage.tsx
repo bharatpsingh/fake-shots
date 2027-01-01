@@ -7,6 +7,7 @@ import {Studio} from "@/studio"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
 import {PageFrame} from "@/ui/frame"
+import {setOn} from "@/ui/state"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio, onToggleFocus: () => void, onRender: () => void }
 
@@ -99,7 +100,7 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
     const customSize: HTMLElement = (
         <div className="custom-frame">
             {widthField}<span className="times">×</span>{heightField}
-            <button className="chip-button icon-chip" title="Swap width and height" onclick={() => {
+            <button className="chip-button icon-chip" aria-label="Swap width and height" title="Swap width and height" onclick={() => {
                 custom = {width: custom.height, height: custom.width}
                 widthField.value = String(custom.width)
                 heightField.value = String(custom.height)
@@ -110,14 +111,14 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
     let guideMode: Guides = "off"
     try {guideMode = (localStorage.getItem(GuideStorage) as Guides) ?? "off"} catch (_) {/* optional */}
     const guideButton: HTMLButtonElement = (
-        <button className="chip-button icon-chip" title="Guides: thirds, then safe areas for social apps" onclick={() => {
+        <button className="chip-button icon-chip" aria-label="Guides" title="Guides: thirds, then safe areas for social apps" onclick={() => {
             guideMode = guideMode === "off" ? "thirds" : guideMode === "thirds" ? "safe" : "off"
             try {localStorage.setItem(GuideStorage, guideMode)} catch (_) {/* optional */}
             updateGuides()
         }}><Icon name="guides" size={16}/><span className="guide-label"/></button>
     )
     const focusButton: HTMLButtonElement = (
-        <button className="chip-button icon-chip" title="Hide the interface, only the picture (F)" onclick={onToggleFocus}>
+        <button className="chip-button icon-chip" aria-label="Hide the interface" title="Hide the interface, only the picture (F)" onclick={onToggleFocus}>
             <Icon name="hide" size={16}/>
         </button>
     )
@@ -207,7 +208,7 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
     )
     const updateGuides = () => {
         guides.className = `guides ${guideMode}`
-        guideButton.classList.toggle("on", guideMode !== "off")
+        setOn(guideButton, guideMode !== "off")
         guideButton.querySelector(".guide-label")!.textContent = guideMode === "off" ? "" : guideMode === "thirds" ? "Thirds" : "Safe"
     }
     const placeGuides = () => {
@@ -221,16 +222,16 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
         const frame = PageFrame.get()
         customMode = frame.custom
         custom = {width: frame.width, height: frame.height}
-        scaleButtons.forEach(({button, scale}) => button.classList.toggle("on", scale === frame.scale))
+        scaleButtons.forEach(({button, scale}) => setOn(button, scale === frame.scale))
         if (customMode) {
             widthField.value = String(custom.width)
             heightField.value = String(custom.height)
         }
         const preset = customMode ? undefined : ratioButtons.find(({value}) => Math.abs(value - studio.ratio) < 1e-6)
-        ratioButtons.forEach(({button}) => button.classList.toggle("on", button === preset?.button))
+        ratioButtons.forEach(({button}) => setOn(button, button === preset?.button))
         // a frame no chip has is the custom one
         const isCustom = preset === undefined
-        customButton.classList.toggle("on", isCustom)
+        setOn(customButton, isCustom)
         customSize.hidden = !isCustom
     }
     updateGuides()

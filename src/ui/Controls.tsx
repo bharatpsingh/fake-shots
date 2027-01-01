@@ -15,6 +15,7 @@ import {BrandSection} from "@/ui/BrandSection"
 import {Pad, Slider} from "@/ui/Slider"
 import {Locks} from "@/locks"
 import {DeviceFrame, DeviceFrames} from "@/device"
+import {setOn} from "@/ui/state"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio }
 
@@ -215,7 +216,9 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
     )
     const adders: HTMLElement = <div className="row adders">{addLabel}{addText}</div>
     const cards = Array.from({length: OverlayCount}, (_, index) => {
-        const name: HTMLElement = <span className="layer-name"/>
+        // the name opens and closes the layer's settings, by pointer or keyboard
+        const name: HTMLButtonElement = <button className="layer-name" aria-expanded="false"
+                                                onclick={() => studio.selectOverlay(studio.selectedOverlay === index ? -1 : index)}/>
         const placement: HTMLSelectElement = (
             <select aria-label={`Placement of layer ${index + 1}`} onchange={() => studio.setOverlayState(index, {placement: placement.value as Placement})}>
                 <option value="surface">On picture</option>
@@ -227,7 +230,7 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
                     onclick={() => studio.setOverlayState(index, {visible: !studio.overlay(index).state.visible})}>Hide</button>
         )
         const remove: HTMLButtonElement = (
-            <button className="quiet" title="Remove this layer" onclick={() => studio.removeOverlay(index)}>×</button>
+            <button className="quiet" title="Remove this layer" aria-label={`Remove layer ${index + 1}`} onclick={() => studio.removeOverlay(index)}>×</button>
         )
         const replace: HTMLInputElement = (
             <input type="file" accept={MediaTypes} onchange={async () => {
@@ -412,6 +415,7 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             const selected = studio.selectedOverlay === index
             card.classList.toggle("selected", selected)
             body.hidden = !selected
+            name.setAttribute("aria-expanded", String(selected))
             timing.hidden = !media.isAnimated
             reveal.value = state.reveal
             // typing on by words or letters only makes sense for text
@@ -533,7 +537,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
         const seconds = studio.recordingSeconds
         record.textContent = studio.isRecording
             ? `Stop  ${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}` : "Record"
-        record.classList.toggle("on", studio.isRecording)
+        setOn(record, studio.isRecording)
     }
 
     // --- looks
@@ -777,7 +781,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
         randomise.hidden = panel.channels.length === 0 || ["Layers", "Motion", "Audio"].includes(panel.name)
         about.textContent = panel.about
         railButtons.forEach(({panel: entry, button}) => {
-            button.classList.toggle("on", entry.name === panel.name)
+            setOn(button, entry.name === panel.name)
             button.setAttribute("aria-current", String(entry.name === panel.name))
         })
         updateCounts()

@@ -6,6 +6,7 @@ import {ChannelGroups, channelLabel, NumberKey} from "@/params"
 import {Motion, Motions, Studio, Transitions} from "@/studio"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
+import {setOn} from "@/ui/state"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio }
 
@@ -31,8 +32,10 @@ type Original = { channel: NumberKey, time: number, value: number }
 const Gutter = 176
 const Ruler = 26
 const RowHeight = 22
-const Palette = ["#ff7a6b", "#8ef0b5", "#7ab8ff", "#f5c542", "#d58cff", "#5fe0e0", "#ffa94d", "#b7e36b"]
-const Selected = "#f5c542"
+// curve colours stay clear of the key states (green animated, yellow keyed, orange changed)
+const Palette = ["#ff7a6b", "#d58cff", "#5fe0e0", "#ff8fc7", "#b7e36b", "#9aa7ff", "#e8b07a", "#c9c98a"]
+// selected keys: an editor blue, apart from the white of plain keys and the key-state colours
+const Selected = "#4da3ff"
 const Accent = "#ececec"
 const StorageKey = "fakeShotsEditorHeight"
 
@@ -43,7 +46,7 @@ const isTyping = (target: EventTarget | null): boolean =>
 /**
  * Dope sheet and graph editor in one canvas, with the channel list in its left gutter.
  * The shortcuts follow Blender: I keys all, G grabs, S scales, T sets the interpolation,
- * J K L shuttle, arrows step frames, up and down jump between keys, Tab switches the editor.
+ * J K L shuttle, arrows step frames, up and down jump between keys, D switches the editor.
  */
 export const Timeline = ({lifecycle, studio}: Construct) => {
     const {animation} = studio
@@ -145,8 +148,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     )
     const remove = button("Delete", "Delete the selected keys (Delete or X)", () => deleteSelected(), "quiet")
     const snap = button("Snap to beats", "Keys and the playhead snap to the beats of the music", () => studio.snapBeats = !studio.snapBeats, "toggle")
-    const dope = button("Dope sheet", "Keys of every channel over time (Tab)", () => setMode("dope"), "segment")
-    const graph = button("Graph", "Curves and handles of the shown channels (Tab)", () => setMode("graph"), "segment")
+    const dope = button("Dope sheet", "Keys of every channel over time (D)", () => setMode("dope"), "segment")
+    const graph = button("Graph", "Curves and handles of the shown channels (D)", () => setMode("graph"), "segment")
     const undo = iconButton("undo", "Undo (Ctrl + Z)", () => studio.undo())
     const redo = iconButton("redo", "Redo (Ctrl + Shift + Z)", () => studio.redo())
     // the selected key, typed exactly
@@ -203,7 +206,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 <dt>Ctrl C / V</dt><dd>Copy keys, paste at the playhead</dd>
                 <dt>Ctrl A</dt><dd>Select all keys</dd>
                 <dt>Ctrl Z / Shift Z</dt><dd>Undo, redo</dd>
-                <dt>Tab</dt><dd>Dope sheet or graph</dd>
+                <dt>D</dt><dd>Dope sheet or graph</dd>
                 <dt>N</dt><dd>Graph: normalized or real values</dd>
                 <dt>Alt + drag</dt><dd>Graph: break a handle, dope sheet: pan</dd>
                 <dt>Wheel</dt><dd>Zoom time (Ctrl in the dope sheet), Shift pans</dd>
@@ -216,7 +219,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     help.hidden = true
     const toggleHelp = () => {
         help.hidden = !help.hidden
-        helpButton.classList.toggle("on", !help.hidden)
+        setOn(helpButton, !help.hidden)
     }
     const helpButton = iconButton("help", "Shortcuts (?)", () => toggleHelp())
     // --- canvas
@@ -1016,19 +1019,19 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             viewEnd = animation.duration
         }
         fps.value = String(animation.fps)
-        loop.classList.toggle("on", studio.loop)
+        setOn(loop, studio.loop)
 
         snap.hidden = studio.audio?.beats == null
-        snap.classList.toggle("on", studio.snapBeats)
-        record.classList.toggle("on", studio.autoKey)
+        setOn(snap, studio.snapBeats)
+        setOn(record, studio.autoKey)
         keyAll.classList.toggle("dirty", studio.hasUnkeyedChanges)
         interpolation.disabled = selection.size === 0 || studio.isBusy
         remove.disabled = selection.size === 0 || studio.isBusy
         // key tools show up once there is something selected to use them on
         interpolation.hidden = selection.size === 0
         remove.hidden = selection.size === 0
-        dope.classList.toggle("on", mode === "dope")
-        graph.classList.toggle("on", mode === "graph")
+        setOn(dope, mode === "dope")
+        setOn(graph, mode === "graph")
         undo.disabled = studio.isBusy
         redo.disabled = studio.isBusy
         const ref = selectedRef()
@@ -1063,8 +1066,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         ...[...Motions, ...Transitions].map(([kind, label]) => ({
             id: `motion-${kind}`, label: `Motion: ${label}`, group: "Motion", keywords: "camera move preset", run: () => studio.applyMotion(kind)
         })),
-        {id: "dope", label: "Dope sheet", group: "Timeline", shortcut: "Tab", run: () => setMode("dope")},
-        {id: "graph", label: "Graph editor", group: "Timeline", shortcut: "Tab", run: () => setMode("graph")},
+        {id: "dope", label: "Dope sheet", group: "Timeline", shortcut: "D", run: () => setMode("dope")},
+        {id: "graph", label: "Graph editor", group: "Timeline", shortcut: "D", run: () => setMode("graph")},
         {id: "timeline-frame", label: "Show the whole timeline", group: "Timeline", shortcut: "Home", run: () => frameAll()},
         {id: "undo", label: "Undo", group: "Edit", shortcut: "Ctrl Z", run: () => studio.undo()},
         {id: "redo", label: "Redo", group: "Edit", shortcut: "Ctrl Shift Z", run: () => studio.redo()},
@@ -1384,8 +1387,9 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                         try {picker === undefined ? interpolation.focus() : picker.call(interpolation)} catch (_) {interpolation.focus()}
                     }
                     break
-                case "Tab":
-                    if (onCanvas) {
+                // Tab stays with the browser, so the keyboard can always leave the timeline
+                case "KeyD":
+                    if (onCanvas && !event.ctrlKey && !event.metaKey) {
                         event.preventDefault()
                         setMode(mode === "dope" ? "graph" : "dope")
                     }

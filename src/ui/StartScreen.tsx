@@ -5,6 +5,7 @@ import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
 import {BrandKit} from "@/brand"
 import {Categories, Category, runWorkflow, Workflow, WorkflowField, WorkflowInput, Workflows} from "@/workflows"
+import {setOn} from "@/ui/state"
 
 const HideStorage = "guimeshHideStart"
 const InputStorage = "shotmeshWorkflowText"
@@ -39,14 +40,29 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
     try {remembered = {...remembered, ...JSON.parse(localStorage.getItem(InputStorage) ?? "{}")}} catch (_) {/* optional */}
     let format = 9 / 16
 
+    // the fade out can be interrupted: opening the welcome again while it fades keeps it open
+    let leaving = 0
     const dismiss = () => {
+        if (leaving !== 0 || element.hidden) {return}
         element.classList.add("leaving")
-        setTimeout(() => {
+        leaving = window.setTimeout(() => {
+            leaving = 0
             element.hidden = true
             element.classList.remove("leaving")
             showChoices()
-        }, 200)
+        }, 150)
     }
+    const reveal = () => {
+        clearTimeout(leaving)
+        leaving = 0
+        element.classList.remove("leaving")
+        element.hidden = false
+        focusFirst()
+    }
+    // the keyboard starts in the welcome, on its first choice
+    const focusFirst = () => requestAnimationFrame(() => {
+        if (!element.hidden) {(element.querySelector(".start-actions:not([hidden]) button:not([hidden])") as HTMLElement | null)?.focus()}
+    })
     const row = (icon: string, title: string, hint: string, action: () => void, className = "") => {
         const titleElement: HTMLElement = <strong>{title}</strong>
         const button: HTMLButtonElement = (
@@ -93,10 +109,12 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
             const entries = Workflows.filter(workflow => workflow.category === category && !hiddenIds.has(workflow.id))
             const open = openCategory === category
             const header: HTMLButtonElement = (
-                <button className={`category-head${open ? " open" : ""}`} aria-expanded={String(open)} onclick={() => {
+                <button className={`category-head${open ? " open" : ""}`} aria-expanded={String(open)} data-category={category} onclick={() => {
                     openCategory = open ? "" : category
                     try {localStorage.setItem(OpenStorage, openCategory)} catch (_) {/* optional */}
                     renderCategories()
+                    // the list is drawn again: the keyboard stays on the same heading
+                    categoryList.querySelector<HTMLButtonElement>(`[data-category="${category}"]`)?.focus()
                 }}>
                     <span>{category}</span>
                     <em>{String(entries.length)}</em>
@@ -187,9 +205,9 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
         const formatButtons = Formats.map(([label, value]) => {
             const button: HTMLButtonElement = <button className="chip-button" onclick={() => {
                 format = value
-                formatButtons.forEach(other => other.classList.toggle("on", other === button))
+                formatButtons.forEach(other => setOn(other, other === button))
             }}>{label}</button>
-            button.classList.toggle("on", Math.abs(value - format) < 0.01)
+            setOn(button, Math.abs(value - format) < 0.01)
             return button
         })
         const build: HTMLButtonElement = (
@@ -248,9 +266,9 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
 
     const element: HTMLElement = (
         <div className="start">
-            <div className="start-card" role="dialog" aria-label="Welcome to Shotmesh">
+            <section className="start-card" aria-labelledby="start-title">
                 <div className="start-intro">
-                    <h1>Shotmesh</h1>
+                    <h1 id="start-title">Shotmesh</h1>
                     <p className="start-lede">Tilted macro shots of your interface, with real lens blur and light,
                         animated to music and rendered to video in your browser.</p>
                     <p className="start-credit">
@@ -262,11 +280,12 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
                 </div>
                 {choices}
                 {setup}
-            </div>
+            </section>
         </div>
     )
     renderCategories()
     let hidden = false
+    setTimeout(focusFirst, 400)
     try {hidden = localStorage.getItem(HideStorage) === "1"} catch (_) {/* optional */}
     show.checked = !hidden
     element.hidden = hidden
@@ -291,12 +310,12 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
     Actions.add({id: "start", label: "Show the welcome", group: "Help", run: () => {
         update()
         showChoices()
-        element.hidden = false
+        reveal()
     }})
     Actions.add({id: "workflows", label: "New video from a workflow…", group: "File", keywords: "template trailer sale preset tour", run: () => {
         update()
         showChoices()
-        element.hidden = false
+        reveal()
     }})
     return element
 }

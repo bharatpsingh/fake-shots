@@ -50,7 +50,8 @@ export const Icon = ({name, size = 20}: { name: keyof typeof paths | string, siz
     svg.setAttribute("height", String(size))
     svg.setAttribute("fill", "none")
     svg.setAttribute("stroke", "currentColor")
-    svg.setAttribute("stroke-width", "1.75")
+    // the same 1.5 px stroke at every size, so small icons are not thinner than the text beside them
+    svg.setAttribute("stroke-width", (1.5 * 24 / size).toFixed(2))
     svg.setAttribute("stroke-linecap", "round")
     svg.setAttribute("stroke-linejoin", "miter")
     svg.setAttribute("aria-hidden", "true")
