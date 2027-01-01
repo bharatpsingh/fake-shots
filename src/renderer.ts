@@ -6,9 +6,17 @@ export type Slot = "plugin" | "background"
 /** "surface" sits on the tilted picture with its blur and light, "screen" stays flat and sharp on top */
 export type Placement = "surface" | "screen"
 
-type Overlay = { texture: WebGLTexture, aspect: number, placement: Placement, visible: boolean, loaded: boolean, reveal: RevealDirection }
-export type RevealDirection = "left" | "right" | "top" | "bottom" | "words" | "letters" | "lines"
-export const RevealDirections: ReadonlyArray<RevealDirection> = ["left", "right", "top", "bottom", "words", "letters", "lines"]
+type Overlay = { texture: WebGLTexture, aspect: number, placement: Placement, visible: boolean, loaded: boolean, reveal: RevealDirection, blend: BlendMode }
+export type RevealDirection = "left" | "right" | "top" | "bottom" | "words" | "letters" | "lines" | "blur" | "draw"
+export const RevealDirections: ReadonlyArray<RevealDirection> = ["left", "right", "top", "bottom", "words", "letters", "lines", "blur", "draw"]
+/** Reveals drawn into the layer's own picture frame by frame, instead of the wipe in the shader */
+export const isDrawnReveal = (reveal: RevealDirection): boolean =>
+    reveal === "words" || reveal === "letters" || reveal === "lines" || reveal === "blur" || reveal === "draw"
+/** How a layer mixes with what is under it */
+export type BlendMode = "normal" | "screen" | "add" | "multiply" | "overlay"
+export const BlendModes: ReadonlyArray<readonly [BlendMode, string]> = [
+    ["normal", "Normal"], ["screen", "Screen"], ["add", "Add (glow)"], ["multiply", "Multiply"], ["overlay", "Overlay"]
+]
 import fullscreenSource from "@/shaders/fullscreen.vert?raw"
 import sceneSource from "@/shaders/scene.frag?raw"
 import brightSource from "@/shaders/bright.frag?raw"
@@ -68,7 +76,7 @@ export class Renderer {
         this.#output = this.#createProgram(outputSource)
         this.#background = gl.createTexture()
         this.#overlays = Array.from({length: OverlayCount}, () => ({
-            texture: gl.createTexture(), aspect: 1, placement: "surface" as Placement, visible: true, loaded: false, reveal: "left" as RevealDirection
+            texture: gl.createTexture(), aspect: 1, placement: "surface" as Placement, visible: true, loaded: false, reveal: "left" as RevealDirection, blend: "normal" as BlendMode
         }))
         // empty layers still need a texture bound
         this.#overlays.forEach(({texture}) => {
@@ -93,12 +101,13 @@ export class Renderer {
     }
 
     /** Where a layer sits and whether it shows. */
-    setOverlayState(index: int, placement: Placement, visible: boolean, reveal: RevealDirection = "left"): void {
+    setOverlayState(index: int, placement: Placement, visible: boolean, reveal: RevealDirection = "left", blend: BlendMode = "normal"): void {
         const overlay = this.#overlays[index]
-        if (overlay.placement === placement && overlay.visible === visible && overlay.reveal === reveal) {return}
+        if (overlay.placement === placement && overlay.visible === visible && overlay.reveal === reveal && overlay.blend === blend) {return}
         overlay.placement = placement
         overlay.visible = visible
         overlay.reveal = reveal
+        overlay.blend = blend
         this.restart()
     }
 
@@ -197,6 +206,9 @@ export class Renderer {
     }
 
     /** One more pass of lens samples. The seed changes the film grain, a video gets a new one per frame. */
+    /** The timeline time of the frame, for effects that change on their own over time, like glitch */
+    time: number = 0
+
     render(values: Readonly<Values>, seed: number = 0): void {
         this.#renderScene(values)
         this.#renderBright()
@@ -235,7 +247,7 @@ export class Renderer {
         gl.uniform3fv(uniforms.rimc, hueColor(values.rimhue).map(channel => 0.35 + channel * 0.65))
         gl.uniform1f(uniforms.rimpow, values.rimpow)
         gl.uniform2f(uniforms.tsz, this.#imageSize[0], this.#imageSize[1])
-        for (const key of ["range", "spot", "boost", "lsize", "lpow", "amb", "sheen", "bgBlur", "bgBright", "shadow", "pix"] as const) {
+        for (const key of ["range", "spot", "boost", "lsize", "lpow", "amb", "sheen", "bgBlur", "bgBright", "shadow", "pix", "gloss", "glossPos", "ana", "blades"] as const) {
             gl.uniform1f(uniforms[key], values[key])
         }
         // the background covers the frame like CSS "cover", zoom and parallax shift it
@@ -285,10 +297,12 @@ export class Renderer {
         gl.generateMipmap(gl.TEXTURE_2D)
         this.#bindOverlays(uniforms, values, "screen")
         gl.uniform2f(uniforms.R, this.width, this.height)
-        for (const key of ["bloom", "expo", "vig", "ca", "grain", "con", "sat", "vib", "hue", "temp", "tint", "shd", "hil", "fade", "hal", "dist", "shp", "flash", "dip"] as const) {
+        for (const key of ["bloom", "expo", "vig", "ca", "grain", "con", "sat", "vib", "hue", "temp", "tint", "shd", "hil", "fade", "hal", "dist", "shp", "flash", "dip", "lbox", "streak", "glitch"] as const) {
             gl.uniform1f(uniforms[key], values[key])
         }
         gl.uniform1f(uniforms.seed, seed % 1024)
+        gl.uniform1f(uniforms.time, this.time)
+        gl.uniform3fv(uniforms.streakc, hueColor(values.streakHue).map(channel => 0.3 + channel * 0.7))
         gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
 
@@ -304,7 +318,7 @@ export class Renderer {
                 Math.max(1e-3, values[overlayKey(index, "s")]), values[overlayKey(index, "r")] * Math.PI / 180], index * 4)
             modes.set([overlay.aspect, active ? Math.max(0, Math.min(1, values[overlayKey(index, "a")])) : 0,
                 // words and letters are drawn into the text itself, the wipe stays open
-                overlay.reveal === "words" || overlay.reveal === "letters" || overlay.reveal === "lines" ? 1 : Math.max(0, Math.min(1, values[overlayKey(index, "w")])),
+                isDrawnReveal(overlay.reveal) ? 1 : Math.max(0, Math.min(1, values[overlayKey(index, "w")])),
                 RevealDirections.indexOf(overlay.reveal)], index * 4)
         })
         gl.uniform4fv(uniforms["oXf[0]"] ?? uniforms.oXf, transforms)
@@ -312,6 +326,9 @@ export class Renderer {
         const blurs = new Float32Array(OverlayCount)
         this.#overlays.forEach((_, index) => blurs[index] = Math.max(0, Math.min(1, values[overlayKey(index, "b")])))
         gl.uniform1fv(uniforms["oB[0]"] ?? uniforms.oB, blurs)
+        const blends = new Float32Array(OverlayCount)
+        this.#overlays.forEach((overlay, index) => blends[index] = BlendModes.findIndex(([mode]) => mode === overlay.blend))
+        gl.uniform1fv(uniforms["oL[0]"] ?? uniforms.oL, blends)
     }
 
     #bindTexture(unit: int, texture: Nullable<WebGLTexture>, location: Nullable<WebGLUniformLocation>): void {

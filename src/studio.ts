@@ -9,17 +9,21 @@ import {AudioTrackConfig, Container, MediaWriter} from "@/writer"
 import {FrameArchive} from "@/archive"
 import {GifLongSide, GifWriter} from "@/gif"
 import {Defaults, NumberKey, NumberKeys, OverlayCount, overlayKey, Params, sanitize, shaken, Values} from "@/params"
-import {drawText, renderText, sanitizeText, TextSpec} from "@/text"
+import {drawText, renderText, sanitizeText, TextSpec, TextUnits} from "@/text"
 import {modulate, Modulator, sanitizeModulators} from "@/modulate"
 import {Fonts} from "@/fonts"
 import {DeviceCanvas, DeviceFrame, DeviceFrames} from "@/device"
 import {MediaStore, StoredFile} from "@/storage"
-import {Placement, Renderer, Slot, RevealDirection, RevealDirections} from "@/renderer"
+import {BlendMode, BlendModes, isDrawnReveal, Placement, Renderer, Slot, RevealDirection, RevealDirections} from "@/renderer"
+import {drawShape, renderShape, sanitizeShape, ShapeKinds, ShapeSpec} from "@/shape"
 
 export type VideoFormat = "mp4" | "mov" | "webm" | "gif" | "png"
 
-export type OverlayState = { placement: Placement, visible: boolean, timing: LayerTiming, reveal: RevealDirection, text: TextSpec | null }
-const DefaultOverlay: Readonly<OverlayState> = {placement: "surface", visible: true, timing: {...DefaultTiming}, reveal: "left", text: null}
+export type OverlayState = {
+    placement: Placement, visible: boolean, timing: LayerTiming, reveal: RevealDirection, blend: BlendMode,
+    text: TextSpec | null, shape: ShapeSpec | null
+}
+const DefaultOverlay: Readonly<OverlayState> = {placement: "surface", visible: true, timing: {...DefaultTiming}, reveal: "left", blend: "normal", text: null, shape: null}
 const sanitizeOverlay = (input: unknown): OverlayState => {
     const record = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>
     return {
@@ -27,7 +31,9 @@ const sanitizeOverlay = (input: unknown): OverlayState => {
         visible: typeof record.visible === "boolean" ? record.visible : true,
         timing: sanitizeTiming(record.timing),
         reveal: RevealDirections.includes(record.reveal as RevealDirection) ? record.reveal as RevealDirection : "left",
-        text: sanitizeText(record.text)
+        blend: BlendModes.some(([mode]) => mode === record.blend) ? record.blend as BlendMode : "normal",
+        text: sanitizeText(record.text),
+        shape: sanitizeShape(record.shape)
     }
 }
 const SettingsKey = "fakeShotsSettings"
@@ -642,7 +648,8 @@ export class Studio {
             return
         }
         // a picture replaces any text that was in this layer
-        this.#overlays[index].state = {...this.#overlays[index].state, text: null}
+        const before = this.#overlays[index].state
+        this.#overlays[index].state = {...before, text: null, shape: null, reveal: isDrawnReveal(before.reveal) ? "left" : before.reveal}
         await this.#loadOverlay(index, file, file.name, true)
     }
 
@@ -677,7 +684,7 @@ export class Studio {
         const slot = this.#overlays[index]
         slot.media?.dispose()
         slot.media = null
-        slot.state = {...slot.state, text: null}
+        slot.state = {...slot.state, text: null, shape: null, reveal: "left", blend: "normal"}
         this.renderer?.clearOverlay(index)
         MediaStore.remove(overlaySlot(index))
         if (this.#selectedOverlay === index) {this.#selectedOverlay = -1}
@@ -688,6 +695,7 @@ export class Studio {
     thumbnail(): string | null {
         const renderer = this.renderer
         if (renderer === null || !renderer.hasImage) {return null}
+        renderer.time = this.animation.time
         renderer.render(this.#finalAt(this.params.values, this.animation.time))
         const canvas = document.createElement("canvas")
         canvas.width = 192
@@ -785,12 +793,18 @@ export class Studio {
     /** Draws a text layer partly typed on when its Reveal goes by words or letters */
     #typeText(renderer: Renderer, index: number, values: Readonly<Values>): void {
         const {media, state} = this.#overlays[index]
-        if (media === null || state.text === null || (state.reveal !== "words" && state.reveal !== "letters" && state.reveal !== "lines")) {return}
+        if (media === null || !isDrawnReveal(state.reveal)) {return}
+        const text = state.text, shape = state.shape
+        if (text === null && shape === null) {return}
         const slot = this.#textCanvases[index]
         const progress = Math.max(0, Math.min(1, values[overlayKey(index, "w")]))
         if (Math.abs(progress - slot.progress) < 1e-4) {return}
         slot.progress = progress
-        drawText(slot.canvas, state.text, progress, state.reveal)
+        if (shape !== null) {
+            drawShape(slot.canvas, shape, state.reveal === "draw" ? progress : 1)
+        } else if (text !== null && state.reveal !== "draw") {
+            drawText(slot.canvas, text, progress, state.reveal as TextUnits)
+        } else {return}
         renderer.setOverlay(index, slot.canvas, slot.canvas.width, slot.canvas.height)
     }
 
@@ -823,7 +837,7 @@ export class Studio {
         for (const slot of [index, other]) {
             const {media, state} = this.#overlays[slot]
             if (media === null) {this.renderer?.clearOverlay(slot)} else {media.invalidate()}
-            this.renderer?.setOverlayState(slot, state.placement, state.visible, state.reveal)
+            this.renderer?.setOverlayState(slot, state.placement, state.visible, state.reveal, state.blend)
         }
         if (this.#selectedOverlay === index) {this.#selectedOverlay = other}
         else if (this.#selectedOverlay === other) {this.#selectedOverlay = index}
@@ -844,18 +858,47 @@ export class Studio {
             this.showMessage(`All ${OverlayCount} layers are in use, remove one first.`)
             return -1
         }
-        this.#overlays[index].state = {...this.#overlays[index].state, text: {...spec}, placement: "screen"}
+        this.#overlays[index].state = {...this.#overlays[index].state, text: {...spec}, shape: null, placement: "screen"}
         await this.#loadOverlay(index, await renderText(spec), Studio.#textName(spec), true)
         this.history.touch()
         this.#saveSettings()
         return index
     }
 
+    /** A ring, arrow, underline or box as a layer, in the first free slot; it draws itself on with Reveal */
+    async addShape(spec: ShapeSpec): Promise<number> {
+        const index = this.freeOverlay
+        if (index < 0) {
+            this.showMessage(`All ${OverlayCount} layers are in use, remove one first.`)
+            return -1
+        }
+        this.#overlays[index].state = {...this.#overlays[index].state, text: null, shape: {...spec}, placement: "surface", reveal: "draw"}
+        await this.#loadOverlay(index, await renderShape(spec), Studio.#shapeName(spec), true)
+        this.history.touch()
+        this.#saveSettings()
+        return index
+    }
+
+    /** Draws the shape again after an edit; where it sits and its keys stay */
+    async updateShape(index: number, change: Partial<ShapeSpec>): Promise<void> {
+        const slot = this.#overlays[index]
+        if (slot.state.shape === null) {return}
+        const spec = {...slot.state.shape, ...change}
+        slot.state = {...slot.state, shape: spec}
+        this.#textCanvases[index].progress = Number.NaN
+        await this.#loadOverlay(index, await renderShape(spec), Studio.#shapeName(spec), true, true)
+        this.history.touch()
+        this.#saveSettings()
+    }
+
+    static #shapeName(spec: ShapeSpec): string {return ShapeKinds.find(([kind]) => kind === spec.kind)?.[1] ?? "Shape"}
+
     /** A picture from the brand kit or a workflow as a layer; returns its slot, or -1 when all are in use */
     async addOverlayBlob(blob: Blob, name: string): Promise<number> {
         const index = this.freeOverlay
         if (index < 0) {return -1}
-        this.#overlays[index].state = {...this.#overlays[index].state, text: null}
+        const before = this.#overlays[index].state
+        this.#overlays[index].state = {...before, text: null, shape: null, reveal: isDrawnReveal(before.reveal) ? "left" : before.reveal}
         await this.#loadOverlay(index, blob, name, true)
         return index
     }
@@ -1013,6 +1056,7 @@ export class Studio {
         }
         for (let pass = 0; pass < Math.floor(this.#passesPerFrame); pass++) {
             if (!renderer.hasImage || renderer.isComplete) {return}
+            renderer.time = this.animation.time
             renderer.render(this.#finalAt(this.params.values, this.animation.time))
         }
     }
@@ -1224,7 +1268,7 @@ export class Studio {
             if (source !== null) {this.#setSource(renderer, slot, source, media.width, media.height)}
         }
         this.#overlays.forEach(({media, state}, index) => {
-            renderer.setOverlayState(index, state.placement, state.visible, state.reveal)
+            renderer.setOverlayState(index, state.placement, state.visible, state.reveal, state.blend)
             if (media === null) {return}
             const source = media.frame(animation.time, this.#speed === 1)
             if (source !== null) {
@@ -1372,6 +1416,7 @@ export class Studio {
             renderer.restart()
             let blob: Nullable<Blob> = null
             for (let pass = 1; pass <= Renderer.Passes; pass++) {
+                renderer.time = this.animation.time
                 renderer.render(this.#finalAt(this.params.values, this.animation.time))
                 if (pass === Renderer.Passes) {
                     // must be requested in the same task as the draw call, the drawing buffer is not preserved
@@ -1486,7 +1531,7 @@ export class Studio {
                 }
                 for (let layer = 0; layer < OverlayCount; layer++) {
                     const {media, state} = this.#overlays[layer]
-                    renderer.setOverlayState(layer, state.placement, state.visible, state.reveal)
+                    renderer.setOverlayState(layer, state.placement, state.visible, state.reveal, state.blend)
                     if (media !== null && media.isAnimated) {renderer.setOverlay(layer, await media.frameAt(time), media.width, media.height)}
                     this.#typeText(renderer, layer, frameValues)
                 }
@@ -1495,6 +1540,7 @@ export class Studio {
                 for (let pass = 1; pass <= passes; pass++) {
                     // centred on the frame, half of a 180° shutter before and after it
                     const offset = ((pass - 0.5) / passes - 0.5) * shutter / 360 / fps
+                    renderer.time = time + offset
                     renderer.render(this.#finalAt(this.keyedAt(base, time + offset), time + offset), index + 1)
                     if (pass === passes) {
                         // captured in the same task as the draw call, the drawing buffer is not preserved

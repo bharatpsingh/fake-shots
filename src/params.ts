@@ -9,6 +9,7 @@ export type SliderKey =
     | "bgBlur" | "bgBright" | "bgZoom" | "bgPar" | "radius" | "shadow" | "vol"
     | "con" | "sat" | "vib" | "hue" | "temp" | "tint" | "shd" | "hil" | "fade"
     | "pix" | "hal" | "dist" | "shp"
+    | "lbox" | "gloss" | "glossPos" | "ana" | "blades" | "streak" | "streakHue" | "glitch"
     | OverlayKey
 
 /** Layers on top of the picture, each with its own animated numbers */
@@ -49,6 +50,8 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
             def("spot", "Band to spot", 0, 1, 0.01),
             def("boost", "Bokeh glow", 0, 4, 0.05),
             def("ca", "Fringing", 0, 1, 0.01),
+            def("ana", "Anamorphic bokeh", 1, 2, 0.01),
+            def("blades", "Aperture blades", 0, 9, 1),
             def("fx", "Focus left / right", 0, 1, 0.001),
             def("fy", "Focus up / down", 0, 1, 0.001)
         ]
@@ -67,7 +70,9 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
             def("rimpow", "Rim light", 0, 3, 0.01),
             def("rimx", "Rim left / right", -0.2, 1.2, 0.01),
             def("rimy", "Rim up / down", -0.2, 1.2, 0.01),
-            def("rimhue", "Rim color", 0, 360, 1)
+            def("rimhue", "Rim color", 0, 360, 1),
+            def("gloss", "Gloss sweep", 0, 2, 0.01),
+            def("glossPos", "Gloss position", 0, 1, 0.001)
         ]
     },
     {
@@ -114,7 +119,10 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
             def("pix", "Screen pixels", 0, 1, 0.01),
             def("hal", "Halation", 0, 1, 0.01),
             def("dist", "Lens distortion", -0.5, 0.5, 0.005),
-            def("shp", "Sharpen", 0, 1, 0.01)
+            def("shp", "Sharpen", 0, 1, 0.01),
+            def("streak", "Streak flare", 0, 2, 0.01),
+            def("streakHue", "Streak color", 0, 360, 1),
+            def("glitch", "Glitch", 0, 1, 0.01)
         ]
     },
     {
@@ -124,7 +132,8 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
             def("vig", "Vignette", 0, 1, 0.01),
             def("grain", "Grain", 0, 1, 0.01),
             def("flash", "Flash to white", 0, 1, 0.01),
-            def("dip", "Dip to black", 0, 1, 0.01)
+            def("dip", "Dip to black", 0, 1, 0.01),
+            def("lbox", "Letterbox", 0, 0.25, 0.001)
         ]
     },
     {
@@ -144,6 +153,7 @@ export const Defaults: Readonly<Values> = {
     bgBlur: 0, bgBright: 1, bgZoom: 1, bgPar: 0, radius: 0, shadow: 0, vol: 1, bgColor: "#16191b",
     con: 1, sat: 1, vib: 0, hue: 0, temp: 0, tint: 0, shd: 0, hil: 0, fade: 0,
     pix: 0, hal: 0, dist: 0, shp: 0,
+    lbox: 0, gloss: 0, glossPos: 0.5, ana: 1, blades: 0, streak: 0, streakHue: 210, glitch: 0,
     ...Object.fromEntries(Array.from({length: OverlayCount}, (_, index) => [
         [overlayKey(index, "x"), 0.5], [overlayKey(index, "y"), 0.5], [overlayKey(index, "s"), 0.3],
         [overlayKey(index, "r"), 0], [overlayKey(index, "a"), 1], [overlayKey(index, "w"), 1], [overlayKey(index, "b"), 0]
@@ -215,7 +225,7 @@ export const channelLabel = (key: NumberKey): string => {
 export const Advanced: ReadonlySet<NumberKey> = new Set<NumberKey>([
     "fov", "x", "y", "shake", "shakeSpeed",
     "range", "spot", "boost", "ca", "fx", "fy",
-    "lsize", "amb", "sheen", "lhue", "lsat", "rimpow", "rimx", "rimy", "rimhue",
+    "lsize", "amb", "sheen", "lhue", "lsat", "rimpow", "rimx", "rimy", "rimhue", "glossPos", "ana", "blades", "streakHue",
     "bgZoom", "bgPar", "radius", "shadow",
     "vib", "hue", "tint", "shd", "hil", "fade",
     "flash", "dip"
@@ -223,7 +233,7 @@ export const Advanced: ReadonlySet<NumberKey> = new Set<NumberKey>([
 
 /** Angles snap to these steps while Shift is held */
 export const SnapSteps: Partial<Record<NumberKey, number>> = {
-    yaw: 15, pitch: 15, roll: 15, hue: 15, lhue: 15, rimhue: 15,
+    yaw: 15, pitch: 15, roll: 15, hue: 15, lhue: 15, rimhue: 15, streakHue: 15,
     o1r: 15, o2r: 15, o3r: 15, o4r: 15, o5r: 15
 }
 

@@ -15,6 +15,10 @@ export type TextSpec = {
     tracking?: number
     /** false draws only the outline, hollow letters like Figma's stroke with no fill */
     fill?: boolean
+    /** a second colour: the letters run from the text colour to this one, null for one flat colour */
+    gradient?: string | null
+    /** the direction of the gradient in degrees, 0 left to right, 90 top to bottom */
+    gradientAngle?: number
 }
 /** A built-in font, or the family name of one you loaded */
 export type TextFont = string
@@ -50,7 +54,9 @@ export const sanitizeText = (input: unknown): TextSpec | null => {
         outline: unit(record.outline),
         outlineColor: typeof record.outlineColor === "string" && /^#[0-9a-f]{6}$/i.test(record.outlineColor) ? record.outlineColor : "#000000",
         tracking: typeof record.tracking === "number" && Number.isFinite(record.tracking) ? Math.max(-0.1, Math.min(0.5, record.tracking)) : 0,
-        fill: record.fill !== false
+        fill: record.fill !== false,
+        gradient: typeof record.gradient === "string" && /^#[0-9a-f]{6}$/i.test(record.gradient) ? record.gradient : null,
+        gradientAngle: typeof record.gradientAngle === "number" && Number.isFinite(record.gradientAngle) ? ((record.gradientAngle % 360) + 360) % 360 : 0
     }
 }
 
@@ -64,7 +70,7 @@ const setTracking = (context: CanvasRenderingContext2D, spec: Readonly<TextSpec>
 }
 
 /** How the text animates in when a text layer's Reveal is set to words or letters */
-export type TextUnits = "words" | "letters" | "lines"
+export type TextUnits = "words" | "letters" | "lines" | "blur"
 
 type Layout = Readonly<{ font: string, lines: ReadonlyArray<string>, widths: ReadonlyArray<number>, width: number, height: number, pad: number, lineHeight: number }>
 
@@ -132,14 +138,30 @@ export const drawText = (canvas: HTMLCanvasElement, spec: Readonly<TextSpec>, pr
     })
     const visible = pieces.filter(({text}) => text.trim() !== "")
     const count = visible.length
+    // blur in: each word comes in from a soft blur to sharp, two words overlapping at a time
+    const blurIn = units === "blur"
+    const spread = blurIn ? 2.2 : 1
     const paint = (pass: "glow" | "shadow" | "outline" | "fill") => {
         visible.forEach(({text, x, y}, index) => {
-            const alpha = progress >= 1 ? 1 : Math.max(0, Math.min(1, progress * count - index))
+            const alpha = progress >= 1 ? 1 : Math.max(0, Math.min(1, (progress * (count + spread - 1) - index) / spread))
             if (alpha <= 0) {return}
             context.globalAlpha = alpha
+            if (blurIn && alpha < 1) {context.filter = `blur(${((1 - alpha) * Size * 0.12).toFixed(1)}px)`}
             if (pass === "outline") {context.strokeText(text, x, y)} else {context.fillText(text, x, y)}
+            if (blurIn) {context.filter = "none"}
         })
         context.globalAlpha = 1
+    }
+    // the fill: one colour, or a gradient across the whole text block at the chosen angle
+    const ink = (): string | CanvasGradient => {
+        if (typeof spec.gradient !== "string") {return spec.color}
+        const angle = (spec.gradientAngle ?? 0) * Math.PI / 180
+        const cx = box.width / 2, cy = box.height / 2
+        const reach = (Math.abs(Math.cos(angle)) * (box.width - box.pad * 2) + Math.abs(Math.sin(angle)) * (box.height - box.pad * 2)) / 2
+        const gradient = context.createLinearGradient(cx - Math.cos(angle) * reach, cy - Math.sin(angle) * reach, cx + Math.cos(angle) * reach, cy + Math.sin(angle) * reach)
+        gradient.addColorStop(0, spec.color)
+        gradient.addColorStop(1, spec.gradient)
+        return gradient
     }
     context.lineJoin = "round"
     if (spec.glow > 0) {
@@ -163,12 +185,12 @@ export const drawText = (canvas: HTMLCanvasElement, spec: Readonly<TextSpec>, pr
     // outline only: the stroke in the text colour, no fill, at least a visible line
     const hollow = spec.fill === false
     if (spec.outline > 0 || hollow) {
-        context.strokeStyle = hollow ? spec.color : spec.outlineColor
+        context.strokeStyle = hollow ? ink() : spec.outlineColor
         context.lineWidth = Size * Math.max(spec.outline, hollow ? 0.18 : 0) * 0.16
         paint("outline")
     }
     if (!hollow) {
-        context.fillStyle = spec.color
+        context.fillStyle = ink()
         paint("fill")
     }
 }

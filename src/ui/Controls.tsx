@@ -3,7 +3,8 @@ import {Html} from "@opendaw/lib-dom"
 import {createElement} from "@opendaw/lib-jsx"
 import {Capture} from "@/capture"
 import {Advanced, Defaults, lookOnly, NumberKey, OverlayCount, SliderGroups, Values} from "@/params"
-import {Placement, RevealDirection} from "@/renderer"
+import {BlendMode, BlendModes, Placement, RevealDirection} from "@/renderer"
+import {DefaultShape, ShapeKind, ShapeKinds} from "@/shape"
 import {LayerMove, LayerMoves, Studio} from "@/studio"
 import {DefaultText, TextFont, TextFonts, TextSpec, TextWeights} from "@/text"
 import {Fonts, FontTypes} from "@/fonts"
@@ -224,7 +225,11 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
     const addText: HTMLButtonElement = (
         <button title="A title, a label or a caption, animated like any layer" onclick={() => studio.addText({...DefaultText})}>+ Add text</button>
     )
-    const adders: HTMLElement = <div className="row adders">{addLabel}{addText}</div>
+    const addShape: HTMLButtonElement = (
+        <button title="A ring, box, underline or arrow to point at a part of the interface; it draws itself on with Reveal"
+                onclick={() => studio.addShape({...DefaultShape})}>+ Add shape</button>
+    )
+    const adders: HTMLElement = <div className="row adders">{addLabel}{addText}{addShape}</div>
     const cards = Array.from({length: OverlayCount}, (_, index) => {
         // the name opens and closes the layer's settings, by pointer or keyboard
         const name: HTMLButtonElement = <button className="layer-name" aria-expanded="false"
@@ -369,6 +374,20 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             return {input, row: <label className="mod-range"><span>{label}</span>{input}</label> as HTMLElement}
         }
         const shadow = styleRange("Shadow", "shadow"), glow = styleRange("Glow", "glow"), outline = styleRange("Outline", "outline")
+        // a gradient fill: from the text color to a second one, in one of four directions
+        const gradientOn: HTMLInputElement = (
+            <input type="checkbox" onchange={() => studio.updateText(index, {gradient: gradientOn.checked ? gradientColor.value : null})}/>
+        )
+        const gradientColor: HTMLInputElement = (
+            <input type="color" value="#4da3ff" aria-label="Gradient end color" title="The color the letters run to"
+                   onchange={() => studio.updateText(index, {gradient: gradientColor.value})}/>
+        )
+        const gradientAngle: HTMLSelectElement = (
+            <select aria-label="Gradient direction" onchange={() => studio.updateText(index, {gradientAngle: Number(gradientAngle.value)})}>
+                <option value="0">Left to right</option><option value="90">Top to bottom</option>
+                <option value="45">Diagonal down</option><option value="315">Diagonal up</option>
+            </select>
+        )
         const outlineColor: HTMLInputElement = (
             <input type="color" aria-label="Outline color" title="Outline color" onchange={() => studio.updateText(index, {outlineColor: outlineColor.value})}/>
         )
@@ -376,10 +395,48 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             <div className="text-editor">
                 {content}
                 <div className="row">{font}{weight}{fontFile}</div>
-                <div className="row">{align}<label className="switch">Italic{italic}</label><label className="switch">Outline only{hollow}</label>{color}</div>
+                <div className="row">{align}<label className="switch">Italic{italic}</label>{color}</div>
                 {shadow.row}{glow.row}
                 <div className="row outline-row">{outline.row}{outlineColor}</div>
+                <label className="switch">Outline only, no fill{hollow}</label>
+                <div className="row gradient-row"><label className="switch">Gradient{gradientOn}</label>{gradientAngle}{gradientColor}</div>
             </div>
+        )
+        // shape layers: which shape, its color, line and width
+        const shapeKind: HTMLSelectElement = (
+            <select aria-label="Shape" onchange={() => studio.updateShape(index, {kind: shapeKind.value as ShapeKind})}>
+                {ShapeKinds.map(([kind, label]) => <option value={kind}>{label}</option>)}
+            </select>
+        )
+        const shapeColor: HTMLInputElement = (
+            <input type="color" aria-label="Shape color" title="Shape color" onchange={() => studio.updateShape(index, {color: shapeColor.value})}/>
+        )
+        const shapeFilled: HTMLInputElement = <input type="checkbox" onchange={() => studio.updateShape(index, {filled: shapeFilled.checked})}/>
+        const shapeRange = (label: string, min: number, max: number, step: number, apply: (value: number) => void) => {
+            const input: HTMLInputElement = (
+                <input type="range" min={String(min)} max={String(max)} step={String(step)} aria-label={label}
+                       oninput={() => input.style.setProperty("--fill", `${(input.valueAsNumber - min) / (max - min) * 100}%`)}
+                       onchange={() => apply(input.valueAsNumber)}/>
+            )
+            const set = (value: number) => {
+                input.valueAsNumber = value
+                input.style.setProperty("--fill", `${(value - min) / (max - min) * 100}%`)
+            }
+            return {input, set, row: <label className="mod-range"><span>{label}</span>{input}</label> as HTMLElement}
+        }
+        const shapeStroke = shapeRange("Line", 0, 1, 0.01, value => studio.updateShape(index, {stroke: value}))
+        const shapeRatio = shapeRange("Width", 0.25, 4, 0.05, value => studio.updateShape(index, {ratio: value}))
+        const shapeEditor: HTMLElement = (
+            <div className="text-editor shape-editor">
+                <div className="row">{shapeKind}<label className="switch">Filled{shapeFilled}</label>{shapeColor}</div>
+                {shapeStroke.row}{shapeRatio.row}
+            </div>
+        )
+        const blend: HTMLSelectElement = (
+            <select aria-label="Blend mode" title="How the layer mixes with what is under it: Screen and Add light it up, Multiply darkens"
+                    onchange={() => studio.setOverlayState(index, {blend: blend.value as BlendMode})}>
+                {BlendModes.map(([mode, label]) => <option value={mode}>{`Blend: ${label}`}</option>)}
+            </select>
         )
         const reveal: HTMLSelectElement = (
             <select aria-label="Reveal from" title="Which side the Reveal slider wipes in from"
@@ -388,6 +445,8 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
                 <option value="top">Reveal from top</option><option value="bottom">Reveal from bottom</option>
                 <option value="words">Type on by words</option><option value="letters">Type on by letters</option>
                 <option value="lines">One line at a time</option>
+                <option value="blur">Blur in by words</option>
+                <option value="draw">Draw on</option>
             </select>
         )
         const animate: HTMLSelectElement = (
@@ -405,7 +464,8 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
         const body: HTMLElement = (
             <div className="layer-body">
                 {textEditor}
-                <div className="row">{placement}{replaceLabel}</div>
+                {shapeEditor}
+                <div className="row">{placement}{blend}{replaceLabel}</div>
                 <div className="row">{animate}{reveal}</div>
                 {group.sliders.map(def => <Slider lifecycle={lifecycle} studio={studio} def={def}/>)}
                 {timing}
@@ -432,11 +492,23 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             reveal.value = state.reveal
             // typing on by words or letters only makes sense for text
             for (const option of Array.from(reveal.options)) {
-                if (option.value === "words" || option.value === "letters" || option.value === "lines") {option.hidden = state.text === null}
+                if (option.value === "words" || option.value === "letters" || option.value === "lines" || option.value === "blur") {option.hidden = state.text === null}
+                if (option.value === "draw") {option.hidden = state.shape === null}
             }
-            const text = state.text
+            blend.value = state.blend
+            const text = state.text, shape = state.shape
             textEditor.hidden = text === null
-            replaceLabel.hidden = text !== null
+            shapeEditor.hidden = shape === null
+            replaceLabel.hidden = text !== null || shape !== null
+            if (shape !== null) {
+                shapeKind.value = shape.kind
+                shapeColor.value = shape.color
+                shapeFilled.checked = shape.filled
+                shapeFilled.disabled = shape.kind === "underline" || shape.kind === "arrow" || shape.kind === "dot"
+                shapeStroke.set(shape.stroke)
+                shapeRatio.set(shape.ratio)
+                shapeRatio.row.hidden = shape.kind === "underline" || shape.kind === "arrow"
+            }
             if (text !== null) {
                 if (document.activeElement !== content) {content.value = text.content}
                 fillFonts()
@@ -451,6 +523,10 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
                     control.input.style.setProperty("--fill", `${value * 100}%`)
                 }
                 outlineColor.value = text.outlineColor
+                gradientOn.checked = typeof text.gradient === "string"
+                if (typeof text.gradient === "string") {gradientColor.value = text.gradient}
+                gradientAngle.value = String(text.gradientAngle ?? 0)
+                gradientColor.disabled = gradientAngle.disabled = !gradientOn.checked
             }
             const values = [state.timing.offset, state.timing.speed, state.timing.trimIn, state.timing.trimOut]
             fields.forEach(([input], position) => {
@@ -484,6 +560,10 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
     )
 }
 
+/** Common lenses on a full frame camera (24 mm tall sensor), as vertical angles of view */
+const LensPresets: ReadonlyArray<number> = [24, 35, 50, 85, 135]
+const lensFov = (mm: number): number => 2 * Math.atan(12 / mm) * 180 / Math.PI
+
 type Panel = Readonly<{ name: string, icon: string, about: string, group: string, channels: ReadonlyArray<string> }>
 
 const groupKeys = (name: string): ReadonlyArray<string> => SliderGroups.find(group => group.name === name)?.sliders.map(({key}) => key) ?? []
@@ -496,11 +576,11 @@ const Panels: ReadonlyArray<Panel> = [
     {name: "Layers", icon: "layers", group: "Media", about: "Up to five images or videos on the picture or on screen",
         channels: SliderGroups.filter(group => group.name.startsWith("Layer ")).flatMap(group => group.sliders.map(({key}) => key))},
     {name: "Camera", icon: "camera", group: "Shot", about: "Angle, distance and perspective", channels: groupKeys("Camera")},
-    {name: "Lens", icon: "lens", group: "Shot", about: "Depth of field, focus and bokeh", channels: groupKeys("Lens")},
-    {name: "Light", icon: "light", group: "Shot", about: "The key light across the surface", channels: groupKeys("Light")},
+    {name: "Lens", icon: "lens", group: "Shot", about: "Depth of field, focus and the shape of the bokeh", channels: groupKeys("Lens")},
+    {name: "Light", icon: "light", group: "Shot", about: "The key light, a rim light and a gloss sweep across the glass", channels: groupKeys("Light")},
     {name: "Color", icon: "color", group: "Grade", about: "Contrast, color and tone", channels: groupKeys("Color")},
-    {name: "Effects", icon: "effects", group: "Grade", about: "Screen pixels, halation, distortion, sharpening", channels: groupKeys("Effects")},
-    {name: "Finish", icon: "finish", group: "Grade", about: "Exposure, bloom, vignette and grain", channels: groupKeys("Finish")},
+    {name: "Effects", icon: "effects", group: "Grade", about: "Screen pixels, halation, distortion, sharpening, streak flare and glitch", channels: groupKeys("Effects")},
+    {name: "Finish", icon: "finish", group: "Grade", about: "Exposure, bloom, vignette, grain and letterbox", channels: groupKeys("Finish")},
     {name: "Motion", icon: "spark", group: "Shot", about: "Speed ramps, wiggles and settings that follow the music", channels: ["tspeed"]},
     {name: "Audio", icon: "audio", group: "Sound", about: "Music that plays with the timeline and goes into the video", channels: ["vol"]},
     {name: "Brand", icon: "brand", group: "More", about: "Your logo, colors, font and store link, used by every workflow", channels: []},
@@ -653,6 +733,16 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
                 </div>
             ),
             name === "Camera" && <Pad lifecycle={lifecycle} studio={studio} label="Position" xKey="x" yKey="y"/>,
+            name === "Camera" && (
+                <div className="lens-presets" role="group" aria-label="Lens">
+                    <span>Lens</span>
+                    {LensPresets.map(mm => (
+                        <button title={`A ${mm} mm lens on a full frame camera: sets Perspective to ${lensFov(mm).toFixed(0)}°`}
+                                onclick={() => params.update({fov: lensFov(mm)})}>{`${mm}`}</button>
+                    ))}
+                    <span className="unit">mm</span>
+                </div>
+            ),
             name === "Lens" && <Pad lifecycle={lifecycle} studio={studio} label="Focus point" xKey="fx" yKey="fy"/>,
             // every setting in view: the ones that shape a shot first, the finer ones under them
             <div className="sliders">{[...sliders.filter(({key}) => !Advanced.has(key)), ...sliders.filter(({key}) => Advanced.has(key))]

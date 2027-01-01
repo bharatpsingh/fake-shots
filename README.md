@@ -18,11 +18,14 @@ The original makes still shots. Shotmesh turns them into finished, animated clip
   a live render bar on the picture, a welcome screen and a command palette (Ctrl/⌘ + K)
 - **Picture and layers** – the tilted picture and the background can each be an image, an animated GIF or WebP
   or a video; up to five layers on top, images, videos or **text**, on the tilted surface or flat on screen
-- **Text** – font, weight, alignment, italic, colour, shadow, glow and outline, or outline only (hollow letters); types on by words or by letters
-- **Camera** – turn, tilt, roll, zoom, perspective, pan left / right and up / down, and a handheld shake
-- **Lens and light** – focus point, blur, bokeh, fringing; a key light with its own colour and a second rim light
-- **Grade** – colour, effects (screen pixels, halation, distortion, sharpen), exposure, bloom, vignette, grain,
-  flash to white and dip to black
+- **Text** – font, weight, alignment, italic, colour or a two-colour gradient, shadow, glow and outline, or outline only (hollow letters);
+  types on by words or by letters, steps through lines, or blurs in word by word
+- **Shapes** – a ring, box, underline, arrow or dot to point at a control; it draws itself on like a pen with Reveal
+- **Camera** – turn, tilt, roll, zoom, perspective with 24 to 135 mm lens buttons, pan left / right and up / down, and a handheld shake
+- **Lens and light** – focus point, blur, bokeh with anamorphic (oval) and bladed (polygon) shapes, fringing;
+  a key light with its own colour, a second rim light and a gloss highlight that sweeps across the glass
+- **Grade** – colour, effects (screen pixels, halation, distortion, sharpen, a coloured streak flare, glitch),
+  exposure, bloom, vignette, grain, flash to white, dip to black and letterbox bars
 - **Animation** – every setting is its own keyed channel, with a dope sheet and a graph editor,
   fourteen easings including spring and soft spring, one-click camera moves, layer animations and transitions
 - **Motion** – a speed ramp for slow motion, and settings that move by themselves: a smooth wiggle or the music
@@ -93,11 +96,13 @@ The original makes still shots. Shotmesh turns them into finished, animated clip
 
 ### Layers and text
 
-- **+ Add image or video** and **+ Add text** add up to five layers
+- **+ Add image or video**, **+ Add text** and **+ Add shape** add up to five layers
+- **Blend** mixes a layer with what is under it: Normal, Screen, Add (glow), Multiply or Overlay
 - **On picture** puts a layer on the tilted surface, where it moves with the camera and gets the lens blur and light;
   **On screen** keeps it flat, for titles, logos and watermarks
 - Every layer has left / right, up / down, size, rotation, opacity, **Reveal** and **Blur**, each keyable
-- **Reveal** wipes a layer in from the left, right, top or bottom; text can also type on by words or by letters
+- **Reveal** wipes a layer in from the left, right, top or bottom; text can also type on by words or by letters,
+  or blur in word by word; a shape draws itself on
 - **Animate…** keys a ready move from the playhead: fade in, slide up or down, slide in from either side, pop,
   spin in, wipe in, fade out, wipe out
 - The list shows the front layer first; the arrows on a layer move it in front of or behind the next one, with its keys and timing
@@ -115,8 +120,9 @@ Every number is its own channel, like in Blender: animate as many as you like, e
 - **Dope sheet**: click or box-select keys, drag them, G grabs, S scales around the playhead,
   Ctrl + C / Ctrl + V copy and paste, Delete removes, M adds a marker, [ and ] set the play range
 - **Graph**: drag keys and bezier handles, Alt breaks the handles, N switches normalized and real values
-- **Interpolation** (T): auto, linear, constant, ease in & out, ease in, ease out, sine, cubic, expo, back,; the wheel zooms time, Shift + wheel pans, Alt + wheel (or over the channel names) scrolls the rows
+- **Interpolation** (T): auto, linear, constant, ease in & out, ease in, ease out, sine, cubic, expo, back,
   elastic, bounce, spring, soft spring
+- The wheel zooms time, Shift + wheel pans, Alt + wheel (or over the channel names) scrolls the rows
 - Drag the top edge of the timeline to size it, the tab on that edge (or a double-click) minimises it
 - Space plays, J K L shuttle, arrows step a frame, up and down jump between keys, D switches the editor (Tab moves on to the next control)
 
