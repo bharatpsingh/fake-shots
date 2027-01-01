@@ -180,9 +180,9 @@ Every push to `main` deploys to GitHub Pages (`.github/workflows/pages.yml`).
 
 ## Contributors
 
-- **Bharat Singh** ([GUIMESH](https://guimesh.com), [@bharatpsingh](https://github.com/bharatpsingh)): idea, design direction, testing and every decision
-- **Claude** (Anthropic's AI, [@claude](https://github.com/claude)): wrote the code with Bharat
-- **André Michelle** ([@andremichelle](https://github.com/andremichelle)): created Fake Shots, the renderer Shotmesh is built on
+- **Bharat Singh** ([GUIMESH](https://guimesh.com), [@bharatpsingh](https://github.com/bharatpsingh)): product, design and testing
+- **Claude** ([Anthropic](https://www.anthropic.com)): development
+- **André Michelle** ([@andremichelle](https://github.com/andremichelle)): original Fake Shots renderer
 
 ## License and credits
 
