@@ -25,6 +25,8 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
         if (window.confirm("Start a new project? Keys, background and music are cleared. Your saved looks stay, and Ctrl + Z brings the keys back.")) {
             await studio.newProject()
             Actions.run("timeline-frame")
+            // a fresh start begins where every start begins: the welcome, with its workflows
+            Actions.run("start")
         }
     }
     const saveProject = async () => Studio.download(await studio.projectFile(), `${studio.fileStem}.json`)
