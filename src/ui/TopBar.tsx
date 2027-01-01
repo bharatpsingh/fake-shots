@@ -29,6 +29,13 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
             Actions.run("start")
         }
     }
+    const clearEverything = async () => {
+        if (window.confirm("Clear everything? The picture, layers, music, keys and settings go, and the files this browser kept for them are deleted. Your brand kit, saved looks and fonts stay.")) {
+            await studio.clearEverything()
+            Actions.run("timeline-frame")
+            Actions.run("start")
+        }
+    }
     const saveProject = async () => Studio.download(await studio.projectFile(), `${studio.fileStem}.json`)
     const search: HTMLButtonElement = (
         <button className="search" onclick={onSearch} title="Every command, look and panel (Ctrl K)">
@@ -76,6 +83,7 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
             </div>
             <div className="actions">
                 <button className="quiet" onclick={newProject} title="Start over">New</button>
+                <button className="quiet" onclick={clearEverything} title="Clear the project and the files this browser kept for it">Clear</button>
                 <button className="quiet" onclick={() => projectFile.click()} title="Open a saved project">Open</button>
                 <button className="quiet" onclick={saveProject} title="Save the project as a file (Ctrl S)">Save</button>
                 <span className="divider"/>
@@ -97,6 +105,7 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
     update()
     Actions.add(
         {id: "new", label: "New project", group: "Project", run: newProject},
+        {id: "clear-everything", label: "Clear everything", group: "Project", keywords: "reset wipe delete", run: clearEverything},
         {id: "open-project", label: "Open project…", group: "Project", run: () => projectFile.click()},
         {id: "save-project", label: "Save project", group: "Project", shortcut: "Ctrl S", run: saveProject},
         {id: "rename", label: "Rename project", group: "Project", run: () => {

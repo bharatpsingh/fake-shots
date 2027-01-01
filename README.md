@@ -57,6 +57,7 @@ The original makes still shots. Shotmesh turns them into finished, animated clip
   Media (Picture, Background, Layers), Shot (Camera, Lens, Light), Grade (Color, Effects, Finish), Motion and Sound (Audio).
   Alt + 1 … 9 jumps to a panel, a dot marks one with animated settings, the bottom button shows the labels
 - **Reset** next to a panel's name sets its settings back to neutral; keys stay and Ctrl + Z undoes it
+- **New** starts over, **Clear** also deletes the files this browser kept (brand kit, saved looks and fonts stay)
 - **− 100% +** in the top bar sizes the whole interface (Ctrl + Alt + = and −, Ctrl + Alt + 0 resets)
 - **Ctrl/⌘ + K** opens the command palette, **Ctrl/⌘ + E** the render dialog, **F** hides the interface,
   **?** lists every shortcut

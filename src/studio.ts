@@ -348,6 +348,22 @@ export class Studio {
         this.showMessage("New project. Your saved looks are kept, Ctrl + Z brings the keys back.")
     }
 
+    /**
+     * Everything back to a first visit: a new project, no wiggles or music modulation, and every file this browser
+     * kept for the project deleted. Your brand kit, saved looks and loaded fonts stay.
+     */
+    async clearEverything(): Promise<void> {
+        await this.newProject()
+        this.#modulators = sanitizeModulators([])
+        this.#workflow = null
+        for (const slot of ["plugin", "background", "audio", "overlay1", "overlay2", "overlay3", "overlay4", "overlay5"] as const) {
+            void MediaStore.remove(slot)
+        }
+        this.#saveSettings()
+        this.#state.notify(this)
+        this.showMessage("Everything is cleared.")
+    }
+
     undo(): void {
         if (!this.history.undo()) {this.showMessage("Nothing to undo.")}
     }
