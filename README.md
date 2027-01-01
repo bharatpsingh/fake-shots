@@ -14,8 +14,7 @@ Shotmesh turns a flat screenshot or screen recording of a plugin into a tilted, 
 lens blur and light. Add titles, shapes and music, animate everything on a timeline, and render a finished video
 for YouTube, Instagram or Reels. It runs entirely in your browser. Nothing is installed and your files are never uploaded.
 
-Shotmesh is built on [Fake Shots](https://github.com/andremichelle/fake-shots) by André Michelle, whose WebGL lens
-renderer is the heart of the app. Shotmesh adds the animation, text, audio and video tools around it.
+Shotmesh is based on [Fake Shots](https://github.com/andremichelle/fake-shots) by André Michelle.
 
 ## Contents
 
@@ -262,17 +261,12 @@ with its source code available. See [NOTICE](NOTICE) for what changed and when.
 | [gifenc](https://github.com/mattdesl/gifenc) | GIF export | MIT |
 | [fflate](https://github.com/101arrowz/fflate) | Zip files | MIT |
 
-## Built on Fake Shots
+## Original Fake Shots
 
 <div align="center">
 
 ![An openDAW timeline rendered in perspective with shallow depth of field by Fake Shots](docs/screenshots/fake-shots-original.jpg)
 
-<sub>A shot made with the original <a href="https://andremichelle.github.io/fake-shots/">Fake Shots</a> by <a href="https://github.com/andremichelle">André Michelle</a>, showing the openDAW timeline.</sub>
+<sub>A still from the original <a href="https://andremichelle.github.io/fake-shots/">Fake Shots</a>.</sub>
 
 </div>
-
-Shotmesh exists because of André Michelle's idea: shoot a flat interface like a real product, with a tilted camera,
-real lens blur and light. His renderer powers every shot in Shotmesh.
-Try the original at [andremichelle.github.io/fake-shots](https://andremichelle.github.io/fake-shots/)
-and see the source at [github.com/andremichelle/fake-shots](https://github.com/andremichelle/fake-shots).

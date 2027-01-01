@@ -273,11 +273,7 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
                     <h1 id="start-title">Shotmesh</h1>
                     <p className="start-lede">Tilted macro shots of your interface, with real lens blur and light,
                         animated to music and rendered to video in your browser.</p>
-                    <p className="start-credit">
-                        Shotmesh is made by <strong>GUIMESH</strong>: animation, text, audio, layers and video export,
-                        built on the <a href="https://github.com/andremichelle/fake-shots" target="_blank" rel="noopener">Fake Shots</a> lens
-                        renderer by <a href="https://github.com/andremichelle" target="_blank" rel="noopener">André Michelle</a>.
-                    </p>
+                    <p className="start-credit">Shotmesh is made by <strong>GUIMESH</strong>.</p>
                     <p className="start-keys"><kbd>Ctrl</kbd> <kbd>K</kbd> finds any command, <kbd>?</kbd> lists the shortcuts</p>
                 </div>
                 {choices}
