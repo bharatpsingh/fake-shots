@@ -311,6 +311,7 @@ export class Studio {
     /** Starts over: no keys, the default look, no background or music, the example picture. Saved looks stay. */
     async newProject(): Promise<void> {
         if (this.#isBusy) {return}
+        this.#workflow = null
         this.setSpeed(0)
         this.history.commit()
         this.#applying = true
@@ -918,8 +919,29 @@ export class Studio {
     /** Aspect ratio of the picture, zero fills the window */
     get ratio(): number {return this.#ratio}
     set ratio(value: number) {
+        const changed = Math.abs(value - this.#ratio) > 1e-4
         this.#ratio = value
         this.#layout.notify(value)
+        // a workflow video you have not changed yet is laid out again for the new frame
+        if (changed && value > 0 && this.canRebuild) {void this.rebuildFor(value)}
+    }
+
+    #workflow: Nullable<{ run: (ratio: number) => Promise<void>, stamp: string }> = null
+    #rebuilding = false
+    #workflowStamp(): string {return JSON.stringify(this.animation.toJSON()) + JSON.stringify(this.params.values)}
+    /** Called by a workflow once it has built the video: how to build it again for another frame */
+    setWorkflow(run: (ratio: number) => Promise<void>): void {this.#workflow = {run, stamp: this.#workflowStamp()}}
+    get canRebuild(): boolean {return !this.#rebuilding && this.#workflow !== null && this.#workflow.stamp === this.#workflowStamp()}
+    async rebuildFor(ratio: number): Promise<boolean> {
+        const workflow = this.#workflow
+        if (workflow === null || this.#rebuilding) {return false}
+        this.#rebuilding = true
+        try {
+            await workflow.run(ratio)
+        } finally {
+            this.#rebuilding = false
+        }
+        return true
     }
 
     media(slot: Slot): Nullable<Media> {return this.#media[slot]}
@@ -1125,7 +1147,7 @@ export class Studio {
         const animated = (["yaw", "pitch", "roll", "zoom", "x", "y"] as const).some(key => this.animation.isAnimated(key))
         if (animated || yaw !== 0 || pitch !== 0 || roll !== 0 || this.renderer === null) {return}
         const viewAspect = this.renderer.width / this.renderer.height
-        this.params.update({x: 0.5, y: 0.5, fx: 0.5, fy: 0.5, zoom: Math.max(0.25, Math.min(1, viewAspect / imageAspect))})
+        this.params.update({x: 0.5, y: 0.5, fx: 0.5, fy: 0.5, zoom: Math.max(0.08, Math.min(1, viewAspect / imageAspect))})
     }
 
     #tick(renderer: Renderer): void {
@@ -1509,6 +1531,22 @@ export class Studio {
      */
     async exportFormats(formats: ReadonlyArray<Readonly<{ ratio: number, longSide: int, suffix: string }>>, format: VideoFormat,
                         passes: int, shutter: number, bitrate: number, loudness: boolean): Promise<void> {
+        // a workflow video not changed since it was built is built again for each frame: the best layout for each
+        if (this.canRebuild) {
+            const original = this.#ratio
+            let built = 0
+            for (let index = 0; index < formats.length; index++) {
+                const entry = formats[index]
+                this.showMessage(`Laying out ${entry.suffix.replace(/^-/, "")} (${index + 1} of ${formats.length})`)
+                await this.rebuildFor(entry.ratio)
+                const ok = await this.exportVideo(entry.longSide, format, passes, shutter, bitrate, entry.ratio, {loudness, suffix: entry.suffix})
+                if (!ok) {break}
+                built++
+            }
+            await this.rebuildFor(original > 0 ? original : 16 / 9)
+            if (built === formats.length) {this.showMessage(`Rendered ${built} formats.`)}
+            return
+        }
         const values = {...this.params.values}
         const keys = this.animation.toJSON()
         const ratio = this.#ratio

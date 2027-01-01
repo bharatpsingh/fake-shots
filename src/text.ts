@@ -11,6 +11,8 @@ export type TextSpec = {
     glow: number
     outline: number
     outlineColor: string
+    /** letter spacing in em: titles a little tighter, small labels spaced out */
+    tracking?: number
 }
 /** A built-in font, or the family name of one you loaded */
 export type TextFont = string
@@ -44,12 +46,19 @@ export const sanitizeText = (input: unknown): TextSpec | null => {
         shadow: unit(record.shadow),
         glow: unit(record.glow),
         outline: unit(record.outline),
-        outlineColor: typeof record.outlineColor === "string" && /^#[0-9a-f]{6}$/i.test(record.outlineColor) ? record.outlineColor : "#000000"
+        outlineColor: typeof record.outlineColor === "string" && /^#[0-9a-f]{6}$/i.test(record.outlineColor) ? record.outlineColor : "#000000",
+        tracking: typeof record.tracking === "number" && Number.isFinite(record.tracking) ? Math.max(-0.1, Math.min(0.5, record.tracking)) : 0
     }
 }
 
 // drawn large, so the text stays sharp when the camera pushes in close
 const Size = 180
+
+/** Letter spacing on a canvas (Chrome, Edge, Safari 17+; elsewhere the text keeps its normal spacing) */
+const setTracking = (context: CanvasRenderingContext2D, spec: Readonly<TextSpec>): void => {
+    const canvas = context as CanvasRenderingContext2D & { letterSpacing?: string }
+    if ("letterSpacing" in canvas) {canvas.letterSpacing = `${Math.round((spec.tracking ?? 0) * Size)}px`}
+}
 
 /** How the text animates in when a text layer's Reveal is set to words or letters */
 export type TextUnits = "words" | "letters" | "lines"
@@ -61,7 +70,10 @@ const layout = (spec: Readonly<TextSpec>): Layout => {
     const lines = (spec.content.trim() === "" ? " " : spec.content).split("\n")
     const measure = document.createElement("canvas").getContext("2d")!
     measure.font = font
-    const widths = lines.map(line => measure.measureText(line).width)
+    setTracking(measure, spec)
+    // letter spacing also follows the last letter: not part of the line
+    const trailing = "letterSpacing" in measure ? (spec.tracking ?? 0) * Size : 0
+    const widths = lines.map(line => Math.max(1, measure.measureText(line).width - trailing))
     // room for the glow, the shadow and the outline, so nothing is cut at the edges
     const pad = Size * (0.3 + spec.glow * 0.5 + spec.shadow * 0.35 + spec.outline * 0.08), lineHeight = Size * 1.18
     return {
@@ -100,6 +112,7 @@ export const drawText = (canvas: HTMLCanvasElement, spec: Readonly<TextSpec>, pr
     const context = canvas.getContext("2d")!
     context.clearRect(0, 0, canvas.width, canvas.height)
     context.font = box.font
+    setTracking(context, spec)
     context.textBaseline = "top"
     context.textAlign = "left"
     // split every line into the pieces that appear one after another, keeping the spaces with them

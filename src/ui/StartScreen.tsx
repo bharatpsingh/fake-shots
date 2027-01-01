@@ -119,11 +119,9 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
         restore.textContent = `Show ${hiddenIds.size} hidden`
         restore.hidden = hiddenIds.size === 0
     }
-    const blank = row("picture", "Blank shot", "any length", () => {
-        Actions.run("open")
-        dismiss()
-    }, "workflow").button
-    blank.title = "One picture and the whole studio, no template"
+    // straight to the studio: the empty stage has its own "Open image or video"
+    const blank = row("picture", "Blank shot", "any length", () => dismiss(), "workflow").button
+    blank.title = "The whole studio, no template"
     const show: HTMLInputElement = (
         <input type="checkbox" onchange={() => {
             try {localStorage.setItem(HideStorage, show.checked ? "0" : "1")} catch (_) {/* optional */}
@@ -156,6 +154,9 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
         choices.hidden = false
     }
     const showSetup = (workflow: Workflow) => {
+        // the frame on the page now, unless the workflow is made for one; the nearest of the offered frames
+        const wanted = workflow.format ?? (studio.ratio > 0 ? studio.ratio : 16 / 9)
+        format = Formats.reduce((best, [, value]) => Math.abs(Math.log(value / wanted)) < Math.abs(Math.log(best / wanted)) ? value : best, Formats[0][1])
         const file = (label: string, accept: string, multiple: boolean, hint: string) => {
             const input: HTMLInputElement = <input type="file" accept={accept}/>
             input.multiple = multiple
@@ -241,10 +242,6 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
             <p className="row-hint">{brandNote} Every format in the render dialog makes 9:16, 1:1 and 16:9 in one go.</p>,
             <div className="start-foot">{build}</div>
         )
-        if (workflow.format !== undefined) {
-            format = workflow.format
-            formatButtons.forEach((button, index) => button.classList.toggle("on", Math.abs(Formats[index][1] - format) < 0.01))
-        }
         choices.hidden = true
         setup.hidden = false
     }

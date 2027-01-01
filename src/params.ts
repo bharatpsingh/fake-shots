@@ -34,7 +34,7 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
             def("yaw", "Turn", -65, 65, 0.5),
             def("pitch", "Tilt", -65, 65, 0.5),
             def("roll", "Roll", -45, 45, 0.5),
-            def("zoom", "Zoom", 0.25, 6, 0.01),
+            def("zoom", "Zoom", 0.08, 6, 0.01),
             def("fov", "Perspective", 8, 70, 1),
             def("x", "Pan left / right", -0.25, 1.25, 0.001),
             def("y", "Pan up / down", -0.25, 1.25, 0.001),
@@ -256,7 +256,7 @@ export const shaken = (values: Readonly<Values>, time: number): Readonly<Values>
     }
 }
 
-export const clampZoom = (value: number): number => clamp(value, 0.25, 6)
+export const clampZoom = (value: number): number => clamp(value, 0.08, 6)
 export const clampAngle = (value: number): number => clamp(value, -65, 65)
 
 const StorageKey = "uiShot"
