@@ -10,6 +10,19 @@ His renderer is the heart of it; Shotmesh adds the studio around it. Built with 
 
 **Try it:** [bharatpsingh.github.io/shotmesh](https://bharatpsingh.github.io/shotmesh/)
 
+## Screenshots
+
+![Shotmesh with a Launch trailer for Grit Factory](docs/screenshots/grit.jpg)
+<sub>Grit Factory by Punch Audio Plugins. GUI design: GUIMESH.</sub>
+
+![Shotmesh with a Cinematic reveal for Flint](docs/screenshots/flint.jpg)
+<sub>Flint Limiting Amplifier by Canvas Audio. GUI design: GUIMESH.</sub>
+
+![Shotmesh with Three features for Monarch](docs/screenshots/monarch.jpg)
+<sub>Monarch Tape Machine by Canvas Audio. GUI design: GUIMESH.</sub>
+
+Plugin names and interfaces belong to their manufacturers and are shown as examples only.
+
 ## What Shotmesh adds
 
 The original makes still shots. Shotmesh turns them into finished, animated clips:
