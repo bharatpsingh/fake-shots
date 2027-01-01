@@ -116,9 +116,10 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
     setScale(scaleIndex)
     window.addEventListener("keydown", event => {
         if (!(event.ctrlKey || event.metaKey) || !event.altKey) {return}
-        if (event.key === "=" || event.key === "+") {event.preventDefault(); setScale(scaleIndex + 1)}
-        else if (event.key === "-" || event.key === "_") {event.preventDefault(); setScale(scaleIndex - 1)}
-        else if (event.key === "0") {event.preventDefault(); setScale(2)}
+        // the physical key: on a Mac, Option changes the character (Option + = types ≠)
+        if (event.code === "Equal" || event.code === "NumpadAdd") {event.preventDefault(); setScale(scaleIndex + 1)}
+        else if (event.code === "Minus" || event.code === "NumpadSubtract") {event.preventDefault(); setScale(scaleIndex - 1)}
+        else if (event.code === "Digit0" || event.code === "Numpad0") {event.preventDefault(); setScale(2)}
     })
     const element: HTMLElement = (
         <header className="topbar">

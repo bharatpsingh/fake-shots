@@ -23,7 +23,7 @@ vec3 bl(vec2 u,float l){vec2 s=exp2(l)*2./R;vec3 c=textureLod(B,u,l).rgb*4.;
  for(int i=0;i<4;i++){float a=float(i)*1.5708;c+=textureLod(B,u+s*vec2(cos(a),sin(a)),l).rgb*2.+textureLod(B,u+s*1.414*vec2(cos(a+.7854),sin(a+.7854)),l).rgb;}return c/16.;}
 void main(){vec2 u=gl_FragCoord.xy/R;float gs=0.;
  // glitch: bands of rows jump sideways and the colour channels split, a new pattern 14 times a second
- if(glitch>0.){float tq=floor(time*14.)+seed;float band=floor(u.y*18.+h(vec2(tq,3.))*5.);
+ if(glitch>0.){float tq=floor(time*14.);float band=floor(u.y*18.+h(vec2(tq,3.))*5.);
   if(h(vec2(band,tq))<glitch*.55){u.x+=(h(vec2(band,tq+7.))-.5)*glitch*.16;}
   gs=glitch*.01*(1.+step(.65,h(vec2(tq,9.)))*2.5);}
  vec2 d=u-.5;

@@ -125,7 +125,8 @@ A short tour points out the main parts of the studio the first time you open it.
 - **Capture** takes a screenshot of any app window. **Record** records your screen while you use the plugin.
   Tick **Share system audio** to record your DAW's sound as the music. **Crop to the plugin** lets you cut out
   just the plugin window.
-- A video with sound uses its sound as the music if no music is loaded yet.
+- A video with sound uses its sound as the music if no music is loaded yet. The **Video sound** switch in the
+  Picture panel mutes it or turns it back on, in the preview and in the render.
 - The **Resources** panel links free music, sound effects, fonts, backgrounds, stock video and icons.
 - Double-click anything on the timeline and its settings open in the inspector.
 - **New** starts a new project. **Clear all** also deletes the files stored in this browser.

@@ -543,9 +543,32 @@ export class Studio {
             this.showMessage("The picture is not a video, so it has no sound to use.")
             return false
         }
-        const used = await this.loadAudio(new File([stored.blob], stored.name, {type: stored.blob.type}), true)
+        const used = await this.#loadVideoSound(new File([stored.blob], stored.name, {type: stored.blob.type}))
         this.showMessage(used ? `The sound of ${stored.name} is the music track now.` : `${stored.name} has no sound.`)
         return used
+    }
+
+    /** Loads a video's own sound as the music, placed, trimmed and looped like the video so both stay together */
+    async #loadVideoSound(file: File): Promise<boolean> {
+        if (!await this.loadAudio(file, true)) {return false}
+        const timing = this.#timing.plugin
+        this.setAudio({...DefaultAudio, offset: timing.offset, trimIn: timing.trimIn, trimOut: timing.trimOut, loop: timing.loop})
+        return true
+    }
+
+    /** True when the music is the sound of the video that is the picture */
+    get audioIsVideoSound(): boolean {
+        const media = this.#media.plugin
+        return this.#audio !== null && media !== null && media.isAnimated && this.#audio.name === media.name
+    }
+
+    /** Plays or mutes the video's own sound; turning it on loads it when other music, or none, is there */
+    async setVideoSound(on: boolean): Promise<void> {
+        if (!on) {
+            if (this.audioIsVideoSound) {this.setAudio({muted: true})}
+            return
+        }
+        if (this.audioIsVideoSound) {this.setAudio({muted: false})} else {await this.useVideoSound()}
     }
 
     removeAudio(): void {
@@ -1078,9 +1101,9 @@ export class Studio {
         const media = this.#media[slot]
         if (slot === "plugin" && media !== null && media.isAnimated && file.type.startsWith("video/")) {
             if (this.#audio === null) {
-                if (await this.loadAudio(file, true)) {this.showMessage(`The sound of ${file.name} is the music track now.`)}
+                if (await this.#loadVideoSound(file)) {this.showMessage(`The sound of ${file.name} is the music track now. Switch off “Video sound” in the Picture panel to mute it.`)}
             } else {
-                this.showMessage("Your music stays. To use the video's own sound, press “Use the video's sound” in the Picture panel.")
+                this.showMessage("Your music stays. To use the video's own sound, switch on “Video sound” in the Picture panel.")
             }
         }
     }
@@ -1390,14 +1413,16 @@ export class Studio {
             }
             this.#saveSettings()
             this.history.commit()
-            // text is in the file, so text layers are drawn again; pictures, videos and music are not
+            // text and shapes are in the file, so those layers are drawn again; pictures, videos and music are not
             for (let index = 0; index < OverlayCount; index++) {
                 const slot = this.#overlays[index]
                 if (slot.state.text !== null) {
                     await this.#loadOverlay(index, await renderText(slot.state.text), Studio.#textName(slot.state.text), true, true)
+                } else if (slot.state.shape !== null) {
+                    await this.#loadOverlay(index, await renderShape(slot.state.shape), Studio.#shapeName(slot.state.shape), true, true)
                 }
             }
-            this.showMessage("Project opened, with its text and fonts. Pictures, videos and audio are not part of it, add them again if needed.")
+            this.showMessage("Project opened, with its text, shapes and fonts. Pictures, videos and audio are not part of it, add them again if needed.")
         } catch (reason) {
             console.warn(reason)
             this.showMessage("That is not a Shotmesh project file.")
