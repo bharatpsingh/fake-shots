@@ -33,12 +33,13 @@ type Drag =
 type Original = { channel: NumberKey, time: number, value: number }
 
 const Gutter = 176
-// the mute button at the bottom right of the music lane's name
-const MuteWidth = 52
+// the mute button on the music clip, at its lower left
+const MuteWidth = 22
+const MuteHeight = 18
 const Ruler = 26
 const RowHeight = 22
 // the music gets a lane of its own, tall enough to see the waveform and grab its trims and fades
-const AudioHeight = 64
+const AudioHeight = 40
 const ClipHeight = 28
 // curve colours stay clear of the key states (green animated, yellow keyed, orange changed)
 const Palette = ["#ff7a6b", "#d58cff", "#5fe0e0", "#ff8fc7", "#b7e36b", "#9aa7ff", "#e8b07a", "#c9c98a"]
@@ -641,6 +642,13 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         context.fillText(mode === "dope" ? "Channels" : normalize ? "Channels · normalized" : "Channels · values", 12, Ruler / 2)
     }
 
+    // text cut to a width with an ellipsis, so a long file name never runs under a button
+    const fitText = (text: string, max: number): string => {
+        if (context.measureText(text).width <= max) {return text}
+        let cut = text
+        while (cut.length > 1 && context.measureText(cut + "…").width > max) {cut = cut.slice(0, -1)}
+        return cut + "…"
+    }
     const drawGutter = (list: ReadonlyArray<Row>, h: number) => {
         context.save()
         context.beginPath()
@@ -659,26 +667,22 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             }
             if (row.kind === "layer") {
                 context.fillStyle = theme().ink
-                context.fillText(`${row.index + 1}  ${layerName(row.index)}`.slice(0, 24), 12, middle)
+                context.fillText(fitText(`${row.index + 1}  ${layerName(row.index)}`, Gutter - 20), 12, middle)
             } else if (row.kind === "picture") {
                 context.fillStyle = "#8fd6a0"
-                context.fillText(`▶  ${studio.media("plugin")?.name ?? "Picture"}`.slice(0, 24), 12, middle)
+                context.fillText(fitText(`▶  ${studio.media("plugin")?.name ?? "Picture"}`, Gutter - 20), 12, middle)
             } else if (row.kind === "audio") {
                 context.fillStyle = "#7ab8ff"
-                context.fillText(`♪  ${studio.audio?.name ?? "Music"}`.slice(0, 24), 12, middle)
+                context.fillText(fitText(`♪  ${studio.audio?.name ?? "Music"}`, Gutter - 20), 12, middle)
                 const settings = studio.audioSettings
                 context.fillStyle = theme().faint
                 context.font = "11px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
-                context.fillText(`Fade in ${settings.fadeIn.toFixed(1)} s · out ${settings.fadeOut.toFixed(1)} s`, 12, middle + 18)
-                context.fillText(settings.loop ? "Loops" : "Plays once", 12, middle + 33)
-                // a mute button on the lane: click to mute or play the music, in the preview and the render
-                const bx = Gutter - MuteWidth - 8, by = y + heightOf(row) - 24
-                context.fillStyle = settings.muted ? "#ff6b5a" : "#2a2a2d"
-                context.fillRect(bx, by, MuteWidth, 18)
-                context.fillStyle = settings.muted ? "#1a0b09" : theme().ink
-                context.textAlign = "center"
-                context.fillText(settings.muted ? "Muted" : "Mute", bx + MuteWidth / 2, by + 13)
-                context.textAlign = "left"
+                context.fillText(`Fades ${settings.fadeIn.toFixed(1)} / ${settings.fadeOut.toFixed(1)} s, ${settings.loop ? "loops" : "once"}`, 12, middle + 16)
+                if (settings.muted) {
+                    context.font = "11px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
+                    context.fillStyle = "#e8b44c"
+                    context.fillText("Muted", Gutter - 8 - context.measureText("Muted").width, middle + 16)
+                }
                 context.font = "12px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
             } else if (row.kind === "summary") {
                 context.fillStyle = theme().ink
@@ -763,6 +767,30 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     }
 
     /** The music as a clip: drag it to slide, drag its edges to trim. */
+    const muteBox = (x0: number, top: number, height: number): [number, number] =>
+        [Math.max(x0, Gutter) + 8, top + (height - MuteHeight) / 2]
+    // a small speaker, with a cross when muted
+    const drawSpeaker = (cx: number, cy: number, muted: boolean) => {
+        context.save()
+        context.fillStyle = muted ? "#1a1408" : "#cfe3ff"
+        context.strokeStyle = context.fillStyle
+        context.lineWidth = 1.5
+        context.beginPath()
+        context.moveTo(cx - 6, cy - 2.5); context.lineTo(cx - 3, cy - 2.5); context.lineTo(cx + 1, cy - 6)
+        context.lineTo(cx + 1, cy + 6); context.lineTo(cx - 3, cy + 2.5); context.lineTo(cx - 6, cy + 2.5)
+        context.closePath(); context.fill()
+        context.beginPath()
+        if (muted) {
+            context.moveTo(cx + 3.5, cy - 3); context.lineTo(cx + 8.5, cy + 3)
+            context.moveTo(cx + 8.5, cy - 3); context.lineTo(cx + 3.5, cy + 3)
+        } else {
+            context.arc(cx + 2, cy, 4, -0.9, 0.9)
+            context.moveTo(cx + 2 + 7 * Math.cos(-0.9), cy + 7 * Math.sin(-0.9))
+            context.arc(cx + 2, cy, 7, -0.9, 0.9)
+        }
+        context.stroke()
+        context.restore()
+    }
     const drawAudioClip = (y: number) => {
         const track = studio.audio
         if (track === null) {return}
@@ -802,6 +830,11 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         context.fillStyle = theme().ink
         if (fadeInX >= Gutter && fadeInX <= width()) {context.fillRect(fadeInX - 4, top - 1, 8, 8)}
         if (Number.isFinite(fadeOutX) && fadeOutX >= Gutter && fadeOutX <= width()) {context.fillRect(fadeOutX - 4, top - 1, 8, 8)}
+        // the mute button on the clip itself, at its lower left where it stays in view
+        const [mx, my] = muteBox(x0, top, height)
+        context.fillStyle = settings.muted ? "#e8b44c" : "#0b1520cc"
+        context.fillRect(mx, my, MuteWidth, MuteHeight)
+        drawSpeaker(mx + MuteWidth / 2, my + MuteHeight / 2, settings.muted)
         // trim handles on the clip edges
         if (timeToX(start) >= Gutter) {context.fillRect(timeToX(start), top, 3, height)}
         if (Number.isFinite(end) && timeToX(end) <= width()) {context.fillRect(timeToX(end) - 3, top, 3, height)}
@@ -966,6 +999,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         | { kind: "keys", keys: Array<Key> }
         | { kind: "handle", channel: NumberKey, key: Key, side: "left" | "right" }
         | { kind: "audio", part: "slide" | "in" | "out" | "fadeIn" | "fadeOut" }
+        | { kind: "mute" }
         | { kind: "clip", index: number, clip: Clip, part: "slide" | "in" | "out" }
         | { kind: "empty" }
 
@@ -978,7 +1012,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         }
         if (x < Gutter) {return {kind: "gutter", row: rowAt(y), remove: x > Gutter - 26}}
         if (mode === "dope") {
-            const row = rows()[rowAt(y)]
+            const rowIndex = rowAt(y)
+            const row = rows()[rowIndex]
             if (row === undefined) {return {kind: "empty"}}
             if (row.kind === "layer") {
                 for (const clip of clipsOf(row.index)) {
@@ -996,11 +1031,13 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 const [start, end] = track.clip(settings)
                 const startX = timeToX(start), endX = Number.isFinite(end) ? timeToX(end) : Number.POSITIVE_INFINITY
                 // the fade squares sit along the top of the lane
-                const top = rowY(rows().indexOf(row)) + 4
+                const top = rowY(rowIndex) + 4
                 if (y < top + 12) {
                     if (Math.abs(x - timeToX(start + settings.fadeIn)) < 7) {return {kind: "audio", part: "fadeIn"}}
                     if (Number.isFinite(end) && Math.abs(x - timeToX(end - settings.fadeOut)) < 7) {return {kind: "audio", part: "fadeOut"}}
                 }
+                const [mx, my] = muteBox(startX, top, AudioHeight - 9)
+                if (x >= mx && x <= mx + MuteWidth && y >= my && y <= my + MuteHeight && startX < width()) {return {kind: "mute"}}
                 if (Math.abs(x - startX) < 6) {return {kind: "audio", part: "in"}}
                 if (Math.abs(x - endX) < 6) {return {kind: "audio", part: "out"}}
                 return x > startX && x < endX ? {kind: "audio", part: "slide"} : {kind: "empty"}
@@ -1302,9 +1339,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 case "gutter": {
                     const row = rows()[hit.row]
                     if (row === undefined) {break}
-                    if (row.kind === "audio" && point.x >= Gutter - MuteWidth - 8 && point.y >= rowY(hit.row) + heightOf(row) - 26) {
-                        studio.setAudio({muted: !studio.audioSettings.muted})
-                    } else if (row.kind === "group") {
+                    if (row.kind === "group") {
                         if (collapsed.has(row.name)) {collapsed.delete(row.name)} else {collapsed.add(row.name)}
                     } else if (row.kind === "channel" && hit.remove) {
                         animation.removeChannel(row.channel)
@@ -1339,6 +1374,9 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 case "handle":
                     drag = {kind: "handle", channel: hit.channel, key: hit.key, side: hit.side}
                     break
+                case "mute":
+                    studio.setAudio({muted: !studio.audioSettings.muted})
+                    break
                 case "audio": {
                     const track = studio.audio
                     if (track === null) {break}
@@ -1372,8 +1410,9 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             if (drag === null) {
                 // the pointer shows what a drag would do: move a clip, or trim and fade its edges
                 const hit = hitTest(point.x, point.y)
-                canvas.style.cursor = (hit.kind === "clip" || hit.kind === "audio")
+                canvas.style.cursor = hit.kind === "mute" ? "pointer" : (hit.kind === "clip" || hit.kind === "audio")
                     ? (hit.part === "slide" ? "grab" : "ew-resize") : ""
+                canvas.title = hit.kind === "mute" ? (studio.audioSettings.muted ? "Unmute the music" : "Mute the music, also in the render") : ""
                 return
             }
             switch (drag.kind) {

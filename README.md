@@ -170,7 +170,7 @@ A short tour points out the main parts of the studio the first time you open it.
 - The music has its own timeline lane. Drag it to move it, drag its edges to trim it,
   and drag the squares on top to set the fades.
 - Beat and bar lines run across the timeline. **Snap to beats** makes keys land on them.
-- The **Mute** button on the music lane silences the music in the preview and in the render. Click it again to unmute.
+- The **speaker button** on the music clip mutes the music in the preview and in the render. Click it again to unmute.
 
 </details>
 
