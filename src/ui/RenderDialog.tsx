@@ -237,6 +237,11 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
         const frames = animation.frameCount
         const seconds = frames / animation.fps
         const audio = studio.audio !== null && !studio.audioSettings.muted
+        // loudness needs music that plays: greyed out, with the reason, when there is none or it is muted
+        const loudInput = loud.element.querySelector("input")!
+        loudInput.disabled = !audio
+        loud.element.classList.toggle("disabled", !audio)
+        loud.element.title = audio ? "" : studio.audio === null ? "Load music in the Audio panel first" : "The music is muted"
         const rate = settings.bitrate > 0 ? `${settings.bitrate} Mbit/s` : "auto bitrate"
         summary.replaceChildren(
             ...[batch ? "3 files: 1080 × 1920, 1080 × 1080, 1920 × 1080" : `${w} × ${h}`, `${frames} frames`, `${seconds.toFixed(2)} s at ${animation.fps} fps`, `${settings.passes} samples`,

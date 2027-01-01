@@ -71,6 +71,11 @@ const AudioSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studi
     )
     const remove: HTMLButtonElement = <button className="quiet" onclick={() => studio.removeAudio()}>Remove</button>
     const info: HTMLElement = <p className="media-info"/>
+    // the picture's own sound, where people look for sound; greyed out until the picture is a video
+    const videoOn: HTMLInputElement = <input type="checkbox" onchange={() => studio.setVideoSound(videoOn.checked)}/>
+    const videoState: HTMLElement = <span className="video-sound-state"/>
+    const videoRow: HTMLElement = <label className="switch video-sound" title="Play the sound of the video, or mute it">Video sound{videoState}{videoOn}</label>
+    const videoNote: HTMLElement = <p className="hint">Load a video as the picture to use its sound.</p>
     const field = (label: string, key: "offset" | "trimIn" | "trimOut" | "fadeIn" | "fadeOut", step: string, title: string) => {
         const input: HTMLInputElement = (
             <input type="number" step={step} aria-label={label} title={title} onchange={() => {
@@ -100,7 +105,7 @@ const AudioSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studi
                 {trimInField}{trimOutField}{offsetField}
                 {fadeInField}{fadeOutField}
                 <label className="switch">Loop the trimmed part{loop}</label>
-                <label className="switch">Mute, also in the export{muted}</label>
+                <label className="switch">Mute the music, also in the render{muted}</label>
             </div>
             <div className="row">{fit}{bars}</div>
         </div>
@@ -118,6 +123,12 @@ const AudioSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studi
         }
         loop.checked = values.loop
         muted.checked = values.muted
+        const isVideo = studio.media("plugin")?.isAnimated === true
+        videoOn.disabled = !isVideo
+        videoRow.classList.toggle("disabled", !isVideo)
+        videoOn.checked = studio.audioIsVideoSound && !values.muted
+        videoState.textContent = !isVideo ? "" : videoOn.checked ? "On" : "Off (muted)"
+        videoNote.hidden = isVideo
     }
     lifecycle.ownAll(
         studio.subscribeLayers(update),
@@ -128,6 +139,8 @@ const AudioSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studi
     return (
         <section className="audio">
             <h2>Audio</h2>
+            {videoRow}
+            {videoNote}
             <div className="media-box">
                 <div className="row"><label className="file">Open audio{file}</label>{remove}</div>
                 {info}
@@ -613,7 +626,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
         <button className="quiet" onclick={() => studio.removeBackground()}>Remove</button>
     )
     const color: HTMLInputElement = (
-        <input type="color" aria-label="Background color" title="Colour behind the picture when there is no background"
+        <input type="color" aria-label="Background color" title="Color behind the picture when there is no background"
                oninput={() => params.update({bgColor: color.value})}/>
     )
     const pluginInfo: HTMLElement = <p className="media-info"/>
@@ -731,7 +744,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
                 <div className="background">
                     <div className="row">
                         <label className="file">Open background{backgroundFile}</label>
-                        {color}
+                        <label className="swatch-label"><span>Color</span>{color}</label>
                     </div>
                     <div className="row">{backgroundInfo}{removeBackground}</div>
                     <LayerTiming lifecycle={lifecycle} studio={studio} slot="background"/>
@@ -753,7 +766,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
             <div className="sliders">{[...sliders.filter(({key}) => !Advanced.has(key)), ...sliders.filter(({key}) => Advanced.has(key))]
                 .map(def => <Slider lifecycle={lifecycle} studio={studio} def={def}/>)}</div>,
             name === "Camera" && <label className="switch">Always fill the frame{fill}</label>,
-            name === "Background" && <p className="hint">Shows around the picture when “Always fill the frame” is off.</p>
+            name === "Background" && <p className="hint">The background shows around the picture when “Always fill the frame” in the Camera panel is off.</p>
         ].filter(part => part !== false)
     }
 

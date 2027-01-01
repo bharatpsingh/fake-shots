@@ -66,7 +66,7 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
             def("warm", "Cool to warm", -1, 1, 0.01),
             def("sheen", "Glass sheen", 0, 2, 0.01),
             def("lhue", "Light color", 0, 360, 1),
-            def("lsat", "Colour amount", 0, 1, 0.01),
+            def("lsat", "Color amount", 0, 1, 0.01),
             def("rimpow", "Rim light", 0, 3, 0.01),
             def("rimx", "Rim left / right", -0.2, 1.2, 0.01),
             def("rimy", "Rim up / down", -0.2, 1.2, 0.01),
@@ -225,7 +225,7 @@ export const channelLabel = (key: NumberKey): string => {
 export const Advanced: ReadonlySet<NumberKey> = new Set<NumberKey>([
     "fov", "x", "y", "shake", "shakeSpeed",
     "range", "spot", "boost", "ca", "fx", "fy",
-    "lsize", "amb", "sheen", "lhue", "lsat", "rimpow", "rimx", "rimy", "rimhue", "glossPos", "ana", "blades", "streakHue",
+    "lsize", "amb", "sheen", "lhue", "lsat", "rimpow", "rimx", "rimy", "rimhue",
     "bgZoom", "bgPar", "radius", "shadow",
     "vib", "hue", "tint", "shd", "hil", "fade",
     "flash", "dip"

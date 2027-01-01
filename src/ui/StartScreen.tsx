@@ -17,8 +17,8 @@ const Blank: Remembered = {name: "", tagline: "", features: "", presets: "", pri
 const HiddenStorage = "shotmeshHiddenWorkflows"
 const OpenStorage = "shotmeshOpenCategory"
 const Labels: Record<TextField, readonly [string, string, boolean]> = {
-    name: ["Plugin name", "Grit Factory", false],
-    tagline: ["Tagline", "Analog saturation with attitude", false],
+    name: ["Plugin name", "Your plugin", false],
+    tagline: ["Tagline", "What it does, in one line", false],
     features: ["Features, one per line", "Three saturation stages\nMid/side drive", true],
     presets: ["Preset names, one per line", "Warm Tape\nBroken Console\nAir Lift", true],
     price: ["Price", "$49", false],

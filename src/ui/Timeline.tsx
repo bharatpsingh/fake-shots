@@ -33,6 +33,8 @@ type Drag =
 type Original = { channel: NumberKey, time: number, value: number }
 
 const Gutter = 176
+// the mute button at the bottom right of the music lane's name
+const MuteWidth = 52
 const Ruler = 26
 const RowHeight = 22
 // the music gets a lane of its own, tall enough to see the waveform and grab its trims and fades
@@ -668,7 +670,15 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 context.fillStyle = theme().faint
                 context.font = "11px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
                 context.fillText(`Fade in ${settings.fadeIn.toFixed(1)} s · out ${settings.fadeOut.toFixed(1)} s`, 12, middle + 18)
-                context.fillText(settings.muted ? "Muted" : settings.loop ? "Loops" : "Plays once", 12, middle + 33)
+                context.fillText(settings.loop ? "Loops" : "Plays once", 12, middle + 33)
+                // a mute button on the lane: click to mute or play the music, in the preview and the render
+                const bx = Gutter - MuteWidth - 8, by = y + heightOf(row) - 24
+                context.fillStyle = settings.muted ? "#ff6b5a" : "#2a2a2d"
+                context.fillRect(bx, by, MuteWidth, 18)
+                context.fillStyle = settings.muted ? "#1a0b09" : theme().ink
+                context.textAlign = "center"
+                context.fillText(settings.muted ? "Muted" : "Mute", bx + MuteWidth / 2, by + 13)
+                context.textAlign = "left"
                 context.font = "12px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
             } else if (row.kind === "summary") {
                 context.fillStyle = theme().ink
@@ -1292,7 +1302,9 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 case "gutter": {
                     const row = rows()[hit.row]
                     if (row === undefined) {break}
-                    if (row.kind === "group") {
+                    if (row.kind === "audio" && point.x >= Gutter - MuteWidth - 8 && point.y >= rowY(hit.row) + heightOf(row) - 26) {
+                        studio.setAudio({muted: !studio.audioSettings.muted})
+                    } else if (row.kind === "group") {
                         if (collapsed.has(row.name)) {collapsed.delete(row.name)} else {collapsed.add(row.name)}
                     } else if (row.kind === "channel" && hit.remove) {
                         animation.removeChannel(row.channel)

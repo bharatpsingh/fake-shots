@@ -68,11 +68,6 @@ fourteen easing curves, one-click camera moves and transitions.
 
 ## Screenshots
 
-![Launch trailer for Grit Factory in Shotmesh](docs/screenshots/grit-2560.jpg)
-<p align="center"><sub><b><a href="https://punchaudioplugins.com/">Grit Factory</a></b> by Punch Audio Plugins &nbsp;|&nbsp; Launch trailer workflow</sub></p>
-
-<br>
-
 ![Cinematic reveal for Flint in Shotmesh](docs/screenshots/flint-2560.jpg)
 <p align="center"><sub><b><a href="https://www.canvasaudio.net/plugins/flint">Flint Limiting Amplifier</a></b> by Canvas Audio &nbsp;|&nbsp; Cinematic reveal workflow</sub></p>
 
@@ -82,7 +77,7 @@ fourteen easing curves, one-click camera moves and transitions.
 <p align="center"><sub><b><a href="https://www.canvasaudio.net/plugins/monarch-tape-machine">Monarch Tape Machine</a></b> by Canvas Audio &nbsp;|&nbsp; Three features workflow</sub></p>
 
 <p align="center"><sub>Plugin interfaces designed by <a href="https://www.behance.net/guimesh">GUIMESH</a>. Plugin names and interfaces belong to their manufacturers,
-and the DAW screens in the backgrounds belong to Ableton, Avid and Apple. All are shown as examples only.</sub></p>
+and the DAW screens in the backgrounds belong to Avid and Apple. All are shown as examples only.</sub></p>
 
 ## Getting started
 
@@ -125,8 +120,8 @@ A short tour points out the main parts of the studio the first time you open it.
 - **Capture** takes a screenshot of any app window. **Record** records your screen while you use the plugin.
   Tick **Share system audio** to record your DAW's sound as the music. **Crop to the plugin** lets you cut out
   just the plugin window.
-- A video with sound uses its sound as the music if no music is loaded yet. The **Video sound** switch in the
-  Picture panel mutes it or turns it back on, in the preview and in the render.
+- A video with sound uses its sound as the music if no music is loaded yet. The **Video sound** switch, in both the
+  Picture and Audio panels, mutes it or turns it back on, in the preview and in the render.
 - The **Resources** panel links free music, sound effects, fonts, backgrounds, stock video and icons.
 - Double-click anything on the timeline and its settings open in the inspector.
 - **New** starts a new project. **Clear all** also deletes the files stored in this browser.
@@ -175,6 +170,7 @@ A short tour points out the main parts of the studio the first time you open it.
 - The music has its own timeline lane. Drag it to move it, drag its edges to trim it,
   and drag the squares on top to set the fades.
 - Beat and bar lines run across the timeline. **Snap to beats** makes keys land on them.
+- The **Mute** button on the music lane silences the music in the preview and in the render. Click it again to unmute.
 
 </details>
 
