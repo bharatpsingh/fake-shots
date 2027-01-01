@@ -29,6 +29,14 @@
   --line-strong: #ffffff1e
   --control: #242424
   --control-hover: #2e2e2e
+  // status colours, named once: key states, success, warning, danger and the level meter
+  --key-animated: #8ef0b5
+  --key-keyed: #f5c542
+  --key-changed: #ffa94d
+  --success: #8ef0b5
+  --danger: #ff5f57
+  --danger-ink: #ff8a84
+  --meter-ok: #4fd68a
   // neutral like a grading suite: the picture is the only colour on screen, white marks the main action and the selection
   --accent: #ececec
   --accent-hi: #ffffff
@@ -396,11 +404,11 @@ button:disabled, select:disabled
 
   .record.on
     background: #3a1517
-    box-shadow: inset 0 0 0 1.5px #ff5f57
-    color: #ff8a84
+    box-shadow: inset 0 0 0 1.5px var(--danger)
+    color: var(--danger-ink)
 
   .dirty
-    box-shadow: inset 0 0 0 1.5px #ffa94d
+    box-shadow: inset 0 0 0 1.5px var(--key-changed)
 
   .segmented
     display: flex
@@ -441,7 +449,7 @@ button:disabled, select:disabled
       display: none
 
     .inspector-label
-      color: #f5c542
+      color: var(--key-keyed)
       white-space: nowrap
 
     label
@@ -565,10 +573,10 @@ button:disabled, select:disabled
     margin-left: auto
     padding: 3px 9px
     border-radius: 0
-    background: #8ef0b51a
-    box-shadow: inset 0 0 0 1px #8ef0b54d
+    background: color-mix(in srgb, var(--success) 10%, transparent)
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--success) 30%, transparent)
     font: 500 11px var(--sans)
-    color: #8ef0b5
+    color: var(--key-animated)
     white-space: nowrap
 
     &:empty
@@ -676,13 +684,13 @@ button:disabled, select:disabled
       height: 7px
       margin-right: 8px
       border-radius: 50%
-      background: #ff5f57
+      background: var(--danger)
       vertical-align: 1px
 
     .record-window.on
       background: #3a1517
-      box-shadow: inset 0 0 0 1.5px #ff5f57
-      color: #ff8a84
+      box-shadow: inset 0 0 0 1.5px var(--danger)
+      color: var(--danger-ink)
 
     .capture
       font-size: 13px
@@ -895,13 +903,13 @@ button:disabled, select:disabled
 
     // Blender's colours: green animated, yellow keyed on this frame, orange changed and not keyed
     &.animated output
-      color: #8ef0b5
+      color: var(--key-animated)
 
     &.keyed output
-      color: #f5c542
+      color: var(--key-keyed)
 
     &.changed output
-      color: #ffa94d
+      color: var(--key-changed)
 
   .key-row
     grid-template: "name kf hint" 24px / auto auto minmax(0, 1fr)
@@ -947,15 +955,15 @@ button:disabled, select:disabled
       opacity: 1
 
       &::before
-        border-color: #8ef0b5
+        border-color: var(--key-animated)
 
     &.keyed::before
-      background: #f5c542
-      border-color: #f5c542
+      background: var(--key-keyed)
+      border-color: var(--key-keyed)
 
     // changed but not keyed: dashed as well as orange, so it does not rest on colour
     &.changed::before
-      border-color: #ffa94d
+      border-color: var(--key-changed)
       border-style: dashed
 
   .audio .timing .switch
@@ -1048,7 +1056,7 @@ button:disabled, select:disabled
 
     .advanced-note
       margin-left: 4px
-      color: #8ef0b5
+      color: var(--key-animated)
 
   .pad
     display: grid
@@ -1467,6 +1475,9 @@ button:disabled, select:disabled
     color: var(--dim)
 
 // the one bright button style, Render
+.cta .icon-svg
+  stroke-width: 2.6
+
 button.cta, label.file.cta
   display: inline-flex
   align-items: center
@@ -1599,7 +1610,7 @@ body.rail-open
     width: 6px
     height: 6px
     border-radius: 50%
-    background: #8ef0b5
+    background: var(--key-animated)
     box-shadow: 0 0 0 2px var(--panel)
     opacity: 0
     transform: scale(.5)
@@ -1901,9 +1912,9 @@ body.rail-open
 
   .hud.done
     .hud-bar-fill
-      background: #8ef0b5
+      background: var(--success)
     .hud-samples
-      color: #8ef0b5
+      color: var(--success)
 
 // ---------- timecode and meter
 
@@ -1950,7 +1961,7 @@ body.rail-open
   .meter-fill
     position: absolute
     inset: 0 auto 0 0
-    background: linear-gradient(90deg, #4fd68a 0%, #4fd68a 70%, #f5c542 85%, #ff5f57 100%)
+    background: linear-gradient(90deg, var(--meter-ok) 0%, var(--meter-ok) 70%, var(--key-keyed) 85%, var(--danger) 100%)
     background-size: var(--meter-width, 160px) 100%
 
   .meter-peak
@@ -1962,7 +1973,7 @@ body.rail-open
     background: #fff
 
     &.clip
-      background: #ff5f57
+      background: var(--danger)
 
 // ---------- dialogs
 
@@ -3011,3 +3022,92 @@ body.clean
   body.rail-open .rail-caption, body.rail-open .rail-caption.first
     margin-top: 4px
     padding: 4px 10px
+
+@media (max-height: 700px) and (min-width: 901px)
+  body.rail-open .rail-caption, body.rail-open .rail-caption.first
+    display: none
+
+  body.rail-open .rail-button
+    height: 30px
+
+  .rail-button
+    height: 32px
+
+// ---------- project menu on narrow screens, confirm boxes
+
+.topbar
+  .actions
+    position: relative
+
+  .more
+    display: none
+
+  .more-menu
+    position: absolute
+    top: calc(100% + 8px)
+    right: 0
+    z-index: 1100
+    min-width: 200px
+    padding: 6px
+    display: grid
+    gap: 2px
+    background: var(--panel)
+    box-shadow: inset 0 0 0 1px var(--line-strong), 0 12px 32px #00000080
+
+    &[hidden]
+      display: none
+
+    button
+      justify-content: flex-start
+      min-height: 36px
+      padding: 0 12px
+      background: none
+      box-shadow: none
+      font-size: 13px
+      color: var(--ink)
+
+@media (hover: hover)
+  .topbar .more-menu button:hover
+    background: var(--control-hover)
+
+@media (max-width: 900px)
+  // beats the rule that hides the other top bar buttons on narrow screens
+  .topbar .actions > .more
+    display: inline-flex
+
+.confirm-dialog
+  width: min(440px, 92vw)
+  padding: 24px
+  border: 0
+  border-radius: 0
+  background: var(--panel)
+  color: var(--ink)
+  box-shadow: inset 0 0 0 1px var(--line-strong)
+
+  &::backdrop
+    background: #000000b0
+
+  h2
+    margin: 0 0 8px
+    font-size: 18px
+    font-weight: 600
+
+  p
+    margin: 0
+    font-size: 13px
+    line-height: 1.5
+    color: var(--dim)
+
+  footer
+    display: flex
+    justify-content: flex-end
+    gap: 8px
+    margin-top: 20px
+
+  .danger
+    background: var(--danger)
+    color: #1a0a09
+    box-shadow: none
+
+    &:hover:enabled
+      background: var(--danger-ink)

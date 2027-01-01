@@ -3,6 +3,7 @@ import {createElement} from "@opendaw/lib-jsx"
 import {Studio} from "@/studio"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
+import {confirmAction} from "@/ui/confirm"
 
 /** The app bar: name, project and the command palette. Render lives on the picture. */
 export const TopBar = ({lifecycle, studio, onSearch}: {
@@ -22,7 +23,8 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
     )
     projectFile.hidden = true
     const newProject = async () => {
-        if (window.confirm("Start a new project? Keys, background and music are removed. Saved looks stay, and Ctrl + Z brings the keys back.")) {
+        if (await confirmAction({title: "Start a new project?", action: "Start new project",
+            text: "Keys, background and music are removed. Saved looks stay, and Ctrl + Z brings the keys back."})) {
             await studio.newProject()
             Actions.run("timeline-frame")
             // a fresh start begins where every start begins: the welcome, with its workflows
@@ -30,13 +32,57 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
         }
     }
     const clearEverything = async () => {
-        if (window.confirm("Delete the picture, layers, music, keys and settings? The files this browser kept for them are deleted and can't be restored. Your brand kit, saved looks and fonts stay.")) {
+        if (await confirmAction({title: "Clear everything?", action: "Delete everything", danger: true,
+            text: "The picture, layers, music, keys and settings are deleted, with the files this browser kept for them. This can't be undone. Your brand kit, saved looks and fonts stay."})) {
             await studio.clearEverything()
             Actions.run("timeline-frame")
             Actions.run("start")
         }
     }
     const saveProject = async () => Studio.download(await studio.projectFile(), `${studio.fileStem}.json`)
+    // on narrow screens the project buttons fold into one menu
+    const menuItem = (label: string, run: () => void) => (
+        <button role="menuitem" onclick={() => {
+            closeMenu()
+            run()
+        }}>{label}</button>
+    ) as HTMLButtonElement
+    const menu: HTMLElement = (
+        <div className="more-menu" role="menu" aria-label="Project">
+            {menuItem("New", newProject)}
+            {menuItem("Clear all", clearEverything)}
+            {menuItem("Open…", () => projectFile.click())}
+            {menuItem("Save", saveProject)}
+            {menuItem("Undo", () => studio.undo())}
+            {menuItem("Redo", () => studio.redo())}
+            {menuItem("Keyboard shortcuts", () => Actions.run("shortcuts"))}
+        </div>
+    )
+    menu.hidden = true
+    const more: HTMLButtonElement = (
+        <button className="quiet icon-only more" aria-label="Project menu" aria-haspopup="menu" aria-expanded="false"
+                onclick={() => menu.hidden ? openMenu() : closeMenu()}><Icon name="menu" size={16}/></button>
+    )
+    const items = () => Array.from(menu.querySelectorAll<HTMLButtonElement>("button"))
+    const openMenu = () => {
+        menu.hidden = false
+        more.setAttribute("aria-expanded", "true")
+        items()[0]?.focus()
+    }
+    const closeMenu = () => {
+        if (menu.hidden) {return}
+        menu.hidden = true
+        more.setAttribute("aria-expanded", "false")
+    }
+    menu.addEventListener("keydown", event => {
+        const list = items(), index = list.indexOf(document.activeElement as HTMLButtonElement)
+        if (event.key === "ArrowDown") {event.preventDefault(); list[(index + 1) % list.length].focus()}
+        else if (event.key === "ArrowUp") {event.preventDefault(); list[(index - 1 + list.length) % list.length].focus()}
+        else if (event.key === "Escape") {event.stopPropagation(); closeMenu(); more.focus()}
+    })
+    document.addEventListener("pointerdown", event => {
+        if (!menu.hidden && !menu.contains(event.target as Node) && !more.contains(event.target as Node)) {closeMenu()}
+    })
     const search: HTMLButtonElement = (
         <button className="search" onclick={onSearch} title="Every command, look and panel (Ctrl K)">
             <Icon name="search" size={16}/><span>Search</span><kbd>Ctrl K</kbd>
@@ -93,6 +139,8 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
                 <button className="quiet icon-only" aria-label="Redo" title="Redo (Ctrl + Shift + Z)" onclick={() => studio.redo()}><Icon name="redo" size={16}/></button>
                 <button className="quiet icon-only" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onclick={() => Actions.run("shortcuts")}><Icon name="help" size={16}/></button>
                 {search}
+                {more}
+                {menu}
             </div>
             {projectFile}
         </header>

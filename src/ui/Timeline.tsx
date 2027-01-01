@@ -37,6 +37,13 @@ const Palette = ["#ff7a6b", "#d58cff", "#5fe0e0", "#ff8fc7", "#b7e36b", "#9aa7ff
 // selected keys: an editor blue, apart from the white of plain keys and the key-state colours
 const Selected = "#4da3ff"
 const Accent = "#ececec"
+// the page's colour tokens, read once the stylesheet is in: canvas text and key states match the rest of the interface
+let themeCache: Readonly<{ ink: string, faint: string, keyedWash: string }> | null = null
+const theme = () => themeCache ??= (() => {
+    const style = getComputedStyle(document.documentElement)
+    const token = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback
+    return {ink: token("--ink", "#ececec"), faint: token("--faint", "#959595"), keyedWash: `${token("--key-keyed", "#f5c542")}1a`}
+})()
 const StorageKey = "fakeShotsEditorHeight"
 
 const isTyping = (target: EventTarget | null): boolean =>
@@ -304,7 +311,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     const rowAt = (y: number) => Math.floor((y - Ruler + scroll) / RowHeight)
     const colorOf = (channel: NumberKey): string => {
         const found = rows().find(row => row.kind === "channel" && row.channel === channel)
-        return found?.kind === "channel" ? found.color : "#ededed"
+        return found?.kind === "channel" ? found.color : theme().ink
     }
 
     /** Keys of a row grouped by frame, for the diamonds of the dope sheet. */
@@ -430,7 +437,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         context.fillRect(endX, Ruler, Math.max(0, w - endX), h - Ruler)
         if (mode === "dope") {drawDope(list, h)} else {drawGraph()}
         if (drag?.kind === "box") {
-            context.fillStyle = "#f5c5421a"
+            context.fillStyle = theme().keyedWash
             context.strokeStyle = Selected
             const x = Math.min(drag.x, drag.x2), y = Math.min(drag.y, drag.y2)
             context.fillRect(x, y, Math.abs(drag.x2 - drag.x), Math.abs(drag.y2 - drag.y))
@@ -472,12 +479,12 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             context.textAlign = "left"
         }
         if (drag?.kind === "move" || drag?.kind === "scale") {
-            context.fillStyle = "#ededed"
+            context.fillStyle = theme().ink
             context.fillText(drag.kind === "move"
                 ? "Move: click or Enter to confirm, Esc cancels" : "Scale around the playhead: click or Enter, Esc cancels",
                 Gutter + 8, h - 10)
         } else if (animation.isEmpty) {
-            context.fillStyle = "#8a8a8e"
+            context.fillStyle = theme().faint
             context.fillText("No keys yet. Click the ◆ next to any setting to animate it.",
                 Gutter + 28, mode === "dope" ? rowY(list.length) + RowHeight / 2 + 4 : Ruler + 34)
         }
@@ -555,14 +562,18 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         context.lineTo(w, Ruler - 0.5)
         context.stroke()
         const step = tickStep()
-        context.fillStyle = "#8a8a8e"
-        context.font = "10px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
+        context.fillStyle = theme().faint
+        context.font = "11px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
         for (let t = Math.ceil(viewStart / step) * step; t <= viewEnd + 1e-9; t += step) {
             const x = Math.round(timeToX(t)) + 0.5
             if (x < Gutter) {continue}
             context.fillRect(x - 0.5, Ruler - 7, 1, 7)
             const label = frames ? String(animation.frameOf(t))
                 : step >= 1 ? `${Math.round(t)}s` : `${t.toFixed(Math.abs(step * 2 - Math.round(step * 2)) < 1e-9 ? 1 : 2)}s`
+            // the playhead's badge sits on the ruler: a label it would cover is left out
+            const playheadX = timeToX(animation.time)
+            const labelWidth = context.measureText(label).width
+            if (x + 3 + labelWidth > playheadX - 30 && x + 3 < playheadX + 30) {continue}
             context.fillText(label, x + 3, 9)
         }
         // markers: small flags on the ruler and a faint line through the editor
@@ -583,7 +594,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         for (const edge of [animation.start, animation.end]) {
             const x = timeToX(edge)
             if (x < Gutter - 1 || x > w + 1) {continue}
-            context.fillStyle = "#ededed"
+            context.fillStyle = theme().ink
             context.beginPath()
             context.moveTo(x, Ruler)
             context.lineTo(x + (edge === animation.start ? 7 : -7), Ruler)
@@ -592,7 +603,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             context.fill()
         }
         context.font = "12px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
-        context.fillStyle = "#8a8a8e"
+        context.fillStyle = theme().faint
         context.fillText(mode === "dope" ? "Channels" : normalize ? "Channels · normalized" : "Channels · values", 12, Ruler / 2)
     }
 
@@ -619,19 +630,19 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 context.fillStyle = "#7ab8ff"
                 context.fillText(`♪  ${studio.audio?.name ?? "Music"}`.slice(0, 24), 12, middle)
             } else if (row.kind === "summary") {
-                context.fillStyle = "#ededed"
+                context.fillStyle = theme().ink
                 context.fillText(mode === "dope" ? "Summary" : "All channels", 12, middle)
             } else if (row.kind === "group") {
-                context.fillStyle = "#ededed"
+                context.fillStyle = theme().ink
                 context.fillText(`${collapsed.has(row.name) ? "▸" : "▾"}  ${row.name}`, 10, middle)
             } else {
                 const active = mode === "graph" && showing.has(row.channel)
                 context.fillStyle = row.color
                 context.fillRect(22, middle - 4, 8, 8)
-                context.fillStyle = shown.has(row.channel) || active ? "#ededed" : "#8a8a8e"
+                context.fillStyle = shown.has(row.channel) || active ? theme().ink : theme().faint
                 context.fillText(row.label, 38, middle)
                 if (index === hoverRow) {
-                    context.fillStyle = "#8a8a8e"
+                    context.fillStyle = theme().faint
                     context.fillText("×", Gutter - 18, middle)
                 }
             }
@@ -669,7 +680,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 const x = timeToX(frame / animation.fps)
                 const selected = keys.every(key => selection.has(key.id))
                 const size = row.kind === "channel" ? 5 : 5.5
-                const fill = selected ? Selected : row.kind === "channel" ? "#ededed" : row.kind === "group" ? "#c8c8cc" : "#8a8a8e"
+                const fill = selected ? Selected : row.kind === "channel" ? theme().ink : row.kind === "group" ? "#c8c8cc" : theme().faint
                 diamond(x, middle, size, fill, "#0a0a0b")
             }
         })
@@ -716,7 +727,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             context.fillRect(x, middle - peak, 1, peak * 2 || 1)
         }
         // trim handles
-        context.fillStyle = "#ededed"
+        context.fillStyle = theme().ink
         if (timeToX(start) >= Gutter) {context.fillRect(timeToX(start), y + 2, 2, RowHeight - 4)}
         if (Number.isFinite(end) && timeToX(end) <= width()) {context.fillRect(timeToX(end) - 2, y + 2, 2, RowHeight - 4)}
         if (settings.loop) {
@@ -777,7 +788,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                         context.moveTo(x, y)
                         context.lineTo(hx, hy)
                         context.stroke()
-                        context.fillStyle = "#ededed"
+                        context.fillStyle = theme().ink
                         context.beginPath()
                         context.arc(hx, hy, 3.5, 0, Math.PI * 2)
                         context.fill()
