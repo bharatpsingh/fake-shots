@@ -1,6 +1,6 @@
 # Shotmesh by GUIMESH
 
-![The Shotmesh welcome screen with workflow categories](docs/screenshots/welcome.jpg)
+![The Shotmesh welcome screen with workflow categories](docs/screenshots/welcome-2560.jpg)
 <sub>The welcome screen. Pick a workflow, add your screenshot and music, and Shotmesh builds the video.</sub>
 
 Turn any plugin UI into a cinematic product shot: real lens blur, light and camera moves on your interface,
@@ -15,13 +15,13 @@ His renderer is the heart of it; Shotmesh adds the studio around it. Built with 
 
 ## Screenshots
 
-![Shotmesh with a Launch trailer for Grit Factory](docs/screenshots/grit.jpg)
+![Shotmesh with a Launch trailer for Grit Factory](docs/screenshots/grit-2560.jpg)
 <sub>[Grit Factory](https://punchaudioplugins.com/) by Punch Audio Plugins, over an Ableton Live session. GUI design: GUIMESH.</sub>
 
-![Shotmesh with a Cinematic reveal for Flint](docs/screenshots/flint.jpg)
+![Shotmesh with a Cinematic reveal for Flint](docs/screenshots/flint-2560.jpg)
 <sub>[Flint Limiting Amplifier](https://www.canvasaudio.net/plugins/flint) by [Canvas Audio](https://www.canvasaudio.net/plugins), over a Pro Tools session. GUI design: GUIMESH.</sub>
 
-![Shotmesh with Three features for Monarch](docs/screenshots/monarch.jpg)
+![Shotmesh with Three features for Monarch](docs/screenshots/monarch-2560.jpg)
 <sub>Monarch Tape Machine by [Canvas Audio](https://www.canvasaudio.net/plugins), over a Logic Pro session. GUI design: GUIMESH.</sub>
 
 Plugin names and interfaces belong to their manufacturers. The DAW screens in the backgrounds belong to
