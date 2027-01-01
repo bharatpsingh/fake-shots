@@ -105,7 +105,7 @@ const AudioSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studi
     const update = () => {
         const track = studio.audio
         const values = studio.audioSettings
-        info.textContent = track?.label ?? "No audio. The music plays with the timeline and goes into the video."
+        info.textContent = track?.label ?? "No music yet. Drop a song anywhere on the page or open one."
         remove.hidden = track === null
         settings.hidden = track === null
         bars.disabled = track?.beats == null
@@ -143,14 +143,14 @@ const MotionSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
     const rows = Array.from({length: ModulatorCount}, (_, index) => {
         const target: HTMLSelectElement = (
             <select aria-label={`Setting ${index + 1}`} onchange={() => studio.setModulator(index, {target: target.value as NumberKey | ""})}>
-                <option value="">Off</option>
+                <option value="">Choose a setting</option>
                 {ModulatorTargets.map(([key, label]) => <option value={key}>{label}</option>)}
             </select>
         )
         const kind: HTMLSelectElement = (
             <select aria-label={`Source ${index + 1}`} onchange={() => studio.setModulator(index, {kind: kind.value as Modulator["kind"]})}>
                 <option value="wiggle">Wiggle</option>
-                <option value="audio">Music</option>
+                <option value="audio">Music pulse</option>
             </select>
         )
         const range = (label: string, min: number, max: number, step: number, key: "amount" | "speed", unit: string) => {
@@ -193,8 +193,8 @@ const MotionSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             <div className="sliders"><Slider lifecycle={lifecycle} studio={studio} def={ramp}/></div>
             <p className="hint">Key the speed ramp below 1 to slow the camera into a detail, then back to 1. Videos and music keep their own speed.</p>
             <h3 className="sub">Moves by itself</h3>
+            <p className="hint">Wiggle drifts a setting smoothly, like a flickering light. Music pulse moves it with the loudness, so it hits on the beat.</p>
             {rows.map(({card}) => card)}
-            <p className="hint">Wiggle drifts a setting smoothly, like a flickering light. Music pulses it with the loudness, so it hits on the beat.</p>
         </section>
     )
 }
@@ -345,7 +345,7 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             </select>
         )
         const color: HTMLInputElement = (
-            <input type="color" aria-label="Text colour" title="Text colour" onchange={() => studio.updateText(index, {color: color.value})}/>
+            <input type="color" aria-label="Text color" title="Text color" onchange={() => studio.updateText(index, {color: color.value})}/>
         )
         const italic: HTMLInputElement = <input type="checkbox" onchange={() => studio.updateText(index, {italic: italic.checked})}/>
         const styleRange = (label: string, key: "shadow" | "glow" | "outline") => {
@@ -358,7 +358,7 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
         }
         const shadow = styleRange("Shadow", "shadow"), glow = styleRange("Glow", "glow"), outline = styleRange("Outline", "outline")
         const outlineColor: HTMLInputElement = (
-            <input type="color" aria-label="Outline colour" title="Outline colour" onchange={() => studio.updateText(index, {outlineColor: outlineColor.value})}/>
+            <input type="color" aria-label="Outline color" title="Outline color" onchange={() => studio.updateText(index, {outlineColor: outlineColor.value})}/>
         )
         const textEditor: HTMLElement = (
             <div className="text-editor">
@@ -484,12 +484,12 @@ const Panels: ReadonlyArray<Panel> = [
     {name: "Camera", icon: "camera", group: "Shot", about: "Angle, distance and perspective", channels: groupKeys("Camera")},
     {name: "Lens", icon: "lens", group: "Shot", about: "Depth of field, focus and bokeh", channels: groupKeys("Lens")},
     {name: "Light", icon: "light", group: "Shot", about: "The key light across the surface", channels: groupKeys("Light")},
-    {name: "Color", icon: "color", group: "Grade", about: "Contrast, colour and tone", channels: groupKeys("Color")},
+    {name: "Color", icon: "color", group: "Grade", about: "Contrast, color and tone", channels: groupKeys("Color")},
     {name: "Effects", icon: "effects", group: "Grade", about: "Screen pixels, halation, distortion, sharpening", channels: groupKeys("Effects")},
     {name: "Finish", icon: "finish", group: "Grade", about: "Exposure, bloom, vignette and grain", channels: groupKeys("Finish")},
     {name: "Motion", icon: "spark", group: "Shot", about: "Speed ramps, wiggles and settings that follow the music", channels: ["tspeed"]},
     {name: "Audio", icon: "audio", group: "Sound", about: "Music that plays with the timeline and goes into the video", channels: ["vol"]},
-    {name: "Brand", icon: "brand", group: "Brand", about: "Your logo, colours, font and store link, used by every workflow", channels: []}
+    {name: "Brand", icon: "brand", group: "Brand", about: "Your logo, colors, font and store link, used by every workflow", channels: []}
 ]
 const PanelStorage = "guimeshPanel"
 
@@ -518,7 +518,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
         <button className="quiet" onclick={() => studio.removeBackground()}>Remove</button>
     )
     const color: HTMLInputElement = (
-        <input type="color" aria-label="Background colour" title="Colour behind the picture when there is no background"
+        <input type="color" aria-label="Background color" title="Colour behind the picture when there is no background"
                oninput={() => params.update({bgColor: color.value})}/>
     )
     const pluginInfo: HTMLElement = <p className="media-info"/>
@@ -568,7 +568,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
     const updateLayers = () => {
         pluginInfo.textContent = studio.media("plugin")?.label ?? ""
         const background = studio.media("background")
-        backgroundInfo.textContent = background?.label ?? "No background, the colour shows instead."
+        backgroundInfo.textContent = background?.label ?? "No background, the color shows instead."
         removeBackground.hidden = background === null
     }
 

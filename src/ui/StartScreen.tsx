@@ -123,7 +123,7 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
             )
             const rows = open ? entries.map(workflow => {
                 const item = row(icons[workflow.id] ?? "spark", workflow.name, workflow.length, () => showSetup(workflow), "workflow").button
-                item.title = workflow.detail
+                item.querySelector(".row-text")?.append(<span className="row-detail">{workflow.detail}</span>)
                 const hide: HTMLButtonElement = (
                     <button className="workflow-hide" aria-label={`Hide ${workflow.name}`} title="Hide from the welcome" onclick={() => {
                         hiddenIds.add(workflow.id)
@@ -138,8 +138,8 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
         restore.hidden = hiddenIds.size === 0
     }
     // straight to the studio: the empty stage has its own "Open image or video"
-    const blank = row("picture", "Blank shot", "any length", () => dismiss(), "workflow").button
-    blank.title = "The whole studio, no template"
+    const blank = row("picture", "Blank shot", "", () => dismiss(), "workflow").button
+    blank.querySelector(".row-text")?.append(<span className="row-detail">Empty studio, no template</span>)
     const show: HTMLInputElement = (
         <input type="checkbox" onchange={() => {
             try {localStorage.setItem(HideStorage, show.checked ? "0" : "1")} catch (_) {/* optional */}
@@ -247,7 +247,7 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
         const brand = BrandKit.get()
         const brandNote = brand.hasLogo || brand.company !== ""
             ? `Uses your brand kit${brand.company !== "" ? `: ${brand.company}` : ""}${brand.hasLogo ? ", with logo" : ""}.`
-            : "Add your logo, colours and font once in the Brand panel, every end card uses them."
+            : "Add your logo, colors and font once in the Brand panel. Every end card uses them."
         setup.replaceChildren(
             <button className="quiet back" onclick={showChoices}><Icon name="chevron-down" size={16}/>All workflows</button>,
             <h2 className="setup-title">{workflow.name}</h2>,
@@ -257,7 +257,7 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
             music.element,
             ...fields,
             <div className="setup-field"><span>Frame</span><div className="chip-row">{formatButtons}</div></div>,
-            <p className="row-hint">{brandNote} Every format in the render dialog makes 9:16, 1:1 and 16:9 in one go.</p>,
+            <p className="row-hint">{brandNote} Tick “All three frames” in the render dialog to get 9:16, 1:1 and 16:9 from one render.</p>,
             <div className="start-foot">{build}</div>
         )
         choices.hidden = true

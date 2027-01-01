@@ -5,7 +5,7 @@ import {BrandKit} from "@/brand"
 import {Fonts, FontTypes} from "@/fonts"
 import {TextFonts} from "@/text"
 
-/** Your brand, set once: every workflow uses this logo, colours, font and store link */
+/** Your brand, set once: every workflow uses this logo, colors, font and store link */
 export const BrandSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studio }) => {
     const text = (label: string, field: "company" | "website", placeholder: string) => {
         const input: HTMLInputElement = (
@@ -77,7 +77,7 @@ export const BrandSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
             {website.element}
             <label className="field"><span>Font</span>{font}{fontFile}</label>
             <div className="pair">{accent.element}{ink.element}</div>
-            <p className="hint">Saved in this browser. Workflows put the logo, font, colours and store link on every end card.</p>
+            <p className="hint">Saved in this browser. Workflows put the logo, font, colors and store link on every end card.</p>
         </section>
     )
 }

@@ -108,7 +108,7 @@ Every number is its own channel, like in Blender: animate as many as you like, e
 - **Interpolation** (T): auto, linear, constant, ease in & out, ease in, ease out, sine, cubic, expo, back,
   elastic, bounce, spring, soft spring
 - Drag the top edge of the timeline to size it, the tab on that edge (or a double-click) minimises it
-- Space plays, J K L shuttle, arrows step a frame, up and down jump between keys, Tab switches the editor
+- Space plays, J K L shuttle, arrows step a frame, up and down jump between keys, D switches the editor (Tab moves on to the next control)
 
 ### Motion
 
@@ -135,7 +135,7 @@ Every number is its own channel, like in Blender: animate as many as you like, e
 - **GIF** plays inline on Discord, forums and KVR; it has no sound and stops at 960 px
 - **PNG zip** holds numbered frames and the music as a WAV, for editors
 - **Save still PNG** renders one frame at full quality
-- **Every format** renders 1080 × 1920, 1080 × 1080 and 1920 × 1080 one after another, named -9x16, -1x1 and -16x9.
+- **All three frames** renders 1080 × 1920, 1080 × 1080 and 1920 × 1080 one after another, named -9x16, -1x1 and -16x9.
   Flat layers keep their size against the short side and stay inside the safe area
 - **Music at −14 LUFS** measures the song (ITU-R BS.1770, gated) and sets it to the loudness Instagram,
   YouTube and TikTok play at, with peaks kept under −1 dB

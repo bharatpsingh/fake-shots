@@ -62,12 +62,12 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
             def("amb", "Ambient", 0, 1.5, 0.01),
             def("warm", "Cool to warm", -1, 1, 0.01),
             def("sheen", "Glass sheen", 0, 2, 0.01),
-            def("lhue", "Light colour", 0, 360, 1),
+            def("lhue", "Light color", 0, 360, 1),
             def("lsat", "Colour amount", 0, 1, 0.01),
             def("rimpow", "Rim light", 0, 3, 0.01),
             def("rimx", "Rim left / right", -0.2, 1.2, 0.01),
             def("rimy", "Rim up / down", -0.2, 1.2, 0.01),
-            def("rimhue", "Rim colour", 0, 360, 1)
+            def("rimhue", "Rim color", 0, 360, 1)
         ]
     },
     {

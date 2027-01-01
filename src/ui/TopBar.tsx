@@ -22,7 +22,7 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
     )
     projectFile.hidden = true
     const newProject = async () => {
-        if (window.confirm("Start a new project? Keys, background and music are cleared. Your saved looks stay, and Ctrl + Z brings the keys back.")) {
+        if (window.confirm("Start a new project? Keys, background and music are removed. Saved looks stay, and Ctrl + Z brings the keys back.")) {
             await studio.newProject()
             Actions.run("timeline-frame")
             // a fresh start begins where every start begins: the welcome, with its workflows
@@ -30,7 +30,7 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
         }
     }
     const clearEverything = async () => {
-        if (window.confirm("Clear everything? The picture, layers, music, keys and settings go, and the files this browser kept for them are deleted. Your brand kit, saved looks and fonts stay.")) {
+        if (window.confirm("Delete the picture, layers, music, keys and settings? The files this browser kept for them are deleted and can't be restored. Your brand kit, saved looks and fonts stay.")) {
             await studio.clearEverything()
             Actions.run("timeline-frame")
             Actions.run("start")
@@ -83,7 +83,7 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
             </div>
             <div className="actions">
                 <button className="quiet" onclick={newProject} title="Start over">New</button>
-                <button className="quiet" onclick={clearEverything} title="Clear the project and the files this browser kept for it">Clear</button>
+                <button className="quiet" onclick={clearEverything} title="Clear the project and the files this browser kept for it">Clear all</button>
                 <button className="quiet" onclick={() => projectFile.click()} title="Open a saved project">Open</button>
                 <button className="quiet" onclick={saveProject} title="Save the project as a file (Ctrl S)">Save</button>
                 <span className="divider"/>

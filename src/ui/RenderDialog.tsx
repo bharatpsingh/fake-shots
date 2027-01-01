@@ -161,7 +161,7 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
         }}/>
         return {element: <label className="render-check">{input}<span>{label}</span></label> as HTMLElement, update: () => input.checked = read()}
     }
-    const every = toggle("Every format: 9:16, 1:1 and 16:9 in one go", () => settings.every, value => settings.every = value)
+    const every = toggle("All three frames: 9:16, 1:1 and 16:9", () => settings.every, value => settings.every = value)
     const loud = toggle("Music at -14 LUFS for Instagram, YouTube and TikTok", () => settings.loudness, value => settings.loudness = value)
     const render: HTMLButtonElement = (
         <button className="cta" onclick={() => {
