@@ -236,20 +236,13 @@ Built with [Vite](https://vite.dev), TypeScript and [@opendaw/lib-jsx](https://w
 
 ## Contributors
 
-| | |
-|---|---|
-| **Bharat Singh** ([GUIMESH](https://www.behance.net/guimesh), [@bharatpsingh](https://github.com/bharatpsingh)) | Product, design and testing |
-| **Claude** ([Anthropic](https://www.anthropic.com)) | Development |
-| **André Michelle** ([@andremichelle](https://github.com/andremichelle)) | Original Fake Shots renderer |
+- **Bharat Singh** ([GUIMESH](https://www.behance.net/guimesh), [@bharatpsingh](https://github.com/bharatpsingh)): Product, design and testing
+- **Claude** ([Anthropic](https://www.anthropic.com)): Development
 
 ## License
 
-Fake Shots is © André Michelle. Shotmesh, its additions and its name are © Bharat Singh (GUIMESH).
-Shotmesh is not made or endorsed by André Michelle.
-
-Both are free software under the [GNU Affero General Public License v3.0 or later](LICENSE). You may use, study,
-change and share it. Anything built on it, including a version run as a website, must stay under the same license
-with its source code available. See [NOTICE](NOTICE) for what changed and when.
+Shotmesh is © Bharat Singh (GUIMESH). It is based on Fake Shots, © André Michelle.
+Free software under the [GNU Affero General Public License v3.0 or later](LICENSE). See [NOTICE](NOTICE) for details.
 
 ### Third-party software
 
@@ -260,13 +253,3 @@ with its source code available. See [NOTICE](NOTICE) for what changed and when.
 | [Mediabunny](https://mediabunny.dev) | Video files | MPL-2.0 |
 | [gifenc](https://github.com/mattdesl/gifenc) | GIF export | MIT |
 | [fflate](https://github.com/101arrowz/fflate) | Zip files | MIT |
-
-## Original Fake Shots
-
-<div align="center">
-
-![An openDAW timeline rendered in perspective with shallow depth of field by Fake Shots](docs/screenshots/fake-shots-original.jpg)
-
-<sub>A still from the original <a href="https://andremichelle.github.io/fake-shots/">Fake Shots</a>.</sub>
-
-</div>
