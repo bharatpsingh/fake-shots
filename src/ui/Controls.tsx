@@ -12,6 +12,7 @@ import {Slot} from "@/renderer"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
 import {BrandSection} from "@/ui/BrandSection"
+import {ResourcesSection} from "@/ui/ResourcesSection"
 import {Pad, Slider} from "@/ui/Slider"
 import {Locks} from "@/locks"
 import {DeviceFrame, DeviceFrames} from "@/device"
@@ -143,13 +144,13 @@ const MotionSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
     const ramp = SliderGroups.find(({name}) => name === "Time")!.sliders[0]
     const rows = Array.from({length: ModulatorCount}, (_, index) => {
         const target: HTMLSelectElement = (
-            <select aria-label={`Setting ${index + 1}`} onchange={() => studio.setModulator(index, {target: target.value as NumberKey | ""})}>
-                <option value="">Choose a setting</option>
+            <select aria-label={`Setting to move ${index + 1}`} onchange={() => studio.setModulator(index, {target: target.value as NumberKey | ""})}>
+                <option value="">Nothing</option>
                 {ModulatorTargets.map(([key, label]) => <option value={key}>{label}</option>)}
             </select>
         )
         const kind: HTMLSelectElement = (
-            <select aria-label={`Source ${index + 1}`} onchange={() => studio.setModulator(index, {kind: kind.value as Modulator["kind"]})}>
+            <select aria-label={`How it moves ${index + 1}`} onchange={() => studio.setModulator(index, {kind: kind.value as Modulator["kind"]})}>
                 <option value="wiggle">Wiggle</option>
                 <option value="audio">Music pulse</option>
             </select>
@@ -167,6 +168,7 @@ const MotionSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
         const speed = range("Speed", 0.05, 8, 0.05, "speed", " Hz")
         const card: HTMLElement = (
             <div className="modulator">
+                <div className="row mod-labels"><span>Setting to move</span><span>How it moves</span></div>
                 <div className="row">{target}{kind}</div>
                 {amount.row}{speed.row}
             </div>
@@ -181,8 +183,12 @@ const MotionSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             speed.input.valueAsNumber = modulator.speed
             speed.output.textContent = `${modulator.speed.toFixed(2)} Hz`
             speed.input.style.setProperty("--fill", `${(modulator.speed - 0.05) / 7.95 * 100}%`)
-            speed.row.hidden = modulator.kind === "audio"
-            card.classList.toggle("off", modulator.target === "")
+            // an empty slot is just its two menus; the amounts show once a setting is picked
+            const off = modulator.target === ""
+            amount.row.hidden = off
+            speed.row.hidden = off || modulator.kind === "audio"
+            kind.disabled = off
+            card.classList.toggle("off", off)
         }
         return {card, update}
     })
@@ -191,10 +197,13 @@ const MotionSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
     update()
     return (
         <section className="motion">
+            <h3 className="sub">Speed ramp</h3>
+            <p className="hint">Slow motion for the camera. Set a key at 1, a key below 1 where you want it slow, and a key at 1 again after. Videos and music keep their own speed.</p>
             <div className="sliders"><Slider lifecycle={lifecycle} studio={studio} def={ramp}/></div>
-            <p className="hint">Key the speed ramp below 1 to slow the camera into a detail, then back to 1. Videos and music keep their own speed.</p>
-            <h3 className="sub">Moves by itself</h3>
-            <p className="hint">Wiggle drifts a setting smoothly, like a flickering light. Music pulse moves it with the loudness, so it hits on the beat.</p>
+            <h3 className="sub">Automatic movement</h3>
+            <p className="hint">Makes a setting move by itself, with no keys. Pick the setting, for example Zoom or Turn, then how it moves:
+                Wiggle drifts it gently like a handheld camera, Music pulse pushes it with the loudness of your song so it hits on the beat.
+                Amount is how far it moves.</p>
             {rows.map(({card}) => card)}
         </section>
     )
@@ -494,7 +503,8 @@ const Panels: ReadonlyArray<Panel> = [
     {name: "Finish", icon: "finish", group: "Grade", about: "Exposure, bloom, vignette and grain", channels: groupKeys("Finish")},
     {name: "Motion", icon: "spark", group: "Shot", about: "Speed ramps, wiggles and settings that follow the music", channels: ["tspeed"]},
     {name: "Audio", icon: "audio", group: "Sound", about: "Music that plays with the timeline and goes into the video", channels: ["vol"]},
-    {name: "Brand", icon: "brand", group: "Brand", about: "Your logo, colors, font and store link, used by every workflow", channels: []}
+    {name: "Brand", icon: "brand", group: "More", about: "Your logo, colors, font and store link, used by every workflow", channels: []},
+    {name: "Resources", icon: "bookmark", group: "More", about: "Free music, sounds, fonts, pictures and icons to use in your videos", channels: []}
 ]
 const PanelStorage = "guimeshPanel"
 
@@ -527,6 +537,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
                oninput={() => params.update({bgColor: color.value})}/>
     )
     const pluginInfo: HTMLElement = <p className="media-info"/>
+    const videoSound: HTMLButtonElement = <button className="crop-open" onclick={() => studio.useVideoSound()}>Use the video's sound as the music</button>
     const backgroundInfo: HTMLElement = <p className="media-info"/>
     const capture: HTMLButtonElement = (
         <button className="capture" title="Take a still of any app window" onclick={() => studio.captureScreen()}>Capture</button>
@@ -572,6 +583,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
 
     const updateLayers = () => {
         pluginInfo.textContent = studio.media("plugin")?.label ?? ""
+        videoSound.hidden = studio.media("plugin")?.isAnimated !== true
         const background = studio.media("background")
         backgroundInfo.textContent = background?.label ?? "No background, the color shows instead."
         removeBackground.hidden = background === null
@@ -658,6 +670,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
                 {pluginInfo}
                 <label className="field device"><span>Device</span>{device}</label>
                 <button className="crop-open" onclick={() => Actions.run("crop-picture")}>Crop to the plugin…</button>
+                {videoSound}
                 <LayerTiming lifecycle={lifecycle} studio={studio} slot="plugin"/>
                 <ul className="tips">
                     <li><kbd>Click</kbd> the picture to set the focus</li>
@@ -670,7 +683,8 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
         Layers: <LayersSection lifecycle={lifecycle} studio={studio}/>,
         Motion: <MotionSection lifecycle={lifecycle} studio={studio}/>,
         Audio: <AudioSection lifecycle={lifecycle} studio={studio}/>,
-        Brand: <BrandSection lifecycle={lifecycle} studio={studio}/>
+        Brand: <BrandSection lifecycle={lifecycle} studio={studio}/>,
+        Resources: <ResourcesSection/>
     }
     for (const name of ["Background", "Camera", "Lens", "Light", "Color", "Effects", "Finish"]) {
         bodies[name] = <section>{groupBody(name)}</section>

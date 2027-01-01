@@ -82,7 +82,9 @@ The original makes still shots. Shotmesh turns them into finished, animated clip
 - A DAW opens plugins in windows of their own: **Record** starts on the whole screen, tick **Share system audio**
   and the DAW's sound becomes the music track. **Crop to the plugin** opens after every capture and recording
   (and in the Picture panel): drag a box around the plugin window
-- A video or recording shows as a clip on the timeline, under Summary
+- A video or recording shows as a clip on the timeline, under Summary. A video with sound brings its sound along as the
+  music when there is none yet; "Use the video's sound as the music" in the Picture panel swaps it in later
+- The **Resources** panel links free music, sound effects, fonts, backgrounds, stock video and icons, each with its licence note
 - The music has its own lane with its waveform: drag it to slide, its edges to trim, the squares on top to set the fades
 - Double-click anything in the timeline (a key, a channel, a layer clip, the music) and its settings open in the inspector,
   the setting flashing once so you find it

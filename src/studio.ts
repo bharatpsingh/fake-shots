@@ -506,20 +506,40 @@ export class Studio {
     }
     get audioSettings(): Readonly<AudioSettings> {return this.#audioSettings}
 
-    async loadAudio(file: File | undefined): Promise<void> {
-        if (file === undefined || this.#isBusy) {return}
+    async loadAudio(file: File | undefined, quiet: boolean = false): Promise<boolean> {
+        if (file === undefined || this.#isBusy) {return false}
         try {
-            this.showMessage("Loading audio")
-            this.#audio = await AudioTrack.fromBlob(file, file.name, this.#context())
+            if (!quiet) {this.showMessage("Loading audio")}
+            const track = await AudioTrack.fromBlob(file, file.name, this.#context())
+            this.#stopAudio()
+            this.#audio = track
             MediaStore.save("audio", {blob: file, name: file.name})
-            this.showMessage("")
+            if (!quiet) {this.showMessage("")}
             this.#layers.notify(this)
             this.#state.notify(this)
             if (this.playing) {this.#startAudio()}
+            return true
         } catch (reason) {
-            console.warn(reason)
-            this.showMessage("That audio file could not be loaded. Try MP3, WAV, M4A or OGG.")
+            // quiet: probing a video for sound, a video without sound is no error
+            if (!quiet) {
+                console.warn(reason)
+                this.showMessage("That audio file could not be loaded. Try MP3, WAV, M4A or OGG.")
+            }
+            return false
         }
+    }
+
+    /** The picture is a video: its sound becomes the music track, in sync with it */
+    async useVideoSound(): Promise<boolean> {
+        const stored = await MediaStore.load("plugin")
+        const media = this.#media.plugin
+        if (stored === null || media === null || !media.isAnimated) {
+            this.showMessage("The picture is not a video, so it has no sound to use.")
+            return false
+        }
+        const used = await this.loadAudio(new File([stored.blob], stored.name, {type: stored.blob.type}), true)
+        this.showMessage(used ? `The sound of ${stored.name} is the music track now.` : `${stored.name} has no sound.`)
+        return used
     }
 
     removeAudio(): void {
@@ -1010,6 +1030,15 @@ export class Studio {
             return
         }
         await this.#load(slot, () => Media.fromBlob(file, file.name), {blob: file, name: file.name})
+        // a video with sound brings its sound along, unless music is already there
+        const media = this.#media[slot]
+        if (slot === "plugin" && media !== null && media.isAnimated && file.type.startsWith("video/")) {
+            if (this.#audio === null) {
+                if (await this.loadAudio(file, true)) {this.showMessage(`The sound of ${file.name} is the music track now.`)}
+            } else {
+                this.showMessage("Your music stays. To use the video's own sound, press “Use the video's sound” in the Picture panel.")
+            }
+        }
     }
 
     /** A file dropped on the page: music goes to the audio, a project file opens, pictures and videos become the picture. */
