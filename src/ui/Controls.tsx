@@ -702,9 +702,14 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
                                 event.preventDefault()
                                 const label = (event.currentTarget as HTMLElement).querySelector(".look-name") as HTMLElement
                                 const field: HTMLInputElement = <input className="look-rename" value={look.name} maxLength={40} aria-label="Look name"/>
+                                // removing the field fires its blur: finish only once
+                                let done = false
                                 const finish = (keep: boolean) => {
-                                    if (!field.isConnected) {return}
-                                    if (keep) {looks.rename(index, field.value)} else {field.replaceWith(label)}
+                                    if (done || !field.isConnected) {return}
+                                    done = true
+                                    if (keep) {looks.rename(index, field.value)}
+                                    // an empty name changes nothing: the old name comes back
+                                    if (field.isConnected) {field.replaceWith(label)}
                                 }
                                 field.onkeydown = key => {
                                     key.stopPropagation()
