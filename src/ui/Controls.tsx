@@ -2,7 +2,7 @@ import {Lifecycle} from "@opendaw/lib-std"
 import {Html} from "@opendaw/lib-dom"
 import {createElement} from "@opendaw/lib-jsx"
 import {Capture} from "@/capture"
-import {Advanced, Defaults, lookOnly, NumberKey, OverlayCount, SliderGroups, Values} from "@/params"
+import {Advanced, Defaults, lookOnly, NumberKey, OverlayCount, SliderGroups, Stylised, Values} from "@/params"
 import {BlendMode, BlendModes, Placement, RevealDirection} from "@/renderer"
 import {DefaultShape, ShapeKind, ShapeKinds} from "@/shape"
 import {LayerMove, LayerMoves, Studio} from "@/studio"
@@ -651,8 +651,8 @@ const Panels: ReadonlyArray<Panel> = [
     {name: "Camera", icon: "camera", group: "Shot", about: "Angle, distance and perspective", channels: groupKeys("Camera")},
     {name: "Lens", icon: "lens", group: "Shot", about: "Depth of field, focus and the shape of the bokeh", channels: groupKeys("Lens")},
     {name: "Light", icon: "light", group: "Shot", about: "The key light, a rim light and a gloss sweep across the glass", channels: groupKeys("Light")},
-    {name: "Color", icon: "color", group: "Grade", about: "Contrast, color and tone", channels: groupKeys("Color")},
-    {name: "Effects", icon: "effects", group: "Grade", about: "Screen pixels, halation, distortion, sharpening, streak flare and glitch", channels: groupKeys("Effects")},
+    {name: "Color", icon: "color", group: "Grade", about: "Contrast, color and tone, split tone, duotone and posterize", channels: groupKeys("Color")},
+    {name: "Effects", icon: "effects", group: "Grade", about: "Screen pixels, halation, distortion, sharpening, streak flare, glitch and stylised looks from scanlines and VHS to light rays", channels: groupKeys("Effects")},
     {name: "Finish", icon: "finish", group: "Grade", about: "Exposure, bloom, vignette, grain and letterbox", channels: groupKeys("Finish")},
     {name: "Motion", icon: "spark", group: "Shot", about: "Speed ramps, wiggles and settings that follow the music", channels: ["tspeed"]},
     {name: "Audio", icon: "audio", group: "Sound", about: "Music that plays with the timeline and goes into the video", channels: ["vol"]},
@@ -899,7 +899,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
                     if (panel === undefined) {return}
                     const values: Partial<Values> = {}
                     for (const key of panel.channels as ReadonlyArray<NumberKey>) {
-                        if (Locks.has(key) || key === "tspeed" || key === "vol") {continue}
+                        if (Locks.has(key) || key === "tspeed" || key === "vol" || Stylised.has(key)) {continue}
                         const def = SliderGroups.flatMap(({sliders}) => sliders).find(entry => entry.key === key)
                         if (def === undefined) {continue}
                         const span = def.max - def.min

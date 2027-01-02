@@ -10,6 +10,8 @@ export type SliderKey =
     | "con" | "sat" | "vib" | "hue" | "temp" | "tint" | "shd" | "hil" | "fade"
     | "pix" | "hal" | "dist" | "shp"
     | "lbox" | "gloss" | "glossPos" | "ana" | "blades" | "streak" | "streakHue" | "glitch"
+    | "scan" | "scanSize" | "vhs" | "leak" | "leakHue" | "zblur" | "mblur" | "mangle" | "pxl" | "htone" | "htSize"
+    | "dith" | "post" | "duo" | "duoHue" | "split" | "splitBal" | "edge" | "edgeHue" | "heat" | "prism" | "rays"
     | OverlayKey
 
 /** Layers on top of the picture, each with its own animated numbers */
@@ -111,7 +113,12 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
             def("tint", "Tint", -1, 1, 0.01),
             def("shd", "Shadows", -1, 1, 0.01),
             def("hil", "Highlights", -1, 1, 0.01),
-            def("fade", "Fade", 0, 1, 0.01)
+            def("fade", "Fade", 0, 1, 0.01),
+            def("split", "Split tone", 0, 1, 0.01),
+            def("splitBal", "Split balance", -1, 1, 0.01),
+            def("duo", "Duotone", 0, 1, 0.01),
+            def("duoHue", "Duotone color", 0, 360, 1),
+            def("post", "Posterize", 0, 1, 0.01)
         ]
     },
     {
@@ -122,7 +129,24 @@ export const SliderGroups: ReadonlyArray<SliderGroup> = [
             def("shp", "Sharpen", 0, 1, 0.01),
             def("streak", "Streak flare", 0, 2, 0.01),
             def("streakHue", "Streak color", 0, 360, 1),
-            def("glitch", "Glitch", 0, 1, 0.01)
+            def("glitch", "Glitch", 0, 1, 0.01),
+            def("scan", "Scanlines", 0, 1, 0.01),
+            def("scanSize", "Scanline size", 0, 1, 0.01),
+            def("vhs", "VHS", 0, 1, 0.01),
+            def("leak", "Light leak", 0, 1, 0.01),
+            def("leakHue", "Leak color", 0, 360, 1),
+            def("zblur", "Zoom blur", 0, 1, 0.01),
+            def("mblur", "Motion blur", 0, 1, 0.01),
+            def("mangle", "Motion blur angle", 0, 180, 1),
+            def("pxl", "Pixelate", 0, 1, 0.01),
+            def("htone", "Halftone", 0, 1, 0.01),
+            def("htSize", "Halftone size", 0, 1, 0.01),
+            def("dith", "Dither", 0, 1, 0.01),
+            def("edge", "Edge glow", 0, 1, 0.01),
+            def("edgeHue", "Edge color", 0, 360, 1),
+            def("heat", "Heat wave", 0, 1, 0.01),
+            def("prism", "Prism", 0, 1, 0.01),
+            def("rays", "Light rays", 0, 1, 0.01)
         ]
     },
     {
@@ -154,6 +178,8 @@ export const Defaults: Readonly<Values> = {
     con: 1, sat: 1, vib: 0, hue: 0, temp: 0, tint: 0, shd: 0, hil: 0, fade: 0,
     pix: 0, hal: 0, dist: 0, shp: 0,
     lbox: 0, gloss: 0, glossPos: 0.5, ana: 1, blades: 0, streak: 0, streakHue: 210, glitch: 0,
+    scan: 0, scanSize: 0.5, vhs: 0, leak: 0, leakHue: 25, zblur: 0, mblur: 0, mangle: 0, pxl: 0, htone: 0, htSize: 0.3,
+    dith: 0, post: 0, duo: 0, duoHue: 200, split: 0, splitBal: 0, edge: 0, edgeHue: 190, heat: 0, prism: 0, rays: 0,
     ...Object.fromEntries(Array.from({length: OverlayCount}, (_, index) => [
         [overlayKey(index, "x"), 0.5], [overlayKey(index, "y"), 0.5], [overlayKey(index, "s"), 0.3],
         [overlayKey(index, "r"), 0], [overlayKey(index, "a"), 1], [overlayKey(index, "w"), 1], [overlayKey(index, "b"), 0]
@@ -231,9 +257,15 @@ export const Advanced: ReadonlySet<NumberKey> = new Set<NumberKey>([
     "flash", "dip"
 ])
 
+/** Strong looks that Randomise leaves alone, so a random Effects or Color panel stays a usable shot */
+export const Stylised: ReadonlySet<NumberKey> = new Set<NumberKey>([
+    "scan", "scanSize", "vhs", "leak", "leakHue", "zblur", "mblur", "mangle", "pxl", "htone", "htSize",
+    "dith", "post", "duo", "duoHue", "split", "splitBal", "edge", "edgeHue", "heat", "prism", "rays"
+])
+
 /** Angles snap to these steps while Shift is held */
 export const SnapSteps: Partial<Record<NumberKey, number>> = {
-    yaw: 15, pitch: 15, roll: 15, hue: 15, lhue: 15, rimhue: 15, streakHue: 15,
+    yaw: 15, pitch: 15, roll: 15, hue: 15, lhue: 15, rimhue: 15, streakHue: 15, leakHue: 15, duoHue: 15, edgeHue: 15, mangle: 15,
     o1r: 15, o2r: 15, o3r: 15, o4r: 15, o5r: 15
 }
 

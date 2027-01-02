@@ -297,12 +297,29 @@ export class Renderer {
         gl.generateMipmap(gl.TEXTURE_2D)
         this.#bindOverlays(uniforms, values, "screen")
         gl.uniform2f(uniforms.R, this.width, this.height)
-        for (const key of ["bloom", "expo", "vig", "ca", "grain", "con", "sat", "vib", "hue", "temp", "tint", "shd", "hil", "fade", "hal", "dist", "shp", "flash", "dip", "lbox", "streak", "glitch"] as const) {
+        for (const key of ["bloom", "expo", "vig", "ca", "grain", "con", "sat", "vib", "hue", "temp", "tint", "shd", "hil", "fade", "hal", "dist", "shp", "flash", "dip", "lbox", "streak", "glitch",
+            "scan", "scanSize", "vhs", "leak", "zblur", "mblur", "pxl", "htone", "htSize", "dith", "post", "duo", "split", "splitBal",
+            "edge", "heat", "prism", "rays"] as const) {
             gl.uniform1f(uniforms[key], values[key])
         }
         gl.uniform1f(uniforms.seed, seed % 1024)
         gl.uniform1f(uniforms.time, this.time)
         gl.uniform3fv(uniforms.streakc, hueColor(values.streakHue).map(channel => 0.3 + channel * 0.7))
+        gl.uniform3fv(uniforms.leakc, hueColor(values.leakHue))
+        gl.uniform3fv(uniforms.duoc, hueColor(values.duoHue))
+        gl.uniform3fv(uniforms.edgec, hueColor(values.edgeHue).map(channel => 0.15 + channel * 0.85))
+        const angle = values.mangle * Math.PI / 180
+        gl.uniform2f(uniforms.mdir, Math.cos(angle), Math.sin(angle))
+        // zoom blur pushes out of the focus point, light rays stream from the light, both where they land on screen
+        if (values.zblur > 0 || values.rays > 0) {
+            const camera = this.camera(values)
+            const toScreen = ([x, y]: readonly [number, number]): [number, number] => {
+                const [nx, ny] = camera.uvToNdc([x, y])
+                return Number.isFinite(nx) && Number.isFinite(ny) ? [nx * 0.5 + 0.5, ny * 0.5 + 0.5] : [0.5, 0.5]
+            }
+            gl.uniform2fv(uniforms.zc, toScreen([values.fx, values.fy]))
+            gl.uniform2fv(uniforms.lp, toScreen([values.lx, values.ly]))
+        }
         gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
 
