@@ -212,7 +212,6 @@ A short tour points out the main parts of the studio the first time you open it.
 | Switch dope sheet and graph | D |
 | Hide the interface | F |
 | Jump to a panel | Alt + 1 to 9 |
-| Interface size | Ctrl + Alt + = and − |
 | Undo and redo | Ctrl/⌘ + Z, Ctrl/⌘ + Shift + Z |
 | All shortcuts | ? |
 
