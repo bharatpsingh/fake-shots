@@ -133,3 +133,30 @@ test("normalising lands on -14 LUFS and keeps peaks under the ceiling", () => {
     const peak = loud.getChannelData(0).reduce((max, value) => Math.max(max, Math.abs(value)), 0)
     assert.ok(peak <= 10 ** (-1 / 20) + 1e-6, `peak ${peak}`)
 })
+
+test("a key set halfway between frames is found again at that time", () => {
+    const animation = new Animation()
+    animation.load({duration: 4, fps: 30, start: 0, end: 4, channels: {}})
+    const time = 30.5 / 30
+    animation.setKeys([["zoom", 2]], time)
+    assert.notEqual(animation.keyAt("zoom", time), null)
+})
+
+test("a NaN time reads the first key, not NaN", () => {
+    const animation = new Animation()
+    animation.load({duration: 4, fps: 30, start: 0, end: 4, channels: {}})
+    animation.setKeys([["zoom", 1]], 0)
+    animation.setKeys([["zoom", 3]], 2)
+    near(animation.valueAt("zoom", Number.NaN)!, 1)
+})
+
+test("loading a file without keys clears the old keys, and the range is never empty", () => {
+    const animation = new Animation()
+    animation.load({duration: 4, fps: 30, start: 0, end: 4, channels: {}})
+    animation.setKeys([["zoom", 1]], 0)
+    animation.load(undefined)
+    assert.ok(animation.isEmpty)
+    animation.load({duration: 4, fps: 30, start: 4, end: 4, channels: {zoom: [{time: 1, value: 1e999}]}})
+    assert.ok(animation.end - animation.start > 0)
+    assert.ok(animation.isEmpty)
+})

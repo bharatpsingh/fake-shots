@@ -703,7 +703,7 @@ export const runWorkflow = async (studio: Studio, id: string, input: WorkflowInp
     }
     await build.flush()
     animation.time = 0
-    studio.history.touch()
+    studio.history.commit()
     // another frame later (the viewport chips or "Every format") lays the same video out again, until you change it
     studio.setWorkflow(ratio => runWorkflow(studio, id, {...input, ratio}))
     studio.showMessage(`${workflow.name} built, ${length.toFixed(1)} s. Change anything, then render.`)

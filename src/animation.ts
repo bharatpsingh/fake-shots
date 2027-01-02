@@ -176,14 +176,15 @@ export class Animation {
     }
 
     keyAt(channel: NumberKey, time: number): Nullable<Key> {
-        const tolerance = 0.5 / this.#fps
-        return this.keys(channel).find(key => Math.abs(key.time - time) < tolerance) ?? null
+        // the same frame setKeys writes to, a time halfway between frames must find the key it made
+        const at = this.snap(clamp(time, 0, this.#duration)), tolerance = 0.5 / this.#fps
+        return this.keys(channel).find(key => Math.abs(key.time - at) < tolerance) ?? null
     }
 
     valueAt(channel: NumberKey, time: number): Nullable<number> {
         const keys = this.#channels.get(channel)
         if (keys === undefined || keys.length === 0) {return null}
-        if (time <= keys[0].time) {return keys[0].value}
+        if (!(time > keys[0].time)) {return keys[0].value}
         const last = keys[keys.length - 1]
         if (time >= last.time) {return last.value}
         let index = 0
@@ -372,7 +373,8 @@ export class Animation {
 
     /** Replaces everything with what a project file or the undo history holds. */
     load(data: unknown): void {
-        this.#load(data)
+        // a file without keys starts with none, it does not keep the keys of the last project
+        this.#load(typeof data === "object" && data !== null ? data : {})
         this.#changed()
         this.#times.notify(this.#time)
     }
@@ -384,8 +386,10 @@ export class Animation {
             this.#duration = clamp(record.duration, 0.5, MaxDuration)
         }
         if (typeof record.fps === "number" && FrameRates.includes(record.fps)) {this.#fps = record.fps}
-        this.#start = typeof record.start === "number" ? clamp(record.start, 0, this.#duration) : 0
-        this.#end = typeof record.end === "number" ? clamp(record.end, this.#start, this.#duration) : this.#duration
+        // at least a frame long, a range of zero length would make the looping playhead NaN
+        const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value)
+        this.#start = finite(record.start) ? clamp(record.start, 0, this.#duration - 1 / this.#fps) : 0
+        this.#end = finite(record.end) ? clamp(record.end, this.#start, this.#duration) : this.#duration
         if (this.#end <= this.#start) {this.#end = this.#duration}
         this.#channels = new Map()
         if (typeof record.channels === "object" && record.channels !== null) {
@@ -435,13 +439,13 @@ export class Animation {
             const h = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>
             return {dt: side * Math.abs(number(h.dt, 0)), dv: number(h.dv, 0)}
         }
-        if (typeof record.time !== "number" || typeof record.value !== "number") {return []}
+        if (!Number.isFinite(record.time) || !Number.isFinite(record.value)) {return []}
         const interps: ReadonlyArray<Interp> = ["bezier", "linear", "constant", "elastic", "bounce", "spring", "softSpring"]
         const modes: ReadonlyArray<HandleMode> = ["auto", "aligned", "free"]
         return [{
             id: nextId++,
-            time: clamp(record.time, 0, duration),
-            value: record.value,
+            time: clamp(record.time as number, 0, duration),
+            value: record.value as number,
             interp: interps.includes(record.interp as Interp) ? record.interp as Interp : "bezier",
             mode: modes.includes(record.mode as HandleMode) ? record.mode as HandleMode : "auto",
             left: handle(record.left, -1),

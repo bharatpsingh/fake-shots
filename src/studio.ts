@@ -123,7 +123,7 @@ export class Studio {
                 values: this.params.values, animation: this.animation.toJSON(), timing: this.#timing, audio: this.#audioSettings,
                 overlays: this.#overlays.map(({state}) => state), markers: this.#markers
             }),
-            snapshot => this.#restore(JSON.parse(snapshot)))
+            snapshot => this.#restore(JSON.parse(snapshot), true))
         this.params.catchupAndSubscribe(() => renderer?.restart())
         this.params.subscribe(values => this.#onParams(values))
         // moving the playhead shows the animated look, edits in between stay until the next move
@@ -231,12 +231,15 @@ export class Studio {
     toggleKeys(channels: ReadonlyArray<NumberKey>): void {
         const {animation, params} = this
         this.#tipFill()
+        // its own undo step, not merged with the edit just before it
+        this.history.commit()
         const existing = channels.map(channel => animation.keyAt(channel, this.keyTime(channel)))
         if (existing.every(key => key !== null)) {
             animation.removeKeys(new Set(existing.map(key => key!.id)))
         } else {
             this.#setKeysAtPlayhead(channels.map(channel => [channel, params.values[channel]] as const))
         }
+        this.history.commit()
     }
 
     /** True if a number differs from what its keys say at the playhead, so keying it would change something. */
@@ -249,8 +252,10 @@ export class Studio {
     get hasUnkeyedChanges(): boolean {return this.animation.animatedKeys.some(channel => this.isChanged(channel))}
 
     applyMotion(motion: Motion): void {
+        this.history.commit()
         if (motion === "flash" || motion === "dip" || motion === "whip") {
             this.#applyTransition(motion)
+            this.history.commit()
             return
         }
         this.#tipFill()
@@ -305,6 +310,7 @@ export class Studio {
         const ids = new Set(moves.map(([channel]) => animation.keyAt(channel, from)?.id ?? -1))
         animation.applyPreset(ids, preset)
         animation.time = from
+        this.history.commit()
         if (!this.params.values.fill) {
             this.showMessage(`${Motions.find(([kind]) => kind === motion)?.[1]} keyed from ${from.toFixed(2)} s to ${to.toFixed(2)} s.`)
         }
@@ -736,6 +742,7 @@ export class Studio {
         this.renderer?.clearOverlay(index)
         MediaStore.remove(overlaySlot(index))
         if (this.#selectedOverlay === index) {this.#selectedOverlay = -1}
+        this.history.touch()
         this.#layers.notify(this)
     }
 
@@ -982,6 +989,7 @@ export class Studio {
         const into = move !== "fadeOut" && move !== "wipeOut"
         const from = into ? animation.snap(animation.time) : animation.snap(Math.max(animation.start, animation.end - length))
         const to = into ? animation.snap(Math.min(animation.end, from + length)) : animation.end
+        this.history.commit()
         const opacity = Math.max(0.05, values[key("a")])
         const moves: Array<readonly [NumberKey, number, number]> = []
         switch (move) {
@@ -1000,6 +1008,7 @@ export class Studio {
         animation.setKeys(moves.map(([channel, , end]) => [channel, end] as const), to)
         const ids = new Set(moves.map(([channel]) => animation.keyAt(channel, from)?.id ?? -1))
         animation.applyPreset(ids, move === "pop" ? "back" : move === "wipe" || move === "wipeOut" ? "easeInOut" : into ? "easeOut" : "easeIn")
+        this.history.commit()
         this.showMessage(`${LayerMoves.find(([kind]) => kind === move)?.[1]} keyed from ${from.toFixed(2)} s to ${to.toFixed(2)} s.`)
     }
 
@@ -1294,7 +1303,7 @@ export class Studio {
             const {start, end} = animation
             let next = animation.time + Math.min(0.1, (now - this.#lastTick) / 1000) * this.#speed
             if (next > end || next < start) {
-                if (this.#loop) {
+                if (this.#loop && end - start > 1e-6) {
                     const length = end - start
                     next = start + ((next - start) % length + length) % length
                     animation.time = next
@@ -1363,7 +1372,10 @@ export class Studio {
         this.#state.notify(this)
     }
 
-    #restore(snapshot: { values: unknown, animation: unknown, timing?: unknown, audio?: unknown, overlays?: unknown, markers?: unknown }): void {
+    /** redraw: text and shape layers whose words or shape changed are drawn again, for undo and redo */
+    #restore(snapshot: { values: unknown, animation: unknown, timing?: unknown, audio?: unknown, overlays?: unknown, markers?: unknown },
+             redraw: boolean = false): void {
+        const before = this.#overlays.map(({state}) => state)
         this.#applying = true
         try {
             const timing = (snapshot.timing ?? {}) as Record<string, unknown>
@@ -1378,6 +1390,7 @@ export class Studio {
             this.#overlays.forEach((slot, index) => {
                 slot.state = sanitizeOverlay(overlays[index])
                 if (slot.media !== null) {slot.media.timing = slot.state.timing}
+                this.#textCanvases[index].progress = Number.NaN
             })
             // a hand-edited or broken file must not put text or infinity into the look
             this.params.update(sanitize({...this.params.values, ...(typeof snapshot.values === "object" ? snapshot.values : {})}))
@@ -1386,8 +1399,33 @@ export class Studio {
             this.#applying = false
         }
         this.#apply(this.animation.time)
+        if (redraw) {this.#redrawLayers(before)}
+        // the music follows a change of its placement, trim or volume while it plays
+        if (this.playing) {this.#startAudio()}
+        this.renderer?.restart()
         this.#saveSettings()
         this.#layers.notify(this)
+    }
+
+    /** After undo or redo: a text or shape layer shows its restored words or shape, or goes when it was not there */
+    #redrawLayers(before: ReadonlyArray<OverlayState>): void {
+        this.#overlays.forEach((slot, index) => {
+            const {text, shape} = slot.state
+            const old = before[index]
+            if (JSON.stringify([text, shape]) === JSON.stringify([old.text, old.shape])) {return}
+            // a quick second undo may restore another text before this one is drawn: only the latest is loaded
+            if (text !== null) {
+                void renderText(text).then(blob => slot.state.text === text ? this.#loadOverlay(index, blob, Studio.#textName(text), true, true) : undefined)
+            } else if (shape !== null) {
+                void renderShape(shape).then(blob => slot.state.shape === shape ? this.#loadOverlay(index, blob, Studio.#shapeName(shape), true, true) : undefined)
+            } else if (slot.media !== null && (old.text !== null || old.shape !== null)) {
+                slot.media.dispose()
+                slot.media = null
+                this.renderer?.clearOverlay(index)
+                void MediaStore.remove(overlaySlot(index))
+                if (this.#selectedOverlay === index) {this.#selectedOverlay = -1}
+            }
+        })
     }
 
     // --- looks and projects
@@ -1421,11 +1459,14 @@ export class Studio {
             const data = JSON.parse(await file.text())
             if (data?.type !== ProjectType) {throw new Error("not a project")}
             this.setSpeed(0)
+            // an edit still settling is its own step, undo after opening goes back to it
+            this.history.commit()
             this.#restore({values: data.values, animation: data.animation ?? data.timeline, timing: data.timing, audio: data.audio,
                 overlays: data.overlays, markers: data.markers})
-            if (typeof data.name === "string" && data.name.trim() !== "") {this.projectName = data.name}
+            // a file without a name or device does not keep those of the project open before
+            this.projectName = typeof data.name === "string" ? data.name : ""
             this.#modulators = sanitizeModulators(data.modulators)
-            if (DeviceFrames.some(([frame]) => frame === data.device)) {this.device = data.device}
+            this.device = data.device
             // fonts that came inside the project
             if (Array.isArray(data.fonts)) {
                 for (const font of data.fonts.slice(0, 10)) {
