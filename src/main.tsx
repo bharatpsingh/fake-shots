@@ -15,7 +15,9 @@ import {StartScreen} from "@/ui/StartScreen"
 import {Timeline} from "@/ui/Timeline"
 import {TopBar} from "@/ui/TopBar"
 import {installInspectorResize} from "@/ui/workspace"
+import {initTheme} from "@/theme"
 
+initTheme()
 const lifecycle = new Terminator()
 const canvas: HTMLCanvasElement = <canvas aria-label="Tilted view of the user interface"/>
 const studio = new Studio(canvas, Renderer.create(canvas))

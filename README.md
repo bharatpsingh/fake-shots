@@ -147,6 +147,7 @@ A short tour points out the main parts of the studio the first time you open it.
 
 - Click the **◆** next to any setting to add a key at the playhead. Click it again to remove the key.
   Green means animated, yellow means keyed on this frame, orange means changed but not keyed.
+- **Theme**: switch between Dark and Light with the sun and moon button in the top bar. The picture area stays dark in both, so you judge the render correctly.
 - **Layout**: drag the top edge of the timeline and the left edge of the settings panel to any size. The layout is remembered. Use the layout button in the top bar to save layouts by name, switch between them, or reset.
 - **Auto-key** keys every change automatically. **Key all** (I) keys the settings that are animated or changed, not the untouched ones. **Delete every key**, in the command palette, clears all animation.
 - **Moves** adds a complete camera move at the playhead: push in, pull out, orbit, dolly zoom, rack focus,

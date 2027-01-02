@@ -5,11 +5,13 @@ import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
 import {confirmAction} from "@/ui/confirm"
 import {LayoutMenu} from "@/ui/workspace"
+import {currentTheme, setTheme, ThemeChanged, toggleTheme} from "@/theme"
 
 /** The app bar: name, project and the command palette. Render lives on the picture. */
 export const TopBar = ({lifecycle, studio, onSearch}: {
     lifecycle: Lifecycle, studio: Studio, onSearch: () => void
 }) => {
+    const themeButton: HTMLButtonElement = <button className="quiet icon-only theme-toggle" onclick={toggleTheme}/>
     const name: HTMLInputElement = (
         <input className="project-name" aria-label="Project name" spellcheck={false} maxLength={80}
                onchange={() => studio.projectName = name.value}
@@ -111,6 +113,7 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
                 <button className="quiet icon-only" aria-label="Redo" title="Redo (Ctrl + Shift + Z)" onclick={() => studio.redo()}><Icon name="redo" size={16}/></button>
                 <LayoutMenu/>
                 <button className="quiet icon-only" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onclick={() => Actions.run("shortcuts")}><Icon name="help" size={16}/></button>
+                {themeButton}
                 {search}
                 {more}
                 {menu}
@@ -118,6 +121,16 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
             {projectFile}
         </header>
     )
+    // shows what a click switches to: the sun in dark, the moon in light
+    const updateTheme = () => {
+        const next = currentTheme() === "dark" ? "Light" : "Dark"
+        themeButton.setAttribute("aria-label", `Switch to ${next.toLowerCase()} theme`)
+        themeButton.title = `Switch to ${next.toLowerCase()} theme`
+        themeButton.replaceChildren(<Icon name={next === "Light" ? "sun" : "moon"} size={16}/>)
+    }
+    window.addEventListener(ThemeChanged, updateTheme)
+    lifecycle.own({terminate: () => window.removeEventListener(ThemeChanged, updateTheme)})
+    updateTheme()
     const update = () => {
         if (document.activeElement !== name) {name.value = studio.projectName}
         name.title = studio.projectName
@@ -129,6 +142,8 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
         {id: "clear-everything", label: "Clear everything", group: "Project", keywords: "reset wipe delete", run: clearEverything},
         {id: "open-project", label: "Open project…", group: "Project", run: () => projectFile.click()},
         {id: "save-project", label: "Save project", group: "Project", shortcut: "Ctrl S", run: saveProject},
+        {id: "theme-dark", label: "Theme: dark", group: "View", keywords: "appearance colour color mode night", run: () => setTheme("dark")},
+        {id: "theme-light", label: "Theme: light", group: "View", keywords: "appearance colour color mode day", run: () => setTheme("light")},
         {id: "rename", label: "Rename project", group: "Project", run: () => {
             name.focus()
             name.select()
