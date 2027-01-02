@@ -32,9 +32,14 @@ export namespace PageFrame {
 
     const even = (value: number) => Math.max(16, Math.round(value / 2) * 2)
     const MaxSide = 7680
+    // with Fit the preview takes the picture's own shape; its pixel size only comes close, so the exact shape is kept here
+    let fit = 0
+    /** The picture's own aspect while the frame is Fit, zero otherwise */
+    export const setFit = (aspect: number): void => {fit = aspect}
 
-    /** The pixel size a render makes; "ratio" is the viewport frame, or the preview's shape when it fits the window */
+    /** The pixel size a render makes; "ratio" is the viewport frame, or the preview's shape with Fit (the picture's own) */
     export const output = (ratio: number): [number, number] => {
+        if (fit > 0 && Math.abs(ratio / fit - 1) < 0.01) {ratio = fit}
         let width: number, height: number
         if (state.custom) {
             width = state.width * state.scale

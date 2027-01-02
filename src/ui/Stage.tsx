@@ -255,21 +255,41 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
         return element
     }
 
+    // Fit is the picture's own shape: a video or image at its natural size, 16:9 before there is one
+    const pictureAspect = () => {
+        const media = studio.media("plugin")
+        return media === null || !(media.aspect > 0) ? 16 / 9 : media.aspect
+    }
     const layout = () => {
         if (studio.isBusy) {return}
-        const {ratio} = studio
-        const margin = ratio === 0 ? 0 : FrameMargin * 2
-        const availableWidth = Math.max(1, element.clientWidth - margin)
-        // a fixed frame sits below the viewport bar
-        const availableHeight = Math.max(1, element.clientHeight - margin - (ratio === 0 ? 0 : 44))
-        const width = ratio === 0 ? availableWidth : Math.min(availableWidth, availableHeight * ratio)
-        const height = ratio === 0 ? availableHeight : width / ratio
-        element.classList.toggle("framed", ratio !== 0)
+        const ratio = studio.ratio > 0 ? studio.ratio : pictureAspect()
+        PageFrame.setFit(studio.ratio > 0 ? 0 : ratio)
+        // the frame sits between the viewport bar and the Render box, never under them
+        const gap = 12
+        const top = toolbar.offsetHeight > 0 ? toolbar.offsetTop + toolbar.offsetHeight + gap : FrameMargin
+        const bottom = !outputBar.hidden && outputBar.offsetHeight > 0
+            ? element.clientHeight - outputBar.offsetTop + gap : FrameMargin
+        element.style.paddingTop = `${top}px`
+        element.style.paddingBottom = `${bottom}px`
+        const availableWidth = Math.max(1, element.clientWidth - FrameMargin * 2)
+        const availableHeight = Math.max(1, element.clientHeight - top - bottom)
+        const width = Math.min(availableWidth, availableHeight * ratio)
+        const height = width / ratio
+        element.classList.add("framed")
         const density = Math.min(devicePixelRatio, 2, 2880 / Math.max(width, height))
         canvas.style.width = `${width}px`
         canvas.style.height = `${height}px`
         renderer.resize(Math.max(2, Math.round(width * density)), Math.max(2, Math.round(height * density)))
         requestAnimationFrame(placeGuides)
+        requestAnimationFrame(placeHud)
+    }
+    // the camera readout steps aside when the Render box needs its place
+    const placeHud = () => {
+        hud.style.visibility = ""
+        if (hud.hidden || outputBar.hidden) {return}
+        const a = hud.getBoundingClientRect(), b = outputBar.getBoundingClientRect()
+        const overlap = a.width > 0 && b.width > 0 && a.left < b.right + 8 && b.left < a.right + 8 && a.top < b.bottom && b.top < a.bottom
+        if (overlap) {hud.style.visibility = "hidden"}
     }
 
     let markTimeout: ReturnType<typeof setTimeout> | undefined
@@ -326,6 +346,8 @@ export const Stage = ({lifecycle, studio, onToggleFocus, onRender}: Construct) =
         {terminate: () => clearInterval(hudTimer)},
         Html.watchResize(element, layout),
         studio.subscribeLayout(layout),
+        // a new picture brings its own shape to Fit, and shows or hides the Render box
+        studio.subscribeLayers(layout),
         Events.subscribe(canvas, "pointerdown", event => {
             if (studio.isBusy) {return}
             canvas.setPointerCapture(event.pointerId)
