@@ -66,7 +66,7 @@ h1, h2, h3
 p, li
   text-wrap: pretty
 
-.inspector .scroll, .render-dialog, .palette-list, .start
+aside.inspector .scroll, .render-dialog, .palette-list, .start
   overscroll-behavior: contain
 
 // the hidden attribute wins over every display rule of the app
@@ -524,10 +524,24 @@ button:disabled, select:disabled
   .view:has(canvas:focus-visible)
     box-shadow: inset 0 0 0 1.5px #ffffff59
 
-.inspector
+aside.inspector
   grid-area: inspector
+  position: relative
   background: var(--panel)
   border-left: 1px solid var(--line)
+
+  // drag the left edge to make the panel wider or narrower
+  > .inspector-resize
+    position: absolute
+    top: 0
+    bottom: 0
+    left: -5px
+    width: 10px
+    cursor: ew-resize
+    z-index: var(--z-bar)
+
+    &:hover
+      background: linear-gradient(90deg, transparent 4px, var(--line-strong) 4px, var(--line-strong) 6px, transparent 6px)
   // the rail and its panel read as one column
   display: flex
   flex-direction: column
@@ -1633,7 +1647,7 @@ body.rail-open
 
 // ---------- looks
 
-.inspector
+aside.inspector
   .look-grid
     display: grid
     grid-template-columns: 1fr 1fr
@@ -2893,7 +2907,7 @@ body.clean
     .rail-label
       display: none
 
-  .inspector
+  aside.inspector
     border-left: 0
 
     > header
@@ -2963,7 +2977,7 @@ body.clean
   from
     opacity: 0
 
-.inspector .source .device
+aside.inspector .source .device
   display: grid
   grid-template-columns: auto minmax(0, 1fr)
   align-items: center
@@ -3254,3 +3268,85 @@ body.clean
 .render-check.disabled
   opacity: 0.45
   cursor: default
+
+// the layouts menu in the top bar
+.layout-picker
+  position: relative
+  display: inline-flex
+
+  .layout-menu
+    position: absolute
+    top: calc(100% + 8px)
+    right: 0
+    z-index: 1100
+    min-width: 240px
+    padding: 6px
+    display: grid
+    gap: 2px
+    background: var(--panel)
+    box-shadow: inset 0 0 0 1px var(--line-strong), 0 12px 32px #00000080
+    overscroll-behavior: contain
+
+    &[hidden]
+      display: none
+
+    button
+      justify-content: flex-start
+      text-align: left
+      min-height: 36px
+      padding: 0 12px
+      background: none
+      box-shadow: none
+      font-size: 13px
+      color: var(--ink)
+
+  .layout-row
+    display: flex
+    align-items: center
+
+    .layout-name
+      flex: 1
+      min-width: 0
+      overflow: hidden
+      text-overflow: ellipsis
+      white-space: nowrap
+
+    .layout-delete
+      flex: none
+      width: 36px
+      justify-content: center
+      padding: 0
+      color: var(--dim)
+
+  .layout-empty
+    padding: 10px 12px
+    font-size: 13px
+    color: var(--faint)
+
+  .layout-divider
+    height: 1px
+    margin: 4px 0
+    background: var(--line)
+
+@media (hover: hover)
+  .layout-picker .layout-menu button:hover
+    background: var(--control-hover)
+
+  .layout-picker .layout-menu .layout-delete:hover
+    color: var(--ink)
+
+.layout-dialog input
+  width: 100%
+  margin-top: 16px
+  height: 36px
+  padding: 0 10px
+  font: inherit
+  font-size: 13px
+  color: var(--ink)
+  background: var(--control)
+  border: 1px solid var(--line-strong)
+  border-radius: 0
+
+body.resizing-x
+  cursor: ew-resize
+  user-select: none

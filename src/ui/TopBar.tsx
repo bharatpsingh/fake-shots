@@ -4,6 +4,7 @@ import {Studio} from "@/studio"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
 import {confirmAction} from "@/ui/confirm"
+import {LayoutMenu} from "@/ui/workspace"
 
 /** The app bar: name, project and the command palette. Render lives on the picture. */
 export const TopBar = ({lifecycle, studio, onSearch}: {
@@ -80,9 +81,11 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
         else if (event.key === "ArrowUp") {event.preventDefault(); list[(index - 1 + list.length) % list.length].focus()}
         else if (event.key === "Escape") {event.stopPropagation(); closeMenu(); more.focus()}
     })
-    document.addEventListener("pointerdown", event => {
+    const onPointerDown = (event: PointerEvent) => {
         if (!menu.hidden && !menu.contains(event.target as Node) && !more.contains(event.target as Node)) {closeMenu()}
-    })
+    }
+    document.addEventListener("pointerdown", onPointerDown)
+    lifecycle.own({terminate: () => document.removeEventListener("pointerdown", onPointerDown)})
     const search: HTMLButtonElement = (
         <button className="search" onclick={onSearch} title="Every command, look and panel (Ctrl K)">
             <Icon name="search" size={16}/><span>Search</span><kbd>Ctrl K</kbd>
@@ -106,6 +109,7 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
                 <span className="divider"/>
                 <button className="quiet icon-only" aria-label="Undo" title="Undo (Ctrl + Z)" onclick={() => studio.undo()}><Icon name="undo" size={16}/></button>
                 <button className="quiet icon-only" aria-label="Redo" title="Redo (Ctrl + Shift + Z)" onclick={() => studio.redo()}><Icon name="redo" size={16}/></button>
+                <LayoutMenu/>
                 <button className="quiet icon-only" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onclick={() => Actions.run("shortcuts")}><Icon name="help" size={16}/></button>
                 {search}
                 {more}

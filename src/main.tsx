@@ -14,6 +14,7 @@ import {Stage} from "@/ui/Stage"
 import {StartScreen} from "@/ui/StartScreen"
 import {Timeline} from "@/ui/Timeline"
 import {TopBar} from "@/ui/TopBar"
+import {installInspectorResize} from "@/ui/workspace"
 
 const lifecycle = new Terminator()
 const canvas: HTMLCanvasElement = <canvas aria-label="Tilted view of the user interface"/>
@@ -24,6 +25,7 @@ const palette = Palette({lifecycle})
 const render = RenderDialog({lifecycle, studio})
 const cropper = CropDialog({lifecycle, studio})
 const controls = buildControls({lifecycle, studio})
+installInspectorResize(controls.inspector)
 const stage = <Stage lifecycle={lifecycle} studio={studio} onToggleFocus={toggleFocus} onRender={render.open}/>
 stage.append(<StartScreen lifecycle={lifecycle} studio={studio}/>)
 

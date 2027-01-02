@@ -19,6 +19,7 @@ import {Locks} from "@/locks"
 import {DeviceFrame, DeviceFrames} from "@/device"
 import {setOn} from "@/ui/state"
 import {Reveal} from "@/ui/reveal"
+import {Workspace} from "@/ui/workspace"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio }
 
@@ -702,9 +703,14 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
                                 event.preventDefault()
                                 const label = (event.currentTarget as HTMLElement).querySelector(".look-name") as HTMLElement
                                 const field: HTMLInputElement = <input className="look-rename" value={look.name} maxLength={40} aria-label="Look name"/>
+                                // removing the field fires its blur: finish only once
+                                let done = false
                                 const finish = (keep: boolean) => {
-                                    if (!field.isConnected) {return}
-                                    if (keep) {looks.rename(index, field.value)} else {field.replaceWith(label)}
+                                    if (done || !field.isConnected) {return}
+                                    done = true
+                                    if (keep) {looks.rename(index, field.value)}
+                                    // an empty name changes nothing: the old name comes back
+                                    if (field.isConnected) {field.replaceWith(label)}
                                 }
                                 field.onkeydown = key => {
                                     key.stopPropagation()
@@ -891,6 +897,10 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
             {expand}
         </nav>
     )
+    Workspace.register("rail", {
+        get: () => ({open: document.body.classList.contains("rail-open")}),
+        set: state => setRailOpen(state.open === true)
+    })
     let railOpen = false
     try {railOpen = localStorage.getItem(RailStorage) === "1"} catch (_) {/* optional */}
     setRailOpen(railOpen)

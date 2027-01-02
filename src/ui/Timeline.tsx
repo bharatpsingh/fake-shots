@@ -9,6 +9,7 @@ import {Icon} from "@/ui/icons"
 import {setOn} from "@/ui/state"
 import {Reveal} from "@/ui/reveal"
 import {confirmAction} from "@/ui/confirm"
+import {Workspace} from "@/ui/workspace"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio }
 
@@ -262,46 +263,25 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         minimize.title = value ? "Show the timeline" : "Minimise the timeline (double-click its top edge)"
         try {localStorage.setItem(MinimizedKey, value ? "1" : "0")} catch (_) {/* optional */}
         requestAnimationFrame(() => window.dispatchEvent(new Event("resize")))
-        markLayout()
     }
-    // the picture always keeps at least half of the window; the timeline's own area is capped to the rest
-    const maxEditor = () => Math.max(110, Math.round(window.innerHeight * 0.5) - 60)
+    // the timeline can take almost the whole window: it only stops before it pushes its own toolbar off screen
+    const maxEditor = () => {
+        const chrome = section.isConnected && !section.classList.contains("minimized") ? section.offsetHeight - view.clientHeight : 100
+        return Math.max(110, window.innerHeight - 52 - chrome - 40)
+    }
     const setEditorHeight = (pixels: number) => {
         const next = clamp(Math.round(pixels), 110, maxEditor())
         section.style.setProperty("--editor-height", `${next}px`)
         try {localStorage.setItem(StorageKey, String(next))} catch (_) {/* optional */}
         requestAnimationFrame(() => window.dispatchEvent(new Event("resize")))
     }
-    // three layouts to switch between: a big picture, both, or a big timeline
-    type Layout = "picture" | "both" | "timeline"
-    const applyLayout = (layout: Layout) => {
-        if (layout === "picture") {
-            setMinimized(true)
-        } else {
-            if (section.classList.contains("minimized")) {setMinimized(false)}
-            setEditorHeight(layout === "both" ? window.innerHeight * 0.26 : maxEditor())
+    Workspace.register("timeline", {
+        get: () => ({height: parseFloat(section.style.getPropertyValue("--editor-height")) || 200, minimized: section.classList.contains("minimized")}),
+        set: state => {
+            setMinimized(state.minimized === true)
+            if (typeof state.height === "number") {setEditorHeight(state.height)}
         }
-        markLayout()
-    }
-    const layoutButton = (layout: Layout, label: string, title: string): HTMLButtonElement =>
-        <button className="icon layout-button" data-layout={layout} aria-label={label} title={title} onclick={() => applyLayout(layout)}>
-            <Icon name={`layout-${layout}`} size={16}/>
-        </button>
-    const layouts: HTMLElement = (
-        <div className="segmented layouts" role="group" aria-label="Layout">
-            {layoutButton("picture", "Big picture", "Big picture, timeline minimised (Shift + 1)")}
-            {layoutButton("both", "Picture and timeline", "Picture and timeline (Shift + 2)")}
-            {layoutButton("timeline", "Big timeline", "Big timeline, the picture keeps half the window (Shift + 3)")}
-        </div>
-    )
-    const markLayout = () => {
-        const height = parseFloat(section.style.getPropertyValue("--editor-height")) || 200
-        const current: Layout = section.classList.contains("minimized") ? "picture" : height >= maxEditor() - 4 ? "timeline" : "both"
-        layouts.querySelectorAll<HTMLButtonElement>("button").forEach(button => setOn(button, button.dataset.layout === current))
-    }
-    Actions.add({id: "layout-picture", label: "Layout: big picture", group: "View", shortcut: "Shift 1", run: () => applyLayout("picture")})
-    Actions.add({id: "layout-both", label: "Layout: picture and timeline", group: "View", shortcut: "Shift 2", run: () => applyLayout("both")})
-    Actions.add({id: "layout-timeline", label: "Layout: big timeline", group: "View", shortcut: "Shift 3", run: () => applyLayout("timeline")})
+    })
     const section: HTMLElement = (
         <section className="timeline">
             {resize}
@@ -315,7 +295,6 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 <div className="group">{record}{keyAll}{interpolation}{motion}{remove}{snap}</div>
                 {inspector}
                 <span className="gap"/>
-                {layouts}
                 <div className="segmented">{dope}{graph}</div>
             </div>
             {view}
@@ -325,7 +304,6 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     // a size kept from before is brought back inside the limit, so the picture never ends up tiny
     try {section.style.setProperty("--editor-height", `${clamp(Number(localStorage.getItem(StorageKey)) || 200, 110, maxEditor())}px`)} catch (_) {/* optional */}
     try {if (localStorage.getItem(MinimizedKey) === "1") {setMinimized(true)}} catch (_) {/* optional */}
-    markLayout()
 
     const width = () => canvas.clientWidth
     const height = () => canvas.clientHeight
@@ -1649,8 +1627,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 }
                 if (section.classList.contains("minimized")) {setMinimized(false)}
                 setEditorHeight(pulled)
-                markLayout()
-            }
+                    }
             resize.addEventListener("pointermove", move)
             resize.addEventListener("pointerup", () => resize.removeEventListener("pointermove", move), {once: true})
         }),
@@ -1659,11 +1636,6 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             if (studio.isBusy || isTyping(event.target) || document.querySelector("dialog[open]") !== null) {return}
             const command = event.ctrlKey || event.metaKey
             const onSlider = event.target instanceof HTMLInputElement && event.target.type === "range"
-            if (event.shiftKey && !command && !event.altKey && /^Digit[123]$/.test(event.code)) {
-                event.preventDefault()
-                applyLayout((["picture", "both", "timeline"] as const)[Number(event.code.slice(5)) - 1])
-                return
-            }
             if (command) {
                 if (event.code === "KeyZ") {
                     event.preventDefault()
@@ -1788,11 +1760,10 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     )
     // the canvas draws with Geist once it has loaded
     document.fonts?.ready.then(() => redraw()).catch(() => {/* system font stays */})
-    // a smaller window brings the timeline back inside its limit
+    // a smaller window keeps the timeline toolbar on screen
     lifecycle.own(Events.subscribe(window, "resize", () => {
         const height = parseFloat(section.style.getPropertyValue("--editor-height")) || 200
         if (height > maxEditor()) {section.style.setProperty("--editor-height", `${maxEditor()}px`)}
-        markLayout()
     }))
     const observer = new ResizeObserver(() => redraw())
     observer.observe(view)
