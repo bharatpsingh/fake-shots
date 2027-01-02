@@ -9,6 +9,7 @@ import {Icon} from "@/ui/icons"
 import {setOn} from "@/ui/state"
 import {Reveal} from "@/ui/reveal"
 import {confirmAction} from "@/ui/confirm"
+import {Workspace} from "@/ui/workspace"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio }
 
@@ -272,6 +273,13 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         try {localStorage.setItem(StorageKey, String(next))} catch (_) {/* optional */}
         requestAnimationFrame(() => window.dispatchEvent(new Event("resize")))
     }
+    Workspace.register("timeline", {
+        get: () => ({height: parseFloat(section.style.getPropertyValue("--editor-height")) || 200, minimized: section.classList.contains("minimized")}),
+        set: state => {
+            setMinimized(state.minimized === true)
+            if (typeof state.height === "number") {setEditorHeight(state.height)}
+        }
+    })
     const section: HTMLElement = (
         <section className="timeline">
             {resize}

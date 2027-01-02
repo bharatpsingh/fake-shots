@@ -4,6 +4,7 @@ import {Studio} from "@/studio"
 import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
 import {confirmAction} from "@/ui/confirm"
+import {LayoutMenu} from "@/ui/workspace"
 
 /** The app bar: name, project and the command palette. Render lives on the picture. */
 export const TopBar = ({lifecycle, studio, onSearch}: {
@@ -106,6 +107,7 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
                 <span className="divider"/>
                 <button className="quiet icon-only" aria-label="Undo" title="Undo (Ctrl + Z)" onclick={() => studio.undo()}><Icon name="undo" size={16}/></button>
                 <button className="quiet icon-only" aria-label="Redo" title="Redo (Ctrl + Shift + Z)" onclick={() => studio.redo()}><Icon name="redo" size={16}/></button>
+                <LayoutMenu/>
                 <button className="quiet icon-only" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onclick={() => Actions.run("shortcuts")}><Icon name="help" size={16}/></button>
                 {search}
                 {more}

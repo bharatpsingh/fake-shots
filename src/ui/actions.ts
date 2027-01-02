@@ -17,6 +17,7 @@ const registry = new Map<string, Action>()
 
 export namespace Actions {
     export const add = (...actions: ReadonlyArray<Action>): void => actions.forEach(action => registry.set(action.id, action))
+    export const remove = (id: string): void => {registry.delete(id)}
     export const run = (id: string): void => registry.get(id)?.run()
     export const all = (): ReadonlyArray<Action> => Array.from(registry.values()).filter(action => action.hidden !== true)
 

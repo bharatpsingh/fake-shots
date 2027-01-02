@@ -19,6 +19,7 @@ import {Locks} from "@/locks"
 import {DeviceFrame, DeviceFrames} from "@/device"
 import {setOn} from "@/ui/state"
 import {Reveal} from "@/ui/reveal"
+import {Workspace} from "@/ui/workspace"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio }
 
@@ -891,6 +892,10 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
             {expand}
         </nav>
     )
+    Workspace.register("rail", {
+        get: () => ({open: document.body.classList.contains("rail-open")}),
+        set: state => setRailOpen(state.open === true)
+    })
     let railOpen = false
     try {railOpen = localStorage.getItem(RailStorage) === "1"} catch (_) {/* optional */}
     setRailOpen(railOpen)
