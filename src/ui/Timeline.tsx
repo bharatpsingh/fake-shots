@@ -1523,7 +1523,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             }
             switch (drag.kind) {
                 case "scrub":
-                    animation.time = clamp(studio.snapTime(xToTime(point.x), 14 / pixelsPerSecond()), 0, animation.duration)
+                    animation.time = clamp(snapToMarker(studio.snapTime(xToTime(point.x), 14 / pixelsPerSecond()), 8 / pixelsPerSecond()), 0, animation.duration)
                     studio.scrubAudio(animation.time)
                     break
                 case "audio": {
@@ -1644,6 +1644,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             const rowsScroll = !sideways && !zoom
             if (rowsScroll) {
                 scroll = clamp(scroll + deltaY, 0, Math.max(0, contentHeight(rows()) - (height() - Ruler)))
+                // the rows moved under a still pointer: the highlight follows them
+                hoverRow = point.x < Gutter && point.y > Ruler ? rowAt(point.y) : -1
             } else if (zoom) {
                 const at = xToTime(Math.max(Gutter, point.x))
                 const factor = Math.exp(deltaY * 0.0015)
