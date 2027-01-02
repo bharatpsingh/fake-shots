@@ -11,7 +11,7 @@ import {DefaultText, TextSpec, textBox} from "@/text"
  * Framing follows the real picture and the real frame: the interface and its text are laid out as one group,
  * centred, the interface never cropped, the text never on it. Close-ups go where the interface has the most detail.
  * Text goes on three lanes (big, accent, small): each lane is one layer showing one line at a time,
- * so any number of lines fit in the five layers.
+ * so any number of lines fit in the layers.
  */
 
 export type WorkflowField = "extras" | "music" | "name" | "tagline" | "features" | "presets" | "price" | "oldPrice"
@@ -497,7 +497,7 @@ const buildWorkflow = async (studio: Studio, id: string, workflow: Workflow, inp
     studio.ratio = input.ratio
     await studio.loadPicture(input.picture)
     if (input.music !== null) {await studio.loadAudio(input.music)}
-    // text lanes and the logo come first in the five layers, screenshots get what is left
+    // text lanes and the logo come first in the layers, screenshots get what is left
     const onlyTour = workflow.steps.every(step => step.kind === "tour")
     const reserve = onlyTour ? 1 : 3 + (BrandKit.get().hasLogo ? 1 : 0)
     const extras = input.extras.slice(0, Math.max(1, 5 - reserve))

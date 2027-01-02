@@ -37,7 +37,7 @@ const sanitizeOverlay = (input: unknown): OverlayState => {
     }
 }
 const SettingsKey = "fakeShotsSettings"
-const overlaySlot = (index: number) => `overlay${index + 1}` as `overlay${1 | 2 | 3 | 4 | 5}`
+const overlaySlot = (index: number) => `overlay${index + 1}` as `overlay${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`
 
 export type LayerMove = "fadeIn" | "slideUp" | "slideDown" | "slideLeft" | "slideRight" | "pop" | "spin" | "wipe" | "fadeOut" | "wipeOut"
 export const LayerMoves: ReadonlyArray<readonly [LayerMove, string]> = [
@@ -128,9 +128,14 @@ export class Studio {
             () => JSON.stringify({
                 values: this.params.values, animation: this.animation.toJSON(), timing: this.#timing, audio: this.#audioSettings,
                 overlays: this.#overlays.map(({state}) => state), markers: this.#markers,
-                files: {...this.#fileIds, overlays: this.#overlays.map(({file}) => file)}
+                files: {...this.#fileIds, overlays: this.#overlays.map(({file}) => file)}, name: this.#projectName
             }),
-            snapshot => this.#restore(JSON.parse(snapshot), true),
+            snapshot => {
+                const data = JSON.parse(snapshot)
+                this.#restore(data, true)
+                // the name goes back too, so undoing a workflow build also takes back the name it gave the project
+                if (typeof data.name === "string") {this.projectName = data.name}
+            },
             steps => this.#keepFiles(steps))
         this.params.catchupAndSubscribe(() => renderer?.restart())
         this.params.subscribe(values => this.#onParams(values))
@@ -744,7 +749,7 @@ export class Studio {
             if (store) {MediaStore.save(overlaySlot(index), {blob, name})}
             if (store && !keepPlacement) {
                 // a fresh layer starts fully visible, each in its own spot so stacked layers do not hide each other
-                const [x, y] = ([[0.5, 0.5], [0.34, 0.36], [0.66, 0.36], [0.34, 0.64], [0.66, 0.64]] as const)[index] ?? [0.5, 0.5]
+                const [x, y] = ([[0.5, 0.5], [0.34, 0.36], [0.66, 0.36], [0.34, 0.64], [0.66, 0.64], [0.5, 0.3], [0.5, 0.7], [0.5, 0.5]] as const)[index] ?? [0.5, 0.5]
                 this.params.update({
                     [overlayKey(index, "x")]: x, [overlayKey(index, "y")]: y,
                     [overlayKey(index, "s")]: 0.3, [overlayKey(index, "r")]: 0, [overlayKey(index, "a")]: 1,
@@ -2030,6 +2035,9 @@ export class Studio {
             return null
         }
     }
+
+    /** The sound codec an MP4 or MOV gets in this browser: AAC where it can encode it, else Opus, else none */
+    static async mp4AudioCodec(): Promise<Nullable<"aac" | "opus">> {return (await Studio.#audioConfig())?.codec ?? null}
 
     /** AAC where the browser can, which every editor and player reads, else Opus. */
     static async #audioConfig(): Promise<Nullable<AudioTrackConfig>> {

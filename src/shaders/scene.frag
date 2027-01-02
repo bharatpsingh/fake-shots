@@ -3,7 +3,7 @@ precision highp float;
 uniform sampler2D T,Prev,BG; uniform vec2 R; uniform vec3 C,X,Y,F; uniform float tanV,asp,focus,ap,range,spot,boost,frame; uniform int N;
 uniform vec2 foc,light,rim; uniform vec3 tint,rimc; uniform float lsize,lpow,amb,sheen,rimpow;
 uniform vec2 bgScale,bgOff,shOff; uniform float bgBlur,bgBright,bgLod,radius,shadow;
-uniform sampler2D O0,O1,O2,O3,O4; uniform vec4 oXf[5],oM[5]; uniform float oB[5],oL[5];
+uniform sampler2D O0,O1,O2,O3,O4,O5,O6,O7; uniform vec4 oXf[8],oM[8]; uniform float oB[8],oL[8];
 uniform float gloss,glossPos,ana,blades;
 uniform vec2 tsz; uniform float pix;
 out vec4 o;
@@ -56,6 +56,7 @@ void main(){
    vec3 col=textureGrad(T,clamp(t,.0005,.9995),dx,dy).rgb;
    col=over(O0,oXf[0],oM[0],oB[0],oL[0],t,dx,dy,col);col=over(O1,oXf[1],oM[1],oB[1],oL[1],t,dx,dy,col);col=over(O2,oXf[2],oM[2],oB[2],oL[2],t,dx,dy,col);
    col=over(O3,oXf[3],oM[3],oB[3],oL[3],t,dx,dy,col);col=over(O4,oXf[4],oM[4],oB[4],oL[4],t,dx,dy,col);
+   col=over(O5,oXf[5],oM[5],oB[5],oL[5],t,dx,dy,col);col=over(O6,oXf[6],oM[6],oB[6],oL[6],t,dx,dy,col);col=over(O7,oXf[7],oM[7],oB[7],oL[7],t,dx,dy,col);
    if(pix>0.){
     // the RGB stripes and gaps of a real screen. Each picture pixel holds three stripes, so they only show while a stripe
     // covers about two screen pixels; smaller, they would alias into moire, so they fade out to an even light first.

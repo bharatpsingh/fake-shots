@@ -95,7 +95,7 @@ test("project values fill in what is missing and drop what is wrong", () => {
 })
 
 test("layer settings include reveal and blur", () => {
-    assert.ok(isOverlayKey("o3w") && isOverlayKey("o5b") && !isOverlayKey("o6w"))
+    assert.ok(isOverlayKey("o3w") && isOverlayKey("o5b") && !isOverlayKey("o9w"))
 })
 
 test("text from a file is checked", () => {

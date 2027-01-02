@@ -1,7 +1,7 @@
 #version 300 es
 precision highp float; uniform sampler2D A,B; uniform vec2 R; uniform float bloom,expo,vig,ca,grain,seed; out vec4 o;
 uniform float con,sat,vib,hue,temp,tint,shd,hil,fade,hal,dist,shp,flash,dip;
-uniform sampler2D O0,O1,O2,O3,O4; uniform vec4 oXf[5],oM[5]; uniform float oB[5],oL[5];
+uniform sampler2D O0,O1,O2,O3,O4,O5,O6,O7; uniform vec4 oXf[8],oM[8]; uniform float oB[8],oL[8];
 uniform float lbox,streak,glitch,time; uniform vec3 streakc;
 uniform float scan,scanSize,vhs,leak,zblur,mblur,pxl,htone,htSize,dith,post,duo,split,splitBal,edge,heat,prism,rays;
 uniform vec3 leakc,duoc,edgec; uniform vec2 mdir,zc,lp;
@@ -118,7 +118,7 @@ void main(){vec2 u=gl_FragCoord.xy/R;float gs=0.;float S=R.y/900.;
  // scanlines: dark gaps between rows like a CRT, faded out where the rows would be too fine to show cleanly
  if(scan>0.){float per=R.y/mix(300.,60.,scanSize);float ph=gl_FragCoord.y/per;float ln=.5+.5*cos(6.2832*ph);
   float k=smoothstep(1.5,2.8,per);c*=(1.-scan*k*.55*(1.-ln)*(1.-ln))*(1.+scan*k*.12);}
- c=over(O0,oXf[0],oM[0],oB[0],oL[0],u,c);c=over(O1,oXf[1],oM[1],oB[1],oL[1],u,c);c=over(O2,oXf[2],oM[2],oB[2],oL[2],u,c);c=over(O3,oXf[3],oM[3],oB[3],oL[3],u,c);c=over(O4,oXf[4],oM[4],oB[4],oL[4],u,c);
+ c=over(O0,oXf[0],oM[0],oB[0],oL[0],u,c);c=over(O1,oXf[1],oM[1],oB[1],oL[1],u,c);c=over(O2,oXf[2],oM[2],oB[2],oL[2],u,c);c=over(O3,oXf[3],oM[3],oB[3],oL[3],u,c);c=over(O4,oXf[4],oM[4],oB[4],oL[4],u,c);c=over(O5,oXf[5],oM[5],oB[5],oL[5],u,c);c=over(O6,oXf[6],oM[6],oB[6],oL[6],u,c);c=over(O7,oXf[7],oM[7],oB[7],oL[7],u,c);
  c+=(h(floor(gl_FragCoord.xy*900./R.y*1.4)+.5+seed*vec2(37.,17.))-.5)*grain*.09; c=mix(c,vec3(1.),clamp(flash,0.,1.))*(1.-clamp(dip,0.,1.));
  // letterbox bars, on top of everything
  if(lbox>0.){float e=(abs(gl_FragCoord.y/R.y-.5)-(.5-lbox))*R.y;c*=1.-clamp(e+.5,0.,1.);}

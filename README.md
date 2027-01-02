@@ -50,7 +50,7 @@ colour fringing, a key light, a rim light and a gloss highlight that sweeps acro
 **Text and shapes.** Titles with gradients, outlines, glow and shadow that type on, step through lines or blur in.
 Rings, boxes, underlines and arrows that draw themselves on to point at a control.
 
-**Layers.** Up to five images, videos, text or shape layers, placed on the tilted surface or flat on screen,
+**Layers.** Up to eight images, videos, text or shape layers, placed on the tilted surface or flat on screen,
 with blend modes (Screen, Add, Multiply, Overlay).
 
 **Colour and effects.** Contrast, colour and tone, plus halation, lens distortion, sharpening, streak flare,
@@ -135,7 +135,7 @@ A short tour points out the main parts of the studio the first time you open it.
 <details>
 <summary><b>Layers, text and shapes</b></summary>
 
-- **Add image or video**, **Add text** and **Add shape** add up to five layers.
+- **Add image or video**, **Add text** and **Add shape** add up to eight layers.
 - **On picture** places a layer on the tilted surface, where it moves with the camera and picks up blur and light.
   **On screen** keeps it flat, for titles, logos and watermarks.
 - Each layer has position, size, rotation, opacity, reveal and blur, all of which can be animated.

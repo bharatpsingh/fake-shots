@@ -225,7 +225,7 @@ const MotionSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
 }
 
 /**
- * Up to five pictures or videos on top of the main one. Each is a card: select it to edit,
+ * Up to eight pictures or videos on top of the main one. Each is a card: select it to edit,
  * Alt + drag on the picture moves the selected layer, Alt + scroll sizes it.
  */
 // a layer range previews while it is dragged: at most one redraw per frame, the latest value wins,
@@ -646,7 +646,7 @@ const groupKeys = (name: string): ReadonlyArray<string> => SliderGroups.find(gro
 const Panels: ReadonlyArray<Panel> = [
     {name: "Picture", icon: "picture", group: "Media", about: "The UI to shoot: a screenshot, a recording or a video", channels: []},
     {name: "Background", icon: "background", group: "Media", about: "What shows around and behind the picture", channels: groupKeys("Background")},
-    {name: "Layers", icon: "layers", group: "Media", about: "Up to five images or videos on the picture or on screen",
+    {name: "Layers", icon: "layers", group: "Media", about: "Up to eight images or videos on the picture or on screen",
         channels: SliderGroups.filter(group => group.name.startsWith("Layer ")).flatMap(group => group.sliders.map(({key}) => key))},
     {name: "Camera", icon: "camera", group: "Shot", about: "Angle, distance and perspective", channels: groupKeys("Camera")},
     {name: "Lens", icon: "lens", group: "Shot", about: "Depth of field, focus and the shape of the bokeh", channels: groupKeys("Lens")},
@@ -1022,7 +1022,7 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
             return
         }
         const layer = target.kind === "layer" ? target.index
-            : /^o[1-5]/.test(target.channel) ? Number(target.channel[1]) - 1 : -1
+            : /^o[1-8]/.test(target.channel) ? Number(target.channel[1]) - 1 : -1
         if (layer >= 0) {
             select("Layers")
             studio.selectOverlay(layer)

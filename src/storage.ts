@@ -1,6 +1,6 @@
 import {Nullable} from "@opendaw/lib-std"
 
-export type StoredSlot = "plugin" | "background" | "audio" | `overlay${1 | 2 | 3 | 4 | 5}` | `font:${string}` | "brand-logo"
+export type StoredSlot = "plugin" | "background" | "audio" | `overlay${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}` | `font:${string}` | "brand-logo"
 export type StoredFile = Readonly<{ blob: Blob, name: string }>
 
 const Database = "fakeShots"

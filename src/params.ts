@@ -15,12 +15,12 @@ export type SliderKey =
     | OverlayKey
 
 /** Layers on top of the picture, each with its own animated numbers */
-export const OverlayCount = 5
+export const OverlayCount = 8
 export type OverlayIndex = 0 | 1 | 2 | 3 | 4
 export type OverlayParam = "x" | "y" | "s" | "r" | "a" | "w" | "b"
-export type OverlayKey = `o${1 | 2 | 3 | 4 | 5}${OverlayParam}`
+export type OverlayKey = `o${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}${OverlayParam}`
 export const overlayKey = (index: number, param: OverlayParam): OverlayKey => `o${index + 1}${param}` as OverlayKey
-export const isOverlayKey = (key: string): boolean => /^o[1-5][xysrawb]$/.test(key)
+export const isOverlayKey = (key: string): boolean => /^o[1-8][xysrawb]$/.test(key)
 
 export type NumberKey = SliderKey | "x" | "y" | "fx" | "fy"
 export type Values = Record<NumberKey, number> & { fill: boolean, bgColor: string }
@@ -205,14 +205,14 @@ const Hues: ReadonlySet<string> = new Set(["lhue", "rimhue", "duoHue", "leakHue"
 const Ranges: ReadonlyMap<string, SliderDef> = new Map(SliderGroups.flatMap(({sliders}) => sliders.map(slider => [slider.key, slider] as const)))
 
 /** True if dragging or typing may take this setting past the ends of its slider */
-export const isOpenRange = (key: string): boolean => OpenRange.has(key) || /^o[1-5][xyr]$/.test(key)
+export const isOpenRange = (key: string): boolean => OpenRange.has(key) || /^o[1-8][xyr]$/.test(key)
 
 /** A value kept where it makes sense for its setting: inside its range, past it only where that is allowed */
 export const limitValue = (key: string, value: number): number => {
     if (!Number.isFinite(value)) {return Defaults[key as NumberKey] ?? 0}
     if (Hues.has(key)) {return ((value % 360) + 360) % 360}
-    if (/^o[1-5][aw]$/.test(key)) {return Math.min(1, Math.max(0, value))}
-    if (/^o[1-5][sb]$/.test(key)) {return Math.max(0, value)}
+    if (/^o[1-8][aw]$/.test(key)) {return Math.min(1, Math.max(0, value))}
+    if (/^o[1-8][sb]$/.test(key)) {return Math.max(0, value)}
     const range = Ranges.get(key)
     if (range === undefined) {return value}
     if (OpenRange.has(key)) {return range.min >= 0 ? Math.max(range.min, value) : value}

@@ -123,6 +123,16 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
             update: () => buttons.forEach(({button, value}) => setOn(button, value === get()))
         }
     }
+    // the sound codec the browser can really make: AAC in Chrome, Edge and Safari, Opus where AAC is missing
+    let mp4Sound = "AAC"
+    void Studio.mp4AudioCodec().then(codec => {
+        mp4Sound = codec === "opus" ? "Opus" : "AAC"
+        if (codec === "opus") {
+            format.element.querySelectorAll<HTMLButtonElement>("button").forEach(button => {
+                button.title = button.title.replace("with AAC", "with Opus (this browser cannot make AAC)")
+            })
+        }
+    })
     const format = segmented<VideoFormat>([
         ["MP4", "mp4", "H.264 with AAC, opens everywhere"],
         ["MOV", "mov", "H.264 with AAC in QuickTime, for Final Cut and Premiere"],
@@ -247,7 +257,7 @@ export const RenderDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio
             ...[batch ? "3 files: 1080 × 1920, 1080 × 1080, 1920 × 1080" : `${w} × ${h}`, `${frames} frames`, `${seconds.toFixed(2)} s at ${animation.fps} fps`, `${settings.passes} samples`,
                 settings.format === "png" ? `PNG zip${audio ? " + WAV" : ""}`
                     : settings.format === "gif" ? "GIF, no sound"
-                        : settings.format === "webm" ? `VP9${audio ? " + Opus" : ""}, ${rate}` : `H.264${audio ? " + AAC" : ""}, ${rate}`,
+                        : settings.format === "webm" ? `VP9${audio ? " + Opus" : ""}, ${rate}` : `H.264${audio ? ` + ${mp4Sound}` : ""}, ${rate}`,
                 settings.shutter > 0 ? `${settings.shutter}° shutter` : "No motion blur",
                 ...(settings.loudness && audio && settings.format !== "gif" ? ["-14 LUFS, peaks under -1 dB"] : [])]
                 .map(text => <span>{text}</span>))

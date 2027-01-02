@@ -4199,10 +4199,12 @@ body.resizing-y
 .stage
   container-type: size
 
+  // in a narrow preview the bar wraps onto a second row, every chip stays in view; the picture is laid out below it
   .viewport-bar
     max-width: calc(100% - 16px)
-    overflow-x: auto
-    scrollbar-width: none
+    flex-wrap: wrap
+    justify-content: center
+    row-gap: 4px
 
     .chip-group, .chip-button, .custom-frame
       flex: none
