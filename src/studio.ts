@@ -1615,6 +1615,7 @@ export class Studio {
             this.setSpeed(0)
             // an edit still settling is its own step, undo after opening goes back to it
             this.history.commit()
+            const before = this.#overlays.map(({state}) => state)
             this.#restore({values: data.values, animation: data.animation ?? data.timeline, timing: data.timing, audio: data.audio,
                 overlays: data.overlays, markers: data.markers})
             // a file without a name or device does not keep those of the project open before
@@ -1640,8 +1641,17 @@ export class Studio {
                     await this.#loadOverlay(index, await renderText(slot.state.text), Studio.#textName(slot.state.text), true, true)
                 } else if (slot.state.shape !== null) {
                     await this.#loadOverlay(index, await renderShape(slot.state.shape), Studio.#shapeName(slot.state.shape), true, true)
+                } else if (slot.media !== null && (before[index].text !== null || before[index].shape !== null)) {
+                    // the words or shape of the project open before do not stay on a layer the file does not draw
+                    slot.media.dispose()
+                    slot.media = null
+                    slot.file = null
+                    this.renderer?.clearOverlay(index)
+                    void MediaStore.remove(overlaySlot(index))
+                    if (this.#selectedOverlay === index) {this.#selectedOverlay = -1}
                 }
             }
+            this.#layers.notify(this)
             this.showMessage("Project opened, with its text, shapes and fonts. Pictures, videos and audio are not part of it, add them again if needed.")
         } catch (reason) {
             console.warn(reason)

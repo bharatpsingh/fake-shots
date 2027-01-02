@@ -12,14 +12,13 @@ export class GifWriter {
     readonly #scratch: CanvasRenderingContext2D
     readonly #width: number
     readonly #height: number
-    readonly #delay: number
+    readonly #fps: number
     #index = 0
 
     constructor(width: number, height: number, fps: number) {
         this.#width = width
         this.#height = height
-        // GIF counts in hundredths of a second
-        this.#delay = Math.max(2, Math.round(100 / fps)) * 10
+        this.#fps = fps
         const canvas = document.createElement("canvas")
         canvas.width = width
         canvas.height = height
@@ -34,7 +33,10 @@ export class GifWriter {
         const {data} = this.#scratch.getImageData(0, 0, this.#width, this.#height)
         const palette = quantize(data, 256)
         const index = applyPalette(data, palette)
-        this.#encoder.writeFrame(index, this.#width, this.#height, {palette, delay: this.#delay, repeat: 0})
+        // GIF counts in hundredths of a second: at 30 fps the frames take 3, 4, 3 hundredths, so the clip keeps its length
+        const hundredths = (frame: number) => Math.round(frame * 100 / this.#fps)
+        const delay = Math.max(2, hundredths(this.#index + 1) - hundredths(this.#index)) * 10
+        this.#encoder.writeFrame(index, this.#width, this.#height, {palette, delay, repeat: 0})
         this.#index++
     }
 
