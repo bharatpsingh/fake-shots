@@ -56,6 +56,10 @@ with blend modes (Screen, Add, Multiply, Overlay).
 **Colour and effects.** Contrast, colour and tone, plus halation, lens distortion, sharpening, streak flare,
 glitch, bloom, vignette, grain, flashes, fades and letterbox bars.
 
+**Stylised looks.** Scanlines, VHS, light leak, zoom blur, motion blur, pixelate, halftone, dither, edge glow,
+heat wave, prism and light rays in the Effects panel, with split tone, duotone and posterize in the Color panel.
+Each one is off by default and can be animated like any other setting.
+
 **Keyframe animation.** Every setting can be animated on its own, with a dope sheet, a graph editor,
 fourteen easing curves, one-click camera moves and transitions.
 
