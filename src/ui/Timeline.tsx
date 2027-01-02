@@ -950,6 +950,34 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         context.font = "12px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
     }
     // a bar starts on the first visible frame, its fade-in key sits one frame before: a frame of slack on both sides
+    /**
+     * A layer that is simply on (no opacity keys at this edge) gets a hard cut there first, two opacity keys one frame
+     * apart, so dragging the edge of its bar sets when it appears or disappears. Sliding a bar cuts both of its ends.
+     */
+    const ensureCut = (index: number, clip: Clip, part: "slide" | "in" | "out", edge: number) => {
+        const alpha = overlayKey(index, "a")
+        const frame = 1 / animation.fps
+        const opacity = Math.max(0.05, animation.valueAt(alpha, (clip.start + clip.end) / 2) ?? studio.params.values[alpha])
+        const hasAlphaKey = (from: number, to: number) => animation.keys(alpha).some(key => key.time >= from - frame && key.time <= to + frame)
+        const cut = (time: number, value: number) => {
+            const at = animation.snap(clamp(time, 0, animation.duration))
+            animation.setKeys([[alpha, value]], at)
+            return at
+        }
+        const cuts: Array<number> = []
+        if ((part === "in" || part === "slide") && !hasAlphaKey(clip.start, clip.start + edge)) {
+            cuts.push(cut(clip.start, 0), cut(clip.start + frame, opacity))
+        }
+        if ((part === "out" || part === "slide") && !hasAlphaKey(clip.end - edge, clip.end)) {
+            cuts.push(cut(clip.end - frame, opacity), cut(clip.end, 0))
+        }
+        if (cuts.length === 0) {return}
+        // the first key of each pair holds its value, so the layer pops on or off exactly at the cut
+        const ids = new Set(animation.keys(alpha).filter((key, at, keys) => cuts.some(time => Math.abs(key.time - time) < frame / 2)
+            && keys[at + 1] !== undefined).map(key => key.id))
+        animation.applyPreset(ids, "constant")
+        clipCache = new Map()
+    }
     const layerKeys = (index: number, from: number, to: number) => {
         const slack = 1.01 / animation.fps
         return LayerParams.flatMap(param => animation.keys(overlayKey(index, param)))
@@ -1456,6 +1484,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                     // the keys of this stretch move: all of them to slide, the ones of its fade-in or fade-out to trim
                     const {clip, index, part} = hit
                     const edge = Math.min(0.75, (clip.end - clip.start) / 2)
+                    ensureCut(index, clip, part, edge)
                     const keys = part === "slide" ? layerKeys(index, clip.start, clip.end)
                         : part === "in" ? layerKeys(index, clip.start, clip.start + edge) : layerKeys(index, clip.end - edge, clip.end)
                     drag = {kind: "clip", part, x: point.x, originals: new Map(keys.map(key => [key.id, key.time]))}
