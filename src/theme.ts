@@ -9,7 +9,7 @@ export type ThemeInfo = { id: Theme, name: string, swatch: ReadonlyArray<string>
 export const Themes: ReadonlyArray<ThemeInfo> = [
     {id: "dark", name: "Dark", swatch: ["#121212", "#222222", "#ececec", "#4da3ff"]},
     {id: "light", name: "Light", swatch: ["#eceef1", "#ffffff", "#16181d", "#1f6fd1"]},
-    {id: "graphite", name: "Graphite", swatch: ["#232323", "#393939", "#e4e4e4", "#7ea6e0"]},
+    {id: "graphite", name: "Graphite", swatch: ["#232323", "#393939", "#e4e4e4", "#8cb0e6"]},
     {id: "midnight", name: "Midnight", swatch: ["#0b0f17", "#1d2839", "#e3e9f2", "#5ea3ff"]},
     {id: "studio", name: "Studio", swatch: ["#171513", "#2e2b27", "#ece7e0", "#e9a23b"]},
     {id: "nord", name: "Nord", swatch: ["#2e3440", "#3b4252", "#eceff4", "#88c0d0"]},
