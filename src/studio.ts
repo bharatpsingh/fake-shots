@@ -195,11 +195,36 @@ export class Studio {
         for (const [at, group] of groups) {this.animation.setKeys(group, at)}
     }
 
-    /** Keys every number of the look at the playhead. */
+    /**
+     * Keys the settings that matter at the playhead: the ones already animated and the ones changed from their
+     * starting value. Untouched settings get no keys, so the timeline stays readable. One press is one undo step.
+     */
     keyAll(): void {
+        this.history.commit()
         this.#tipFill()
         const values = this.params.values
-        this.#setKeysAtPlayhead(NumberKeys.map(key => [key, values[key]] as const))
+        const animated = new Set<NumberKey>(this.animation.animatedKeys)
+        const channels = NumberKeys.filter(key => animated.has(key) || Math.abs(values[key] - Defaults[key]) > 1e-6)
+        if (channels.length === 0) {
+            this.showMessage("Nothing to key yet: change a setting first.")
+            return
+        }
+        this.#setKeysAtPlayhead(channels.map(key => [key, values[key]] as const))
+        this.history.commit()
+        this.showMessage(`Keyed ${channels.length} setting${channels.length === 1 ? "" : "s"} at the playhead. Ctrl + Z undoes it.`)
+    }
+
+    /** Removes every key of the project, as one undo step */
+    clearKeys(): void {
+        const ids = new Set(this.animation.allKeys().map(({key}) => key.id))
+        if (ids.size === 0) {
+            this.showMessage("There are no keys to delete.")
+            return
+        }
+        this.history.commit()
+        this.animation.removeKeys(ids)
+        this.history.commit()
+        this.showMessage(`Deleted ${ids.size} key${ids.size === 1 ? "" : "s"}. Ctrl + Z brings them back.`)
     }
 
     /** Keys the given numbers, or removes their keys if they all have one at the playhead. */

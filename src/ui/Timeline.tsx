@@ -8,6 +8,7 @@ import {Actions} from "@/ui/actions"
 import {Icon} from "@/ui/icons"
 import {setOn} from "@/ui/state"
 import {Reveal} from "@/ui/reveal"
+import {confirmAction} from "@/ui/confirm"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio }
 
@@ -140,7 +141,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     // icon buttons keep the bar on one row; the names are in the tooltips and the command palette
     const loop = iconButton("loop", "Loop playback inside the range", () => studio.loop = !studio.loop, "icon toggle")
     const record = iconButton("record", "Auto-key: every change keys the numbers it touches at the playhead", () => studio.autoKey = !studio.autoKey, "icon toggle record")
-    const keyAll = iconButton("key-all", "Key every number at the playhead (I)", () => studio.keyAll())
+    const keyAll = iconButton("key-all", "Key the animated and changed settings at the playhead (I)", () => studio.keyAll())
     const interpolation: HTMLSelectElement = (
         <select aria-label="Interpolation" title="How the selected keys move to the next ones (T)" onchange={() => {
             if (interpolation.value !== "") {
@@ -205,7 +206,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 <dt>J K L</dt><dd>Backwards, stop, forwards (again for faster)</dd>
                 <dt>← →</dt><dd>One frame, with Shift to the range ends</dd>
                 <dt>↑ ↓</dt><dd>Next or previous key or marker</dd>
-                <dt>I</dt><dd>Key every number at the playhead</dd>
+                <dt>I</dt><dd>Key the animated and changed settings at the playhead</dd>
                 <dt>M</dt><dd>Add or remove a marker at the playhead, ↑ ↓ jump to it</dd>
                 <dt>[ ]</dt><dd>Set the in and out point of the range at the playhead</dd>
                 <dt>Ctrl K</dt><dd>Command palette: every command, look and panel ("Show the tour" plays the tour again)</dd>
@@ -259,7 +260,46 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         minimize.title = value ? "Show the timeline" : "Minimise the timeline (double-click its top edge)"
         try {localStorage.setItem(MinimizedKey, value ? "1" : "0")} catch (_) {/* optional */}
         requestAnimationFrame(() => window.dispatchEvent(new Event("resize")))
+        markLayout()
     }
+    // the picture always keeps at least half of the window; the timeline's own area is capped to the rest
+    const maxEditor = () => Math.max(110, Math.round(window.innerHeight * 0.5) - 60)
+    const setEditorHeight = (pixels: number) => {
+        const next = clamp(Math.round(pixels), 110, maxEditor())
+        section.style.setProperty("--editor-height", `${next}px`)
+        try {localStorage.setItem(StorageKey, String(next))} catch (_) {/* optional */}
+        requestAnimationFrame(() => window.dispatchEvent(new Event("resize")))
+    }
+    // three layouts to switch between: a big picture, both, or a big timeline
+    type Layout = "picture" | "both" | "timeline"
+    const applyLayout = (layout: Layout) => {
+        if (layout === "picture") {
+            setMinimized(true)
+        } else {
+            if (section.classList.contains("minimized")) {setMinimized(false)}
+            setEditorHeight(layout === "both" ? window.innerHeight * 0.26 : maxEditor())
+        }
+        markLayout()
+    }
+    const layoutButton = (layout: Layout, label: string, title: string): HTMLButtonElement =>
+        <button className="icon layout-button" data-layout={layout} aria-label={label} title={title} onclick={() => applyLayout(layout)}>
+            <Icon name={`layout-${layout}`} size={16}/>
+        </button>
+    const layouts: HTMLElement = (
+        <div className="segmented layouts" role="group" aria-label="Layout">
+            {layoutButton("picture", "Big picture", "Big picture, timeline minimised (Shift + 1)")}
+            {layoutButton("both", "Picture and timeline", "Picture and timeline (Shift + 2)")}
+            {layoutButton("timeline", "Big timeline", "Big timeline, the picture keeps half the window (Shift + 3)")}
+        </div>
+    )
+    const markLayout = () => {
+        const height = parseFloat(section.style.getPropertyValue("--editor-height")) || 200
+        const current: Layout = section.classList.contains("minimized") ? "picture" : height >= maxEditor() - 4 ? "timeline" : "both"
+        layouts.querySelectorAll<HTMLButtonElement>("button").forEach(button => setOn(button, button.dataset.layout === current))
+    }
+    Actions.add({id: "layout-picture", label: "Layout: big picture", group: "View", shortcut: "Shift 1", run: () => applyLayout("picture")})
+    Actions.add({id: "layout-both", label: "Layout: picture and timeline", group: "View", shortcut: "Shift 2", run: () => applyLayout("both")})
+    Actions.add({id: "layout-timeline", label: "Layout: big timeline", group: "View", shortcut: "Shift 3", run: () => applyLayout("timeline")})
     const section: HTMLElement = (
         <section className="timeline">
             {resize}
@@ -273,14 +313,17 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 <div className="group">{record}{keyAll}{interpolation}{motion}{remove}{snap}</div>
                 {inspector}
                 <span className="gap"/>
+                {layouts}
                 <div className="segmented">{dope}{graph}</div>
             </div>
             {view}
             {help}
         </section>
     )
-    try {section.style.setProperty("--editor-height", `${Number(localStorage.getItem(StorageKey)) || 200}px`)} catch (_) {/* optional */}
+    // a size kept from before is brought back inside the limit, so the picture never ends up tiny
+    try {section.style.setProperty("--editor-height", `${clamp(Number(localStorage.getItem(StorageKey)) || 200, 110, maxEditor())}px`)} catch (_) {/* optional */}
     try {if (localStorage.getItem(MinimizedKey) === "1") {setMinimized(true)}} catch (_) {/* optional */}
+    markLayout()
 
     const width = () => canvas.clientWidth
     const height = () => canvas.clientHeight
@@ -1158,12 +1201,21 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         update()
     }
 
+    // the view never shows time before 0: nothing can be there
+    const clampView = () => {
+        if (viewStart < 0) {
+            viewEnd -= viewStart
+            viewStart = 0
+        }
+    }
+
     const frameAll = () => {
         const times = animation.allKeys().map(({key}) => key.time)
         const low = Math.min(0, ...times), high = Math.max(animation.duration, ...times)
         const pad = (high - low) * 0.02
         viewStart = low - pad
         viewEnd = high + pad
+        clampView()
         redraw()
     }
 
@@ -1273,7 +1325,10 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         {id: "clear-markers", label: "Clear all markers", group: "Timeline", run: () => studio.clearMarkers()},
         {id: "in", label: "Set in point at the playhead", group: "Timeline", shortcut: "[", run: () => setRangeEdge("start")},
         {id: "out", label: "Set out point at the playhead", group: "Timeline", shortcut: "]", run: () => setRangeEdge("end")},
-        {id: "key-all", label: "Key every number", group: "Animation", shortcut: "I", run: () => studio.keyAll()},
+        {id: "key-all", label: "Key animated and changed settings", group: "Animation", shortcut: "I", run: () => studio.keyAll()},
+        {id: "clear-keys", label: "Delete every key", group: "Animation", run: async () => {
+            if (await confirmAction({title: "Delete every key?", text: "All animation keys in this project are removed. Ctrl + Z brings them back.", action: "Delete keys", danger: true})) {studio.clearKeys()}
+        }},
         {id: "auto-key", label: "Toggle auto-key", group: "Animation", run: () => studio.autoKey = !studio.autoKey},
         {id: "snap", label: "Toggle snap to beats", group: "Audio", run: () => studio.snapBeats = !studio.snapBeats},
         {id: "fit-music", label: "Fit length to music", group: "Audio", run: () => studio.fitToMusic()},
@@ -1456,6 +1511,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                     const shift = (point.x - drag.x) / plotWidth() * (drag.end - drag.start)
                     viewStart = drag.start - shift
                     viewEnd = drag.end - shift
+                    clampView()
                     redraw()
                     break
                 }
@@ -1535,6 +1591,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 viewStart += shift
                 viewEnd += shift
             }
+            clampView()
             redraw()
         }, {passive: false}),
         Events.subscribe(resize, "dblclick", () => setMinimized(!section.classList.contains("minimized"))),
@@ -1551,9 +1608,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                     return
                 }
                 if (section.classList.contains("minimized")) {setMinimized(false)}
-                const next = clamp(pulled, 110, Math.round(window.innerHeight * 0.7))
-                section.style.setProperty("--editor-height", `${next}px`)
-                try {localStorage.setItem(StorageKey, String(next))} catch (_) {/* optional */}
+                setEditorHeight(pulled)
+                markLayout()
             }
             resize.addEventListener("pointermove", move)
             resize.addEventListener("pointerup", () => resize.removeEventListener("pointermove", move), {once: true})
@@ -1563,6 +1619,11 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             if (studio.isBusy || isTyping(event.target) || document.querySelector("dialog[open]") !== null) {return}
             const command = event.ctrlKey || event.metaKey
             const onSlider = event.target instanceof HTMLInputElement && event.target.type === "range"
+            if (event.shiftKey && !command && !event.altKey && /^Digit[123]$/.test(event.code)) {
+                event.preventDefault()
+                applyLayout((["picture", "both", "timeline"] as const)[Number(event.code.slice(5)) - 1])
+                return
+            }
             if (command) {
                 if (event.code === "KeyZ") {
                     event.preventDefault()
@@ -1687,6 +1748,12 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     )
     // the canvas draws with Geist once it has loaded
     document.fonts?.ready.then(() => redraw()).catch(() => {/* system font stays */})
+    // a smaller window brings the timeline back inside its limit
+    lifecycle.own(Events.subscribe(window, "resize", () => {
+        const height = parseFloat(section.style.getPropertyValue("--editor-height")) || 200
+        if (height > maxEditor()) {section.style.setProperty("--editor-height", `${maxEditor()}px`)}
+        markLayout()
+    }))
     const observer = new ResizeObserver(() => redraw())
     observer.observe(view)
     lifecycle.own({terminate: () => observer.disconnect()})
