@@ -3485,3 +3485,218 @@ aside.inspector .source .device
 body.resizing-x
   cursor: ew-resize
   user-select: none
+
+// ---------- dockable panels (wide screens)
+
+body.docked
+  grid-template: "top" 52px "dock" minmax(0, 1fr) / minmax(0, 1fr)
+
+  .dock-root
+    grid-area: dock
+    display: flex
+    min-width: 0
+    min-height: 0
+
+    > .dock-split, > .dock-leaf
+      flex: 1 1 0px
+
+  .dock-split
+    display: flex
+    min-width: 0
+    min-height: 0
+
+    &.row
+      flex-direction: row
+
+    &.column
+      flex-direction: column
+
+  .dock-splitter
+    flex: none
+    position: relative
+    background: var(--line-strong)
+    z-index: var(--z-bar)
+
+    // a wider grab area than the line itself
+    &::after
+      content: ""
+      position: absolute
+
+    &.row
+      width: 1px
+      cursor: ew-resize
+
+      &::after
+        inset: 0 -4px
+
+    &.column
+      height: 1px
+      cursor: ns-resize
+
+      &::after
+        inset: -4px 0
+
+  @media (hover: hover)
+    .dock-splitter:hover
+      background: var(--dim)
+
+  .dock-leaf
+    display: flex
+    flex-direction: column
+    min-height: 0
+    min-width: 0
+    overflow: hidden
+    background: var(--panel)
+
+    &[data-panel="rail"]
+      width: 64px
+
+    &[data-panel="rail"].horizontal
+      width: auto
+      height: 80px
+
+  &.rail-open .dock-leaf[data-panel="rail"]:not(.horizontal)
+    width: 200px
+
+  .dock-tab
+    flex: none
+    display: flex
+    align-items: center
+    gap: 6px
+    height: 24px
+    padding: 0 8px
+    font-size: 11px
+    font-weight: 500
+    color: var(--faint)
+    background: var(--bg)
+    border-bottom: 1px solid var(--line)
+    cursor: grab
+    user-select: none
+    touch-action: none
+    white-space: nowrap
+    overflow: hidden
+
+    svg
+      flex: none
+
+  @media (hover: hover)
+    .dock-tab:hover
+      color: var(--ink)
+
+  // the panel list's column is narrow: its tab shows only the grip
+  .dock-leaf[data-panel="rail"]:not(.horizontal) .dock-tab
+    justify-content: center
+
+    span
+      display: none
+
+  .dock-body
+    flex: 1
+    min-width: 0
+    min-height: 0
+    display: grid
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr)
+
+    > *
+      grid-area: auto
+      min-width: 0
+      min-height: 0
+
+  // the dividers size every panel: the panels' own resize edges and the timeline's minimise tab step aside
+  .timeline
+    grid-template-rows: auto minmax(0, 1fr)
+    border-top: 0
+
+    > .resize, > .minimize
+      display: none
+
+  aside.inspector
+    border-left: 0
+
+    > .inspector-resize
+      display: none
+
+  .rail
+    border-left: 0
+    overflow-y: auto
+
+  .dock-leaf.horizontal .rail
+    flex-direction: row
+    align-items: center
+    padding: 0 12px
+    overflow-x: auto
+    overflow-y: hidden
+
+    .rail-caption
+      width: 1px
+      height: 24px
+      margin: 0 6px
+
+    .rail-caption.first, .rail-expand, .rail-gap
+      display: none
+
+  .dock-leaf.horizontal .rail .rail-button
+    width: 44px
+    height: 44px
+    flex: none
+    justify-content: center
+    padding: 0
+
+    .rail-label
+      display: none
+
+  &.rail-open .dock-leaf.horizontal .rail
+    padding: 0 12px
+
+  .dock-source
+    opacity: .5
+
+body.dock-moving
+  cursor: grabbing
+  user-select: none
+
+  *
+    cursor: grabbing !important
+
+.dock-drop
+  position: fixed
+  z-index: 1200
+  pointer-events: none
+  background: color-mix(in srgb, var(--accent) 14%, transparent)
+  box-shadow: inset 0 0 0 2px var(--accent)
+
+  &::after
+    content: attr(data-label)
+    position: absolute
+    left: 50%
+    top: 50%
+    transform: translate(-50%, -50%)
+    padding: 6px 10px
+    font-size: 12px
+    font-weight: 600
+    color: var(--accent-ink)
+    background: var(--accent)
+    white-space: nowrap
+
+  &[hidden]
+    display: none
+
+body.resizing-y
+  cursor: ns-resize
+  user-select: none
+
+// a narrow preview panel: the viewport bar scrolls sideways and the camera readout steps aside for the Render chip
+.stage
+  container-type: size
+
+  .viewport-bar
+    max-width: calc(100% - 16px)
+    overflow-x: auto
+    scrollbar-width: none
+
+    .chip-group, .chip-button, .custom-frame
+      flex: none
+
+@container (max-width: 640px)
+  .stage .hud
+    display: none

@@ -57,7 +57,8 @@ export namespace Workspace {
     export const reset = (): void => apply({
         timeline: {height: 200, minimized: false},
         inspector: {width: null},
-        rail: {open: false}
+        rail: {open: false},
+        dock: {tree: null}
     })
     export const subscribe = (listener: () => void): void => {listeners.add(listener)}
 }
@@ -77,7 +78,7 @@ const askName = (suggestion: string): Promise<string | null> => new Promise(reso
     const dialog: HTMLDialogElement = (
         <dialog className="confirm-dialog layout-dialog" aria-labelledby="layout-title">
             <h2 id="layout-title">Save layout</h2>
-            <p>Saves the timeline height, the panel width and the panel list. A layout with the same name is replaced.</p>
+            <p>Saves where each panel is and how big it is. A layout with the same name is replaced.</p>
             {input}
             <footer>
                 <button onclick={() => finish(null)}>Cancel</button>

@@ -15,6 +15,7 @@ import {StartScreen} from "@/ui/StartScreen"
 import {Timeline} from "@/ui/Timeline"
 import {TopBar} from "@/ui/TopBar"
 import {installInspectorResize} from "@/ui/workspace"
+import {installDock} from "@/ui/dock"
 import {initTheme} from "@/theme"
 
 initTheme()
@@ -34,19 +35,20 @@ stage.append(<StartScreen lifecycle={lifecycle} studio={studio}/>)
 // development only: live layout controls, dropped from the production build
 if (import.meta.env.DEV) {void import("@/dev/tuning").then(module => module.startTuning())}
 
+const topbar: HTMLElement = <TopBar lifecycle={lifecycle} studio={studio} onSearch={palette.open}/>
+const timeline: HTMLElement = <Timeline lifecycle={lifecycle} studio={studio}/>
+const workspace: HTMLElement = <div className="workspace">{stage}{timeline}</div>
 replaceChildren(document.body,
-    <TopBar lifecycle={lifecycle} studio={studio} onSearch={palette.open}/>,
+    topbar,
     controls.rail,
-    <div className="workspace">
-        {stage}
-        <Timeline lifecycle={lifecycle} studio={studio}/>
-    </div>,
+    workspace,
     controls.inspector,
     render.dialog,
     cropper.dialog,
     <Tour lifecycle={lifecycle}/>,
     palette.dialog
 )
+installDock({topbar, stage, timeline, rail: controls.rail, inspector: controls.inspector, workspace})
 
 const isTyping = (target: EventTarget | null) =>
     target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement ||
