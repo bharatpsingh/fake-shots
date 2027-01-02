@@ -228,6 +228,46 @@ const MotionSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
  * Up to five pictures or videos on top of the main one. Each is a card: select it to edit,
  * Alt + drag on the picture moves the selected layer, Alt + scroll sizes it.
  */
+// a layer range previews while it is dragged: at most one redraw per frame, the latest value wins,
+// and the whole drag stays one undo step
+const liveRange = (studio: Studio, apply: (value: number) => Promise<void>) => {
+    let pending: number | null = null, last = Number.NaN, frame = 0, busy = false, held = false, letGo = false
+    const settle = () => {
+        if (!held) {last = Number.NaN; return}
+        if (busy || pending !== null || frame !== 0) {letGo = true; return}
+        held = letGo = false
+        studio.history.hold(false)
+    }
+    const pump = async () => {
+        frame = 0
+        if (busy || pending === null) {return}
+        const value = pending
+        pending = null
+        busy = true
+        try {await apply(value)} finally {busy = false}
+        if (pending !== null) {frame = requestAnimationFrame(pump)} else if (letGo) {settle()}
+    }
+    const push = (value: number) => {
+        if (value === last) {return}
+        last = pending = value
+        if (frame === 0 && !busy) {frame = requestAnimationFrame(pump)}
+    }
+    const hold = () => {
+        if (held) {return}
+        held = true
+        last = Number.NaN
+        studio.history.hold(true)
+        const up = () => {
+            window.removeEventListener("pointerup", up)
+            window.removeEventListener("pointercancel", up)
+            settle()
+        }
+        window.addEventListener("pointerup", up)
+        window.addEventListener("pointercancel", up)
+    }
+    return {push, hold, settle, get dragging() {return held}}
+}
+
 const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Studio }) => {
     const add: HTMLInputElement = (
         <input type="file" accept={MediaTypes} onchange={async () => {
@@ -380,12 +420,20 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
         // hollow letters: only the outline shows, in the text color, as thick as Outline
         const hollow: HTMLInputElement = <input type="checkbox" onchange={() => studio.updateText(index, {fill: !hollow.checked})}/>
         const styleRange = (label: string, key: "shadow" | "glow" | "outline") => {
+            const live = liveRange(studio, value => studio.updateText(index, {[key]: value}))
             const input: HTMLInputElement = (
                 <input type="range" min="0" max="1" step="0.01" aria-label={label}
-                       oninput={() => input.style.setProperty("--fill", `${input.valueAsNumber * 100}%`)}
-                       onchange={() => studio.updateText(index, {[key]: input.valueAsNumber})}/>
+                       onpointerdown={() => live.hold()}
+                       oninput={() => {
+                           input.style.setProperty("--fill", `${input.valueAsNumber * 100}%`)
+                           live.push(input.valueAsNumber)
+                       }}
+                       onchange={() => {
+                           live.push(input.valueAsNumber)
+                           live.settle()
+                       }}/>
             )
-            return {input, row: <label className="mod-range"><span>{label}</span>{input}</label> as HTMLElement}
+            return {input, live, row: <label className="mod-range"><span>{label}</span>{input}</label> as HTMLElement}
         }
         const shadow = styleRange("Shadow", "shadow"), glow = styleRange("Glow", "glow"), outline = styleRange("Outline", "outline")
         // a gradient fill: from the text color to a second one, in one of four directions
@@ -426,13 +474,23 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
             <input type="color" aria-label="Shape color" title="Shape color" onchange={() => studio.updateShape(index, {color: shapeColor.value})}/>
         )
         const shapeFilled: HTMLInputElement = <input type="checkbox" onchange={() => studio.updateShape(index, {filled: shapeFilled.checked})}/>
-        const shapeRange = (label: string, min: number, max: number, step: number, apply: (value: number) => void) => {
+        const shapeRange = (label: string, min: number, max: number, step: number, apply: (value: number) => Promise<void>) => {
+            const live = liveRange(studio, apply)
             const input: HTMLInputElement = (
                 <input type="range" min={String(min)} max={String(max)} step={String(step)} aria-label={label}
-                       oninput={() => input.style.setProperty("--fill", `${(input.valueAsNumber - min) / (max - min) * 100}%`)}
-                       onchange={() => apply(input.valueAsNumber)}/>
+                       onpointerdown={() => live.hold()}
+                       oninput={() => {
+                           input.style.setProperty("--fill", `${(input.valueAsNumber - min) / (max - min) * 100}%`)
+                           live.push(input.valueAsNumber)
+                       }}
+                       onchange={() => {
+                           live.push(input.valueAsNumber)
+                           live.settle()
+                       }}/>
             )
             const set = (value: number) => {
+                // a drag in progress keeps its thumb where the pointer is
+                if (live.dragging) {return}
                 input.valueAsNumber = value
                 input.style.setProperty("--fill", `${(value - min) / (max - min) * 100}%`)
             }
@@ -533,6 +591,7 @@ const LayersSection = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: Stud
                 hollow.checked = text.fill === false
                 outlineColor.disabled = text.fill === false
                 for (const [control, value] of [[shadow, text.shadow], [glow, text.glow], [outline, text.outline]] as const) {
+                    if (control.live.dragging) {continue}
                     control.input.valueAsNumber = value
                     control.input.style.setProperty("--fill", `${value * 100}%`)
                 }

@@ -3124,6 +3124,22 @@ dialog
     flex-direction: column
     gap: 4px
 
+  // the choices fit the window: the workflow list scrolls inside, Show at start and Close stay in view
+  .start-actions:not(.start-setup)
+    max-height: calc(100dvh - 100px)
+
+    .workflow-categories
+      flex: 0 1 auto
+      min-height: 80px
+      overflow-y: auto
+      overscroll-behavior: contain
+
+    > *:not(.workflow-categories)
+      flex: none
+
+    @media (max-width: 760px)
+      max-height: none
+
   .workflow-category
     display: flex
     flex-direction: column

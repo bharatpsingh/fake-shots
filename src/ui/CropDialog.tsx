@@ -50,6 +50,14 @@ export const CropDialog = ({lifecycle, studio}: { lifecycle: Lifecycle, studio: 
         place()
     })
     frame.addEventListener("pointerup", () => drag = null)
+    // an interrupted drag puts the box back where it was
+    frame.addEventListener("pointercancel", () => {
+        if (drag === null) {return}
+        crop = drag.start
+        drag = null
+        place()
+    })
+    frame.addEventListener("lostpointercapture", () => drag = null)
 
     const apply: HTMLButtonElement = <button className="cta" onclick={() => {
         studio.setCrop("plugin", crop as Crop)
