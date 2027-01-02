@@ -241,6 +241,11 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 <dt>Ruler</dt><dd>Click to scrub, drag the triangles to set the range, double-click to reset it</dd>
             </dl>
             <p>Click the editor first, so the keys there react.</p>
+            <footer className="help-credit">
+                <span><strong>Shotmesh</strong> by GUIMESH</span>
+                <span>Built on <a href="https://github.com/andremichelle/fake-shots" target="_blank" rel="noopener">Fake Shots</a> by <a href="https://github.com/andremichelle" target="_blank" rel="noopener">André Michelle</a></span>
+                <span>Open source, <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL-3.0</a> · <a href="https://github.com/bharatpsingh/shotmesh" target="_blank" rel="noopener">Source code</a></span>
+            </footer>
         </div>
     )
     help.hidden = true

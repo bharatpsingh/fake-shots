@@ -138,6 +138,7 @@ export const installDock = ({topbar, stage, timeline, rail, inspector, workspace
             )
         }
         const element: HTMLElement = <div className={`dock-split ${node.split}`}/>
+        normalize(node)
         node.children.forEach((child, index) => {
             const childElement = build(child, node.split)
             const fixed = isLeaf(child) && child.panel === "rail"
@@ -146,6 +147,19 @@ export const installDock = ({topbar, stage, timeline, rail, inspector, workspace
             element.append(childElement)
         })
         return element
+    }
+
+    /**
+     * The shares of a split always add up to one across its resizable panels. Flexbox only fills a row or column
+     * when the shares add up to at least one, and a panel that took the place of the panel list would inherit its zero.
+     */
+    const normalize = (node: Split) => {
+        const flexible = node.children.map(child => !(isLeaf(child) && child.panel === "rail"))
+        const positive = node.sizes.filter((size, index) => flexible[index] && size > 0.02)
+        const fallback = positive.length > 0 ? positive.reduce((sum, size) => sum + size, 0) / positive.length : 1
+        node.sizes = node.sizes.map((size, index) => flexible[index] ? (size > 0.02 ? size : fallback) : 0)
+        const total = node.sizes.reduce((sum, size) => sum + size, 0) || 1
+        node.sizes = node.sizes.map(size => size / total)
     }
 
     /** The divider before child "index": it trades room between the nearest resizable panels on both sides */

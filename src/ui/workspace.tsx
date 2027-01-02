@@ -14,6 +14,21 @@ type LayoutState = Record<string, PartState>
 type SavedLayout = { name: string, state: LayoutState }
 
 const parts = new Map<string, Part>()
+
+const stage = {panel: "stage"}, timeline = {panel: "timeline"}, rail = {panel: "rail"}, inspector = {panel: "inspector"}
+/** Ready-made workspaces for the most common ways of working */
+const BuiltIn: ReadonlyArray<{ name: string, about: string, tree: unknown }> = [
+    {name: "Standard", about: "Preview over the timeline, settings on the right",
+        tree: {split: "row", children: [{split: "column", children: [stage, timeline], sizes: [0.64, 0.36]}, rail, inspector], sizes: [0.7, 0, 0.3]}},
+    {name: "Animation", about: "A full-width timeline for keying",
+        tree: {split: "column", children: [{split: "row", children: [stage, rail, inspector], sizes: [0.7, 0, 0.3]}, timeline], sizes: [0.5, 0.5]}},
+    {name: "Preview", about: "The biggest picture, a short timeline",
+        tree: {split: "row", children: [{split: "column", children: [stage, timeline], sizes: [0.8, 0.2]}, rail, inspector], sizes: [0.76, 0, 0.24]}},
+    {name: "Settings on the left", about: "Mirrored: settings and panels on the left",
+        tree: {split: "row", children: [inspector, rail, {split: "column", children: [stage, timeline], sizes: [0.64, 0.36]}], sizes: [0.3, 0, 0.7]}},
+    {name: "Side by side", about: "Preview and timeline next to each other",
+        tree: {split: "row", children: [stage, timeline, rail, inspector], sizes: [0.4, 0.34, 0, 0.26]}}
+]
 const SavedKey = "shotmeshLayouts"
 const listeners = new Set<() => void>()
 
@@ -167,7 +182,16 @@ export const LayoutMenu = (): HTMLElement => {
     ) as HTMLButtonElement
     const build = () => {
         const saved = Workspace.saved()
+        const builtIn = BuiltIn.map(layout => {
+            const button = item(layout.name, () => Workspace.apply({dock: {tree: layout.tree}}), "layout-name")
+            button.title = layout.about
+            return button
+        })
         menu.replaceChildren(
+            <span className="layout-caption">Workspaces</span>,
+            ...builtIn,
+            <span className="layout-divider"/>,
+            <span className="layout-caption">Saved</span>,
             ...(saved.length === 0 ? [<span className="layout-empty">No saved layouts yet</span>] : saved.map(layout => (
                 <div className="layout-row">
                     {item(layout.name, () => Workspace.apply(layout.state), "layout-name")}
