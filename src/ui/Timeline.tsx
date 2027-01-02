@@ -35,6 +35,8 @@ type Drag =
 type Original = { channel: NumberKey, time: number, value: number }
 
 const Gutter = 176
+// room left of time 0, so keys there are whole diamonds and easy to click
+const Inset = 8
 // the mute button on the music clip, at its lower left
 const MuteWidth = 22
 const MuteHeight = 18
@@ -307,9 +309,9 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
 
     const width = () => canvas.clientWidth
     const height = () => canvas.clientHeight
-    const plotWidth = () => Math.max(1, width() - Gutter - 12)
-    const timeToX = (seconds: number) => Gutter + (seconds - viewStart) / (viewEnd - viewStart) * plotWidth()
-    const xToTime = (x: number) => viewStart + (x - Gutter) / plotWidth() * (viewEnd - viewStart)
+    const plotWidth = () => Math.max(1, width() - Gutter - Inset - 12)
+    const timeToX = (seconds: number) => Gutter + Inset + (seconds - viewStart) / (viewEnd - viewStart) * plotWidth()
+    const xToTime = (x: number) => viewStart + (x - Gutter - Inset) / plotWidth() * (viewEnd - viewStart)
     const pixelsPerSecond = () => plotWidth() / (viewEnd - viewStart)
     /** SMPTE timecode, hours:minutes:seconds:frames, like every editor shows it */
     const clock = (seconds: number) => {
@@ -629,10 +631,12 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             const label = frames ? String(animation.frameOf(t))
                 : step >= 1 ? `${Math.round(t)}s` : `${t.toFixed(Math.abs(step * 2 - Math.round(step * 2)) < 1e-9 ? 1 : 2)}s`
             // the playhead's badge sits on the ruler: a label it would cover is left out
+            // labels are centred on their tick, so a click on "2s" lands on 2 s
             const playheadX = timeToX(animation.time)
             const labelWidth = context.measureText(label).width
-            if (x + 3 + labelWidth > playheadX - 30 && x + 3 < playheadX + 30) {continue}
-            context.fillText(label, x + 3, 9)
+            const labelX = x - labelWidth / 2
+            if (labelX < Gutter + 2 || (labelX + labelWidth > playheadX - 30 && labelX < playheadX + 30)) {continue}
+            context.fillText(label, labelX, 9)
         }
         // markers: small flags on the ruler and a faint line through the editor
         for (const marker of studio.markers) {
@@ -1156,6 +1160,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             animation.settle(new Set(drag.originals.keys()))
         }
         drag = null
+        studio.history.hold(false)
         redraw()
     }
 
@@ -1222,6 +1227,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         drag = kind === "move"
             ? {kind, x: mouse.x, y: mouse.y, originals: originals(), modal: true}
             : {kind, x: mouse.x, originals: originals(), modal: true}
+        studio.history.hold(true)
         redraw()
     }
 
@@ -1286,17 +1292,18 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         keyAll.classList.toggle("dirty", studio.hasUnkeyedChanges)
         interpolation.disabled = selection.size === 0 || studio.isBusy
         remove.disabled = selection.size === 0 || studio.isBusy
-        // key tools show up once there is something selected to use them on
-        interpolation.hidden = selection.size === 0
-        remove.hidden = selection.size === 0
+        // key tools show up once there is something selected to use them on; they keep their space, so the toolbar never jumps
+        interpolation.style.visibility = selection.size === 0 ? "hidden" : ""
+        remove.style.visibility = selection.size === 0 ? "hidden" : ""
         setOn(dope, mode === "dope")
         setOn(graph, mode === "graph")
         undo.disabled = studio.isBusy
         redo.disabled = studio.isBusy
         const ref = selectedRef()
-        inspector.hidden = ref === null
+        inspector.style.visibility = ref === null ? "hidden" : ""
         if (ref !== null) {
             inspectorLabel.textContent = channelLabel(ref.channel)
+            inspectorLabel.title = channelLabel(ref.channel)
             const timeLabel = keyTime.parentElement?.firstChild
             if (timeLabel !== null && timeLabel !== undefined) {timeLabel.textContent = frames ? "Frame" : "Time"}
             keyTime.step = frames ? "1" : String(1 / animation.fps)
@@ -1449,6 +1456,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                     drag = {kind: "box", x: point.x, y: point.y, x2: point.x, y2: point.y, add: event.shiftKey}
                     break
             }
+            // one drag is one undo step, however slowly it moves
+            if (drag !== null) {studio.history.hold(true)}
         }),
         Events.subscribe(canvas, "pointermove", event => {
             const point = local(event)

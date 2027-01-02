@@ -451,6 +451,10 @@ button:disabled, select:disabled
     .inspector-label
       color: var(--key-keyed)
       white-space: nowrap
+      // a fixed width, so picking another key never moves the toolbar
+      width: 120px
+      overflow: hidden
+      text-overflow: ellipsis
 
     label
       display: flex

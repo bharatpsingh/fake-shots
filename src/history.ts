@@ -10,6 +10,7 @@ export class History {
     #index: number = -1
     #timeout: ReturnType<typeof setTimeout> | undefined
     #restoring: boolean = false
+    #held: boolean = false
 
     constructor(readonly capture: () => string, readonly restore: (snapshot: string) => void) {
         this.#push(capture())
@@ -22,7 +23,15 @@ export class History {
     touch(): void {
         if (this.#restoring) {return}
         clearTimeout(this.#timeout)
+        if (this.#held) {return}
         this.#timeout = setTimeout(() => this.commit(), History.Quiet)
+    }
+
+    /** While held (a drag in progress), pauses never take a snapshot; letting go takes one. */
+    hold(held: boolean): void {
+        if (this.#held === held) {return}
+        this.#held = held
+        this.commit()
     }
 
     /** Takes the snapshot now, if anything changed. */
