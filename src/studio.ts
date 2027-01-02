@@ -113,6 +113,8 @@ export class Studio {
     #loop: boolean = true
     #autoKey: boolean = false
     #applying: boolean = false
+    /** Settings changed by hand since the playhead last moved: re-evaluating the keys leaves them as they are */
+    readonly #handEdited = new Set<NumberKey>()
     #previous: Values
 
     constructor(readonly canvas: HTMLCanvasElement, readonly renderer: Nullable<Renderer>) {
@@ -127,10 +129,14 @@ export class Studio {
         this.params.catchupAndSubscribe(() => renderer?.restart())
         this.params.subscribe(values => this.#onParams(values))
         // moving the playhead shows the animated look, edits in between stay until the next move
-        this.animation.subscribeTime(time => this.#apply(time))
+        this.animation.subscribeTime(time => {
+            this.#handEdited.clear()
+            this.#apply(time)
+        })
         this.animation.subscribeChanges(() => {
             this.#rampTable = null
-            if (!this.playing) {this.#apply(this.animation.time)}
+            // keying one setting must not throw away changes made by hand to other settings at this time
+            if (!this.playing) {this.#apply(this.animation.time, this.#handEdited)}
             this.history.touch()
             this.#state.notify(this)
         })
@@ -187,6 +193,7 @@ export class Studio {
     }
 
     #setKeysAtPlayhead(entries: ReadonlyArray<readonly [NumberKey, number]>): void {
+        entries.forEach(([channel]) => this.#handEdited.delete(channel))
         const groups = new Map<number, Array<readonly [NumberKey, number]>>()
         for (const entry of entries) {
             const at = this.keyTime(entry[0])
@@ -1337,13 +1344,14 @@ export class Studio {
     }
 
     /** Shows the animated numbers at a time. */
-    #apply(time: number): void {
+    #apply(time: number, keep: ReadonlySet<NumberKey> = new Set()): void {
         const {animation, params} = this
         if (animation.isEmpty) {return}
         const update: Partial<Values> = {}
         let changed = false
         const scene = this.sceneTime(time)
         for (const channel of animation.animatedKeys) {
+            if (keep.has(channel)) {continue}
             const value = animation.valueAt(channel, channel === "tspeed" || channel === "vol" ? time : scene)
             if (value !== null && Math.abs(value - params.values[channel]) > 1e-9) {
                 update[channel] = value
@@ -1365,6 +1373,7 @@ export class Studio {
         this.#previous = {...values}
         if (this.#applying) {return}
         const changed = NumberKeys.filter(key => Math.abs(values[key] - previous[key]) > 1e-9)
+        changed.forEach(key => this.#handEdited.add(key))
         if (this.#autoKey && changed.length > 0) {
             this.#setKeysAtPlayhead(changed.map(key => [key, values[key]] as const))
         }
@@ -1376,6 +1385,7 @@ export class Studio {
     #restore(snapshot: { values: unknown, animation: unknown, timing?: unknown, audio?: unknown, overlays?: unknown, markers?: unknown },
              redraw: boolean = false): void {
         const before = this.#overlays.map(({state}) => state)
+        this.#handEdited.clear()
         this.#applying = true
         try {
             const timing = (snapshot.timing ?? {}) as Record<string, unknown>
