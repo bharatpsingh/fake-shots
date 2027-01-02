@@ -194,6 +194,31 @@ export const lookOnly = (values: Readonly<Partial<Values>>): Partial<Values> =>
 export const NumberKeys: ReadonlyArray<NumberKey> =
     (Object.keys(Defaults) as Array<keyof Values>).filter((key): key is NumberKey => typeof Defaults[key] === "number")
 
+/**
+ * Settings whose slider range is only where most values live: the camera, positions and light strengths can go
+ * past the ends of their track. Every other setting, the effects above all, stays inside its range, because
+ * a value past it breaks the picture (a negative halftone size, an effect at 150 %).
+ */
+const OpenRange: ReadonlySet<string> = new Set(["yaw", "pitch", "roll", "zoom", "x", "y", "fx", "fy", "lx", "ly", "rimx", "rimy",
+    "lsize", "lpow", "amb", "sheen", "rimpow", "gloss", "boost", "bgBright", "bgZoom", "expo", "bloom", "streak"])
+const Hues: ReadonlySet<string> = new Set(["lhue", "rimhue", "duoHue", "leakHue", "edgeHue", "streakHue"])
+const Ranges: ReadonlyMap<string, SliderDef> = new Map(SliderGroups.flatMap(({sliders}) => sliders.map(slider => [slider.key, slider] as const)))
+
+/** True if dragging or typing may take this setting past the ends of its slider */
+export const isOpenRange = (key: string): boolean => OpenRange.has(key) || /^o[1-5][xyr]$/.test(key)
+
+/** A value kept where it makes sense for its setting: inside its range, past it only where that is allowed */
+export const limitValue = (key: string, value: number): number => {
+    if (!Number.isFinite(value)) {return Defaults[key as NumberKey] ?? 0}
+    if (Hues.has(key)) {return ((value % 360) + 360) % 360}
+    if (/^o[1-5][aw]$/.test(key)) {return Math.min(1, Math.max(0, value))}
+    if (/^o[1-5][sb]$/.test(key)) {return Math.max(0, value)}
+    const range = Ranges.get(key)
+    if (range === undefined) {return value}
+    if (OpenRange.has(key)) {return range.min >= 0 ? Math.max(range.min, value) : value}
+    return Math.min(range.max, Math.max(range.min, value))
+}
+
 /** Fills in what an older or partial set of values lacks and drops what does not belong. */
 export const sanitize = (input: unknown): Values => {
     const values: Values = {...Defaults}
@@ -201,7 +226,7 @@ export const sanitize = (input: unknown): Values => {
     const record = input as Record<string, unknown>
     for (const key of NumberKeys) {
         const value = record[key]
-        if (typeof value === "number" && Number.isFinite(value)) {values[key] = value}
+        if (typeof value === "number" && Number.isFinite(value)) {values[key] = limitValue(key, value)}
     }
     if (typeof record.fill === "boolean") {values.fill = record.fill}
     if (typeof record.bgColor === "string" && /^#[0-9a-f]{6}$/i.test(record.bgColor)) {values.bgColor = record.bgColor}
@@ -313,7 +338,9 @@ export class Params {
     get values(): Readonly<Values> {return this.#values}
 
     update(values: Partial<Values>): void {
-        Object.assign(this.#values, values)
+        for (const [key, value] of Object.entries(values)) {
+            (this.#values as Record<string, unknown>)[key] = typeof value === "number" ? limitValue(key, value) : value
+        }
         this.#notifier.notify(this.#values)
         clearTimeout(this.#saveTimeout)
         this.#saveTimeout = setTimeout(() => this.#save(), 300)

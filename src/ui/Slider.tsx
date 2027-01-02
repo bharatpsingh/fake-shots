@@ -1,6 +1,6 @@
 import {Lifecycle} from "@opendaw/lib-std"
 import {createElement} from "@opendaw/lib-jsx"
-import {Defaults, NumberKey, SliderDef, SliderGroups, SnapSteps} from "@/params"
+import {Defaults, isOpenRange, NumberKey, SliderDef, SliderGroups, SnapSteps} from "@/params"
 import {Locks} from "@/locks"
 import {Icon} from "@/ui/icons"
 
@@ -59,8 +59,8 @@ export const Slider = ({lifecycle, studio, def: {key, label, min, max, step}}: C
     const {params} = studio
     // the slider's range is where most values live, not a limit: pushing the thumb against an end grows the range
     // by half its width, so a drag can keep going, and a typed value beyond it widens the range to show it.
-    // Opacity, reveal, volume and screen pixels keep their limits, a value past them means nothing
-    const fixed = /^o\d[aw]$/.test(key) || key === "vol" || key === "pix"
+    // Only the camera, positions and light strengths go past their track; every other setting keeps its limits
+    const fixed = !isOpenRange(key)
     const span = max - min
     let low = min, high = max
     const setRange = (from: number, to: number) => {
