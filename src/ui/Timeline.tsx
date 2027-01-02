@@ -475,7 +475,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         const list = rows()
         const maxScroll = Math.max(0, contentHeight(list) - (h - Ruler))
         scroll = clamp(scroll, 0, maxScroll)
-        currentRanges = mode === "graph" ? ranges() : currentRanges
+        // held still while keys or handles are dragged, or the value under the pointer runs away as the range grows
+        currentRanges = mode === "graph" && drag?.kind !== "move" && drag?.kind !== "handle" ? ranges() : currentRanges
 
         // content background and range shading
         context.fillStyle = theme()["tl-bg"]
@@ -910,9 +911,11 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             }
             return lines[0]
         }
-        const step = 1 / animation.fps
+        // frame by frame, each time worked out like the time of a key, so a cut key is never missed by a rounding error
+        const frames = Math.floor(animation.duration * animation.fps + 1e-6)
         let start: number | null = null
-        for (let time = 0; time <= animation.duration + 1e-9; time += step) {
+        for (let frame = 0; frame <= frames; frame++) {
+            const time = frame / animation.fps
             const visible = state.visible && (animation.valueAt(alpha, time) ?? studio.params.values[alpha]) > 0.001
             if (visible && start === null) {start = time}
             if (!visible && start !== null) {
@@ -1336,8 +1339,10 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         undo.disabled = studio.isBusy
         redo.disabled = studio.isBusy
         const ref = selectedRef()
-        // the key's time and value show at the end of the toolbar, after everything else, so nothing moves when it appears
-        inspector.hidden = ref === null
+        // the key's time and value show at the end of the toolbar, after everything else, so nothing moves when it appears.
+        // Its room is kept while no key is picked: on a narrow window it wraps to a line of its own, and showing it then
+        // would push the canvas down under a key being pressed
+        inspector.style.visibility = ref === null ? "hidden" : ""
         if (ref !== null) {
             inspectorLabel.textContent = channelLabel(ref.channel)
             inspectorLabel.title = channelLabel(ref.channel)
@@ -1484,6 +1489,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                     // the keys of this stretch move: all of them to slide, the ones of its fade-in or fade-out to trim
                     const {clip, index, part} = hit
                     const edge = Math.min(0.75, (clip.end - clip.start) / 2)
+                    // held first, so the opacity keys of the cut and the drag are one undo step
+                    studio.history.hold(true)
                     ensureCut(index, clip, part, edge)
                     const keys = part === "slide" ? layerKeys(index, clip.start, clip.end)
                         : part === "in" ? layerKeys(index, clip.start, clip.start + edge) : layerKeys(index, clip.end - edge, clip.end)
@@ -1523,7 +1530,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             }
             switch (drag.kind) {
                 case "scrub":
-                    animation.time = clamp(studio.snapTime(xToTime(point.x), 14 / pixelsPerSecond()), 0, animation.duration)
+                    animation.time = clamp(snapToMarker(studio.snapTime(xToTime(point.x), 14 / pixelsPerSecond()), 8 / pixelsPerSecond()), 0, animation.duration)
                     studio.scrubAudio(animation.time)
                     break
                 case "audio": {
@@ -1532,7 +1539,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                     if (track === null) {break}
                     if (drag.part === "slide") {
                         // the clip start snaps to beats of the timeline grid or frames
-                        studio.setAudio({offset: animation.snap(drag.offset + dt)})
+                        studio.setAudio({offset: animation.snap(drag.offset + drag.trimIn + dt) - drag.trimIn})
                     } else if (drag.part === "in") {
                         studio.setAudio({trimIn: clamp(drag.trimIn + dt, 0, drag.trimEnd - 0.05)})
                     } else if (drag.part === "fadeIn") {
@@ -1644,6 +1651,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             const rowsScroll = !sideways && !zoom
             if (rowsScroll) {
                 scroll = clamp(scroll + deltaY, 0, Math.max(0, contentHeight(rows()) - (height() - Ruler)))
+                // the rows moved under a still pointer: the highlight follows them
+                hoverRow = point.x < Gutter && point.y > Ruler ? rowAt(point.y) : -1
             } else if (zoom) {
                 const at = xToTime(Math.max(Gutter, point.x))
                 const factor = Math.exp(deltaY * 0.0015)
