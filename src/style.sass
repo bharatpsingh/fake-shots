@@ -4211,3 +4211,13 @@ body.resizing-y
   a
     text-decoration: underline
     text-underline-offset: 2px
+
+// F: the preview takes the whole window, whatever the docked layout
+body.docked.clean
+  grid-template: "dock" minmax(0, 1fr) / minmax(0, 1fr)
+
+  .dock-leaf:not([data-panel="stage"]), .dock-split:not(:has(.dock-leaf[data-panel="stage"])), .dock-splitter, .dock-tab
+    display: none
+
+  .dock-leaf[data-panel="stage"], .dock-split:has(.dock-leaf[data-panel="stage"])
+    flex: 1 1 0px !important
