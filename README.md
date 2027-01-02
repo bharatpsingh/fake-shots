@@ -57,6 +57,7 @@ with blend modes (Screen, Add, Multiply, Overlay).
 glitch, bloom, vignette, grain, flashes, fades and letterbox bars.
 
 **Stylised looks.** Scanlines, VHS, light leak, zoom blur, motion blur, pixelate, halftone, dither, edge glow,
+- **Your own overlays**: in the Effects panel, add any picture or video over the whole frame, such as a light leak, dust or a film burn. It is blended so black parts disappear, and it becomes a layer you can fine-tune in Layers.
 heat wave, prism and light rays in the Effects panel, with split tone, duotone and posterize in the Color panel.
 Each one is off by default and can be animated like any other setting.
 

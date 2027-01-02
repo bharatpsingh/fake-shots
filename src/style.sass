@@ -4237,3 +4237,18 @@ body.docked.clean
 
   .dock-leaf[data-panel="stage"], .dock-split:has(.dock-leaf[data-panel="stage"])
     flex: 1 1 0px !important
+
+// the overlay upload at the top of the Effects panel
+aside.inspector .effect-overlay
+  display: grid
+  gap: 6px
+  margin-bottom: 18px
+
+  .file
+    min-height: 36px
+    background: var(--control)
+
+  .hint
+    margin: 0
+    font-size: 12px
+    color: var(--faint)

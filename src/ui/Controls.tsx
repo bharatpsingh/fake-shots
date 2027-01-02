@@ -862,6 +862,20 @@ export const buildControls = ({lifecycle, studio}: Construct) => {
     for (const name of ["Background", "Camera", "Lens", "Light", "Color", "Effects", "Finish"]) {
         bodies[name] = <section>{groupBody(name)}</section>
     }
+    // your own overlays: light leaks, dust, film burns, grain, any picture or video over the whole frame
+    const overlayFile: HTMLInputElement = (
+        <input type="file" accept={MediaTypes} onchange={async () => {
+            const chosen = overlayFile.files?.[0]
+            overlayFile.value = ""
+            if (chosen !== undefined) {await studio.addEffectOverlay(chosen)}
+        }}/>
+    )
+    bodies.Effects.prepend(
+        <div className="effect-overlay">
+            <label className="file"><Icon name="upload" size={16}/>Add your own overlay{overlayFile}</label>
+            <p className="hint">A picture or video over the whole frame, such as a light leak, dust or film burn. Black parts disappear. It becomes a layer you can adjust in Layers.</p>
+        </div>
+    )
     // your own saved looks live with the last step of the look, nothing ready-made
     bodies.Finish.append(
         <h3 className="sub">Saved looks</h3>,

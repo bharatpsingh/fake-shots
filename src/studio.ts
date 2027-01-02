@@ -991,6 +991,35 @@ export class Studio {
         return index
     }
 
+    /**
+     * An overlay of your own, such as a light leak, dust, film burn or grain video: a layer over the whole frame,
+     * flat on the screen, blended with Screen so its black parts disappear. It stays a layer you can edit in Layers.
+     */
+    async addEffectOverlay(file: File): Promise<number> {
+        if (this.freeOverlay < 0) {
+            this.showMessage(`All ${OverlayCount} layers are in use, remove one in Layers first.`)
+            return -1
+        }
+        this.history.commit()
+        const index = await this.addOverlayBlob(file, file.name)
+        const media = index < 0 ? null : this.#overlays[index].media
+        if (index < 0 || media === null) {return -1}
+        // as wide as the frame, or taller when the file is taller than the frame, so it always covers it
+        const frame = this.renderer === null ? 16 / 9 : this.renderer.width / Math.max(1, this.renderer.height)
+        const aspect = media.width / Math.max(1, media.height)
+        this.#overlays[index].state = {...this.#overlays[index].state, placement: "screen", blend: "screen", reveal: "left"}
+        this.params.update({
+            [overlayKey(index, "x")]: 0.5, [overlayKey(index, "y")]: 0.5, [overlayKey(index, "s")]: Math.max(1, frame / aspect),
+            [overlayKey(index, "r")]: 0, [overlayKey(index, "a")]: 1, [overlayKey(index, "w")]: 1, [overlayKey(index, "b")]: 0
+        })
+        this.#saveSettings()
+        this.#layers.notify(this)
+        this.renderer?.restart()
+        this.history.commit()
+        this.showMessage(`${file.name} added as an overlay on layer ${index + 1}. Set its blend, opacity and timing in Layers.`)
+        return index
+    }
+
     /** The picture from a file, for workflows that need it before they build the shot */
     async loadPicture(file: File): Promise<void> {await this.loadFile("plugin", file)}
 
