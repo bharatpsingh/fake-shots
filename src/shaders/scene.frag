@@ -57,12 +57,14 @@ void main(){
    col=over(O0,oXf[0],oM[0],oB[0],oL[0],t,dx,dy,col);col=over(O1,oXf[1],oM[1],oB[1],oL[1],t,dx,dy,col);col=over(O2,oXf[2],oM[2],oB[2],oL[2],t,dx,dy,col);
    col=over(O3,oXf[3],oM[3],oB[3],oL[3],t,dx,dy,col);col=over(O4,oXf[4],oM[4],oB[4],oL[4],t,dx,dy,col);
    if(pix>0.){
-    // the RGB stripes and gaps of a real screen, they fade where a pixel gets smaller than a few screen pixels
-    vec2 q=t*tsz; float dens=length(dx*tsz)/k;
-    float seen=1.-smoothstep(.12,.45,dens);
-    vec3 stripe=clamp(1.-abs(fract(q.x)*3.-vec3(.5,1.5,2.5))*1.25,0.,1.)*2.4;
-    float gap=smoothstep(0.,.12,fract(q.y))*smoothstep(1.,.88,fract(q.y));
-    col*=mix(vec3(1.),stripe*gap,pix*seen);
+    // the RGB stripes and gaps of a real screen. Each picture pixel holds three stripes, so they only show while a stripe
+    // covers about two screen pixels; smaller, they would alias into moire, so they fade out to an even light first.
+    // The pattern is scaled to an average of one, so fading it out never changes the brightness
+    vec2 q=t*tsz; float dens=max(length(dx*tsz),length(dy*tsz))/k;
+    float seen=1.-smoothstep(.09,.2,dens);
+    vec3 stripe=clamp(1.-abs(fract(q.x)*3.-vec3(.5,1.5,2.5))*1.25,0.,1.)*3.75;
+    float gap=smoothstep(0.,.12,fract(q.y))*smoothstep(1.,.88,fract(q.y))/.88;
+    col*=mix(vec3(1.),stripe*gap,clamp(pix,0.,1.)*seen);
    }
    float l=max(col.r,max(col.g,col.b)); col*=1.+boost*l*l*smoothstep(0.,12.,cpx);
    vec2 dl=m-light; float pool=exp(-dot(dl,dl)/(lsize*lsize));

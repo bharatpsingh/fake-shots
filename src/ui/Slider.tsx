@@ -57,6 +57,24 @@ const KeyButton = ({lifecycle, studio, channels, label}: {
 /** Double-click resets to the default. */
 export const Slider = ({lifecycle, studio, def: {key, label, min, max, step}}: Construct) => {
     const {params} = studio
+    // the slider's range is where most values live, not a limit: pushing the thumb against an end grows the range
+    // by half its width, so a drag can keep going, and a typed value beyond it widens the range to show it.
+    // Opacity, reveal, volume and screen pixels keep their limits, a value past them means nothing
+    const fixed = /^o\d[aw]$/.test(key) || key === "vol" || key === "pix"
+    const span = max - min
+    let low = min, high = max
+    const setRange = (from: number, to: number) => {
+        low = from
+        high = to
+        input.min = String(low)
+        input.max = String(high)
+    }
+    const fit = (value: number) => {
+        if (fixed) {return}
+        const nextHigh = Math.max(max, value > high ? value + span * 0.25 : high)
+        const nextLow = Math.min(min, value < low ? value - span * 0.25 : low)
+        if (nextHigh !== high || nextLow !== low) {setRange(nextLow, nextHigh)}
+    }
     const output: HTMLOutputElement = <output/>
     const input: HTMLInputElement = (
         <input type="range" min={String(min)} max={String(max)} step={String(step)}
@@ -65,7 +83,12 @@ export const Slider = ({lifecycle, studio, def: {key, label, min, max, step}}: C
                    const value = shiftHeld && snap !== undefined ? Math.round(input.valueAsNumber / snap) * snap : input.valueAsNumber
                    params.update({[key]: value})
                }}
-               ondblclick={() => params.update({[key]: Defaults[key]})}
+               onpointerdown={(event: PointerEvent) => startPush(event)}
+               onchange={() => shrink()}
+               ondblclick={() => {
+                   params.update({[key]: Defaults[key]})
+                   shrink()
+               }}
                onkeydown={(event: KeyboardEvent) => {
                    // arrows step 1 % of the range, Shift 10 %, Alt 0.1 % for the last detail
                    const sign = {ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1}[event.key]
@@ -73,8 +96,9 @@ export const Slider = ({lifecycle, studio, def: {key, label, min, max, step}}: C
                    event.preventDefault()
                    event.stopPropagation()
                    const share = event.shiftKey ? 0.1 : event.altKey ? 0.001 : 0.01
-                   const value = params.values[key] + sign * (max - min) * share
-                   params.update({[key]: Math.min(max, Math.max(min, Math.round(value / step) * step))})
+                   const value = params.values[key] + sign * span * share
+                   const limited = fixed ? Math.min(max, Math.max(min, value)) : min >= 0 ? Math.max(min, value) : value
+                   params.update({[key]: Math.round(limited / step) * step})
                }}/>
     )
     // click the number to type an exact value, Enter sets it, Esc cancels
@@ -109,9 +133,48 @@ export const Slider = ({lifecycle, studio, def: {key, label, min, max, step}}: C
     }
     output.onclick = edit
     output.onkeydown = event => {if (event.key === "Enter") {edit()}}
+    /**
+     * Dragged past an end of the track, the value keeps going: every fifth of a second the range grows by
+     * a quarter of its width and the value follows, like a list that scrolls while you hold at its edge
+     */
+    const startPush = (event: PointerEvent) => {
+        if (fixed || event.button !== 0) {return}
+        let x = event.clientX
+        const move = (moveEvent: PointerEvent) => {x = moveEvent.clientX}
+        const timer = setInterval(() => {
+            const box = input.getBoundingClientRect()
+            const value = params.values[key]
+            if (x > box.right + 4 && value >= high - step / 2) {
+                setRange(low, high + span / 4)
+                params.update({[key]: Math.round(high / step) * step})
+            } else if (x < box.left - 4 && value <= low + step / 2 && (min < 0 || low < min)) {
+                setRange(min < 0 ? low - span / 4 : Math.max(min, low - span / 4), high)
+                params.update({[key]: Math.round(low / step) * step})
+            }
+        }, 200)
+        const stop = () => {
+            clearInterval(timer)
+            window.removeEventListener("pointermove", move)
+            window.removeEventListener("pointerup", stop)
+            window.removeEventListener("pointercancel", stop)
+            shrink()
+        }
+        window.addEventListener("pointermove", move)
+        window.addEventListener("pointerup", stop)
+        window.addEventListener("pointercancel", stop)
+    }
+    /** After a drag the range goes back to its own size, or as far as needed to show the value */
+    const shrink = () => {
+        if (fixed) {return}
+        setRange(min, max)
+        fit(params.values[key])
+        input.valueAsNumber = params.values[key]
+        input.style.setProperty("--fill", `${(params.values[key] - low) / (high - low) * 100}%`)
+    }
     lifecycle.own(params.catchupAndSubscribe(values => {
+        fit(values[key])
         input.valueAsNumber = values[key]
-        input.style.setProperty("--fill", `${(values[key] - min) / (max - min) * 100}%`)
+        input.style.setProperty("--fill", `${(values[key] - low) / (high - low) * 100}%`)
         output.textContent = values[key].toFixed(digits(step))
     }))
     const lock: HTMLButtonElement = (
