@@ -295,7 +295,8 @@ export const StartScreen = ({lifecycle, studio}: { lifecycle: Lifecycle, studio:
         resume.titleElement.textContent = `Continue “${studio.projectName}”`
     }
     const onKey = (event: KeyboardEvent) => {
-        if (event.key !== "Escape" || element.hidden) {return}
+        // Esc in a dialog over the welcome (the command palette, a confirm) closes only that dialog
+        if (event.key !== "Escape" || element.hidden || document.querySelector("dialog[open]") !== null) {return}
         if (!setup.hidden) {showChoices()} else {dismiss()}
     }
     window.addEventListener("keydown", onKey)

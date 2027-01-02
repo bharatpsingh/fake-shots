@@ -86,12 +86,20 @@ export const Slider = ({lifecycle, studio, def: {key, label, min, max, step}}: C
     output.setAttribute("aria-label", `Type a value for ${label}`)
     const edit = () => {
         const field: HTMLInputElement = <input type="number" className="exact" step="any" value={String(params.values[key])}/>
+        // removing the field fires its blur: finish only once
+        let done = false
         const finish = (commit: boolean) => {
+            if (done) {return}
+            done = true
             if (commit && Number.isFinite(field.valueAsNumber)) {params.update({[key]: field.valueAsNumber})}
             field.replaceWith(output)
         }
         field.onkeydown = event => {
-            if (event.key === "Enter") {finish(true)} else if (event.key === "Escape") {finish(false)}
+            if (event.key === "Enter" || event.key === "Escape") {
+                finish(event.key === "Enter")
+                // the keyboard stays on the number
+                output.focus()
+            }
             event.stopPropagation()
         }
         field.onblur = () => {if (field.isConnected) {finish(true)}}

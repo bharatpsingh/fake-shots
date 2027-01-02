@@ -81,9 +81,11 @@ export const TopBar = ({lifecycle, studio, onSearch}: {
         else if (event.key === "ArrowUp") {event.preventDefault(); list[(index - 1 + list.length) % list.length].focus()}
         else if (event.key === "Escape") {event.stopPropagation(); closeMenu(); more.focus()}
     })
-    document.addEventListener("pointerdown", event => {
+    const onPointerDown = (event: PointerEvent) => {
         if (!menu.hidden && !menu.contains(event.target as Node) && !more.contains(event.target as Node)) {closeMenu()}
-    })
+    }
+    document.addEventListener("pointerdown", onPointerDown)
+    lifecycle.own({terminate: () => document.removeEventListener("pointerdown", onPointerDown)})
     const search: HTMLButtonElement = (
         <button className="search" onclick={onSearch} title="Every command, look and panel (Ctrl K)">
             <Icon name="search" size={16}/><span>Search</span><kbd>Ctrl K</kbd>

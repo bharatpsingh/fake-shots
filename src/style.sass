@@ -66,7 +66,7 @@ h1, h2, h3
 p, li
   text-wrap: pretty
 
-.inspector .scroll, .render-dialog, .palette-list, .start
+aside.inspector .scroll, .render-dialog, .palette-list, .start
   overscroll-behavior: contain
 
 // the hidden attribute wins over every display rule of the app
@@ -524,7 +524,7 @@ button:disabled, select:disabled
   .view:has(canvas:focus-visible)
     box-shadow: inset 0 0 0 1.5px #ffffff59
 
-.inspector
+aside.inspector
   grid-area: inspector
   position: relative
   background: var(--panel)
@@ -1647,7 +1647,7 @@ body.rail-open
 
 // ---------- looks
 
-.inspector
+aside.inspector
   .look-grid
     display: grid
     grid-template-columns: 1fr 1fr
@@ -2907,7 +2907,7 @@ body.clean
     .rail-label
       display: none
 
-  .inspector
+  aside.inspector
     border-left: 0
 
     > header
@@ -2977,7 +2977,7 @@ body.clean
   from
     opacity: 0
 
-.inspector .source .device
+aside.inspector .source .device
   display: grid
   grid-template-columns: auto minmax(0, 1fr)
   align-items: center

@@ -60,20 +60,15 @@ export const Tour = ({lifecycle}: { lifecycle: Lifecycle }) => {
     const place = () => {
         if (element.hidden) {return}
         const {target} = resolve(Steps[index])
-        // the interface size (− 100% +) zooms the page: measured boxes are in screen pixels, positions are set in zoomed ones
-        const zoom = Number(document.documentElement.style.getPropertyValue("zoom")) || 1
-        const innerWidth = window.innerWidth / zoom, innerHeight = window.innerHeight / zoom
-        const measured = target?.getBoundingClientRect()
-        const rect = measured === undefined ? new DOMRect(innerWidth / 2, innerHeight / 2, 0, 0)
-            : new DOMRect(measured.left / zoom, measured.top / zoom, measured.width / zoom, measured.height / zoom)
+        const {innerWidth, innerHeight} = window
+        const rect = target?.getBoundingClientRect() ?? new DOMRect(innerWidth / 2, innerHeight / 2, 0, 0)
         const pad = 6
         Object.assign(spotlight.style, {
             left: `${rect.left - pad}px`, top: `${rect.top - pad}px`,
             width: `${rect.width + pad * 2}px`, height: `${rect.height + pad * 2}px`
         })
         // the card sits beside the highlight where there is room: below, above, then inside
-        const measuredCard = card.getBoundingClientRect()
-        const cardRect = {width: measuredCard.width / zoom, height: measuredCard.height / zoom}
+        const cardRect = card.getBoundingClientRect()
         const gap = 14
         // a tall, narrow part (the rail): the card goes beside it, not over it
         if (rect.height > innerHeight * 0.5 && rect.width < innerWidth * 0.3) {

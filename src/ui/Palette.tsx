@@ -37,9 +37,13 @@ export const Palette = ({lifecycle}: { lifecycle: Lifecycle }) => {
             const item: HTMLElement = (
                 <li role="option" className={index === active ? "item on" : "item"} aria-selected={String(index === active)}
                     onpointermove={() => {
+                        // only the highlight moves: rebuilding the list under the pointer loses clicks and scrolls it
                         if (active !== index) {
                             active = index
-                            render()
+                            list.querySelectorAll("[role=option]").forEach((option, position) => {
+                                option.classList.toggle("on", position === index)
+                                option.setAttribute("aria-selected", String(position === index))
+                            })
                         }
                     }}
                     onclick={() => run(action)}>
