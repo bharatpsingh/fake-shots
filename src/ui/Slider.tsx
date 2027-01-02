@@ -59,8 +59,8 @@ export const Slider = ({lifecycle, studio, def: {key, label, min, max, step}}: C
     const {params} = studio
     // the slider's range is where most values live, not a limit: pushing the thumb against an end grows the range
     // by half its width, so a drag can keep going, and a typed value beyond it widens the range to show it.
-    // Opacity, reveal and volume keep their limits, a value past them means nothing
-    const fixed = /^o\d[aw]$/.test(key) || key === "vol"
+    // Opacity, reveal, volume and screen pixels keep their limits, a value past them means nothing
+    const fixed = /^o\d[aw]$/.test(key) || key === "vol" || key === "pix"
     const span = max - min
     let low = min, high = max
     const setRange = (from: number, to: number) => {
