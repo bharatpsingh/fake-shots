@@ -15,8 +15,8 @@
 
 // one neutral dark system: layered near-black surfaces, hairline borders, mono for labels and numbers,
 // white for the main actions and a single accent for what matters most (swap --accent to rebrand)
-// the picture area stays on the dark tokens in both themes, so a render is always judged against the same dark surround
-\:root, [data-theme="light"] .stage
+// the picture area stays on the dark tokens in the light themes, so a render is always judged against the same dark surround
+\:root, [data-theme="light"] .stage, [data-theme="paper"] .stage
   color-scheme: dark
   --bg: #121212
   --panel: #1b1b1b
@@ -185,6 +185,464 @@
   --tl-clip: #2b3038
   --tl-clip-ink: #ffffff
   --tl-clip-dim: #b9bec7
+  --tl-curves: #d1432f #9b46cc #0e8a8a #c73a83 #5b8a12 #4f5fd6 #a8651e #7d7d26
+
+// the other themes define every colour token again, so none leaks in from dark.
+// Graphite, Midnight, Studio, Nord and High contrast are dark; Paper is light and keeps the picture area dark like Light.
+// Graphite
+\:root[data-theme="graphite"]
+  color-scheme: dark
+  --bg: #232323
+  --panel: #2b2b2b
+  --card: #323232
+  --card-hi: #393939
+  --ink: #e4e4e4
+  --dim: #c2c2c2
+  --faint: #ababab
+  --line: #ffffff14
+  --line-strong: #ffffff24
+  --control: #353535
+  --control-hover: #404040
+  --key-animated: #8ef0b5
+  --key-keyed: #f5c542
+  --key-changed: #ffa94d
+  --success: #8ef0b5
+  --danger: #ff5f57
+  --danger-ink: #ff8a84
+  --meter-ok: #4fd68a
+  --accent: #7ea6e0
+  --accent-hi: #98b9ea
+  --accent-ink: #10161f
+  --tint-05: #ffffff0d
+  --tint-06: #ffffff0f
+  --tint-07: #ffffff12
+  --tint-08: #ffffff14
+  --tint-25: #ffffff40
+  --tint-30: #ffffff4d
+  --focus: #98b9eab3
+  --danger-wash: #46201f
+  --danger-on: #1a0a09
+  --slider-fill: #c8c8c8
+  --veil: #232323e6
+  --scrim: #000000a0
+  --scrim-deep: #0a0a0acc
+  --shadow-pop: #00000080
+  --shadow-card: #00000099
+  --tl-bg: #1c1c1c
+  --tl-row: #222222
+  --tl-row-alt: #1f1f1f
+  --tl-lane: #202020
+  --tl-group: #292929
+  --tl-lane-line: #303030
+  --tl-outside: #00000059
+  --tl-marker-line: #ffffff33
+  --tl-grid: #ffffff0f
+  --tl-end: #ffffff2b
+  --tl-head: #262626
+  --tl-head-gutter: #242424
+  --tl-divider: #363636
+  --tl-hover: #2e2e2e
+  --tl-hold: #ffffff1f
+  --tl-group-key: #cfcfcf
+  --tl-quiet: #6e6e6e
+  --tl-handle: #e4e4e499
+  --tl-loop: #e4e4e466
+  --tl-selected: #7ea6e0
+  --tl-beat: #8fb3e8
+  --tl-wave: #8fb3e814
+  --tl-wave-muted: #ffffff08
+  --tl-picture: #8fd6a0
+  --tl-picture-bg: #24382a
+  --tl-audio: #8fb3e8
+  --tl-audio-bg: #1f2a38
+  --tl-audio-muted-bg: #2a2a2a
+  --tl-muted: #e8b44c
+  --tl-mute-button: #15202dcc
+  --tl-speaker: #d5e3f7
+  --tl-speaker-muted: #1f1a10
+  --tl-clip: #e0e0e0
+  --tl-clip-ink: #1c1c1c
+  --tl-clip-dim: #5e5e5e
+  --tl-curves: #ff7a6b #d58cff #5fe0e0 #ff8fc7 #b7e36b #9aa7ff #e8b07a #c9c98a
+
+// Midnight
+\:root[data-theme="midnight"]
+  color-scheme: dark
+  --bg: #0b0f17
+  --panel: #111722
+  --card: #172030
+  --card-hi: #1d2839
+  --ink: #e3e9f2
+  --dim: #a9b6c9
+  --faint: #8e9cb2
+  --line: #c8d7ff14
+  --line-strong: #c8d7ff24
+  --control: #18212f
+  --control-hover: #212d40
+  --key-animated: #8ef0b5
+  --key-keyed: #f5c542
+  --key-changed: #ffa94d
+  --success: #8ef0b5
+  --danger: #ff5f57
+  --danger-ink: #ff8a84
+  --meter-ok: #4fd68a
+  --accent: #5ea3ff
+  --accent-hi: #80b7ff
+  --accent-ink: #06101f
+  --tint-05: #c8d7ff0d
+  --tint-06: #c8d7ff0f
+  --tint-07: #c8d7ff12
+  --tint-08: #c8d7ff14
+  --tint-25: #c8d7ff40
+  --tint-30: #c8d7ff4d
+  --focus: #80b7ffb3
+  --danger-wash: #3a1720
+  --danger-on: #1a0a0c
+  --slider-fill: #b9c6d8
+  --veil: #0b0f17e6
+  --scrim: #02050bb3
+  --scrim-deep: #02050bcc
+  --shadow-pop: #00000099
+  --shadow-card: #000000aa
+  --tl-bg: #080b11
+  --tl-row: #0d121b
+  --tl-row-alt: #0a0f16
+  --tl-lane: #0c1119
+  --tl-group: #131b27
+  --tl-lane-line: #1a2333
+  --tl-outside: #00000073
+  --tl-marker-line: #c8d7ff33
+  --tl-grid: #c8d7ff0d
+  --tl-end: #c8d7ff26
+  --tl-head: #0e131c
+  --tl-head-gutter: #0c1118
+  --tl-divider: #1f2a3b
+  --tl-hover: #18202e
+  --tl-hold: #c8d7ff1f
+  --tl-group-key: #c3cedd
+  --tl-quiet: #56637a
+  --tl-handle: #e3e9f299
+  --tl-loop: #e3e9f266
+  --tl-selected: #5ea3ff
+  --tl-beat: #7ab8ff
+  --tl-wave: #7ab8ff14
+  --tl-wave-muted: #c8d7ff08
+  --tl-picture: #7fd4a0
+  --tl-picture-bg: #14302a
+  --tl-audio: #7ab8ff
+  --tl-audio-bg: #112038
+  --tl-audio-muted-bg: #171d28
+  --tl-muted: #e8b44c
+  --tl-mute-button: #0a1424cc
+  --tl-speaker: #cfe3ff
+  --tl-speaker-muted: #1a1408
+  --tl-clip: #dfe6f0
+  --tl-clip-ink: #0b0f17
+  --tl-clip-dim: #4b5568
+  --tl-curves: #ff7a6b #d58cff #5fe0e0 #ff8fc7 #b7e36b #9aa7ff #e8b07a #c9c98a
+
+// Studio
+\:root[data-theme="studio"]
+  color-scheme: dark
+  --bg: #171513
+  --panel: #1f1d1a
+  --card: #272421
+  --card-hi: #2e2b27
+  --ink: #ece7e0
+  --dim: #b5ada3
+  --faint: #9f978c
+  --line: #fff2e014
+  --line-strong: #fff2e024
+  --control: #2a2723
+  --control-hover: #34302b
+  --key-animated: #8ef0b5
+  --key-keyed: #f5c542
+  --key-changed: #ffa94d
+  --success: #8ef0b5
+  --danger: #ff5f57
+  --danger-ink: #ff8a84
+  --meter-ok: #4fd68a
+  --accent: #e9a23b
+  --accent-hi: #f5b553
+  --accent-ink: #1a1105
+  --tint-05: #fff2e00d
+  --tint-06: #fff2e00f
+  --tint-07: #fff2e012
+  --tint-08: #fff2e014
+  --tint-25: #fff2e040
+  --tint-30: #fff2e04d
+  --focus: #f5b553b3
+  --danger-wash: #3d1a16
+  --danger-on: #1a0a08
+  --slider-fill: #e9a23b
+  --veil: #171513e6
+  --scrim: #050403b3
+  --scrim-deep: #050403cc
+  --shadow-pop: #00000080
+  --shadow-card: #00000099
+  --tl-bg: #100f0d
+  --tl-row: #161411
+  --tl-row-alt: #13110f
+  --tl-lane: #14120f
+  --tl-group: #1c1a16
+  --tl-lane-line: #25221d
+  --tl-outside: #00000073
+  --tl-marker-line: #fff2e030
+  --tl-grid: #fff2e00d
+  --tl-end: #fff2e026
+  --tl-head: #171512
+  --tl-head-gutter: #151310
+  --tl-divider: #2a2621
+  --tl-hover: #221f1b
+  --tl-hold: #fff2e01f
+  --tl-group-key: #d2cbc1
+  --tl-quiet: #665f56
+  --tl-handle: #ece7e099
+  --tl-loop: #ece7e066
+  --tl-selected: #f0ad4a
+  --tl-beat: #e9b96e
+  --tl-wave: #e9b96e17
+  --tl-wave-muted: #fff2e008
+  --tl-picture: #a3d39a
+  --tl-picture-bg: #24301f
+  --tl-audio: #e9b96e
+  --tl-audio-bg: #2e2416
+  --tl-audio-muted-bg: #221f1b
+  --tl-muted: #e8b44c
+  --tl-mute-button: #1f1609cc
+  --tl-speaker: #f7e2bf
+  --tl-speaker-muted: #1a1408
+  --tl-clip: #e8e2d9
+  --tl-clip-ink: #171513
+  --tl-clip-dim: #5b554d
+  --tl-curves: #ff7a6b #d58cff #5fe0e0 #ff8fc7 #b7e36b #9aa7ff #e8b07a #c9c98a
+
+// Nord
+\:root[data-theme="nord"]
+  color-scheme: dark
+  --bg: #242933
+  --panel: #2e3440
+  --card: #353c4a
+  --card-hi: #3b4252
+  --ink: #eceff4
+  --dim: #d8dee9
+  --faint: #b4bdcb
+  --line: #d8dee914
+  --line-strong: #d8dee926
+  --control: #353c4a
+  --control-hover: #3f4758
+  --key-animated: #a3be8c
+  --key-keyed: #ebcb8b
+  --key-changed: #e0a08a
+  --success: #a3be8c
+  --danger: #cf727b
+  --danger-ink: #e0959c
+  --meter-ok: #a3be8c
+  --accent: #88c0d0
+  --accent-hi: #a3d2df
+  --accent-ink: #242933
+  --tint-05: #d8dee90d
+  --tint-06: #d8dee90f
+  --tint-07: #d8dee912
+  --tint-08: #d8dee914
+  --tint-25: #d8dee940
+  --tint-30: #d8dee94d
+  --focus: #88c0d0b3
+  --danger-wash: #4a2f38
+  --danger-on: #191c23
+  --slider-fill: #88c0d0
+  --veil: #242933e6
+  --scrim: #11141ab3
+  --scrim-deep: #11141acc
+  --shadow-pop: #0b0d1280
+  --shadow-card: #0b0d1299
+  --tl-bg: #1f232c
+  --tl-row: #262b35
+  --tl-row-alt: #232832
+  --tl-lane: #242933
+  --tl-group: #2e3440
+  --tl-lane-line: #343b48
+  --tl-outside: #11141a59
+  --tl-marker-line: #d8dee933
+  --tl-grid: #d8dee90f
+  --tl-end: #d8dee92b
+  --tl-head: #2a2f3a
+  --tl-head-gutter: #272c37
+  --tl-divider: #3b4252
+  --tl-hover: #323846
+  --tl-hold: #d8dee91f
+  --tl-group-key: #d8dee9
+  --tl-quiet: #6b7487
+  --tl-handle: #eceff499
+  --tl-loop: #eceff466
+  --tl-selected: #88c0d0
+  --tl-beat: #81a1c1
+  --tl-wave: #81a1c11a
+  --tl-wave-muted: #d8dee908
+  --tl-picture: #a3be8c
+  --tl-picture-bg: #34402f
+  --tl-audio: #81a1c1
+  --tl-audio-bg: #2c3a4d
+  --tl-audio-muted-bg: #2e3440
+  --tl-muted: #ebcb8b
+  --tl-mute-button: #242933cc
+  --tl-speaker: #d8dee9
+  --tl-speaker-muted: #2e3440
+  --tl-clip: #e5e9f0
+  --tl-clip-ink: #242933
+  --tl-clip-dim: #5b6579
+  --tl-curves: #bf616a #b48ead #88c0d0 #d08770 #a3be8c #81a1c1 #ebcb8b #8fbcbb
+
+// High contrast
+\:root[data-theme="contrast"]
+  color-scheme: dark
+  --bg: #000000
+  --panel: #000000
+  --card: #0a0a0a
+  --card-hi: #161616
+  --ink: #ffffff
+  --dim: #e8e8e8
+  --faint: #cfcfcf
+  --line: #ffffff73
+  --line-strong: #ffffffb3
+  --control: #000000
+  --control-hover: #1f1f1f
+  --key-animated: #6dffa8
+  --key-keyed: #ffd84d
+  --key-changed: #ffad5c
+  --success: #6dffa8
+  --danger: #ff6b63
+  --danger-ink: #ff9d97
+  --meter-ok: #4fe08f
+  --accent: #ffffff
+  --accent-hi: #ffffff
+  --accent-ink: #000000
+  --tint-05: #ffffff14
+  --tint-06: #ffffff17
+  --tint-07: #ffffff1a
+  --tint-08: #ffffff1f
+  --tint-25: #ffffff59
+  --tint-30: #ffffff73
+  --focus: #ffd400
+  --danger-wash: #3d0a08
+  --danger-on: #000000
+  --slider-fill: #ffffff
+  --veil: #000000f0
+  --scrim: #000000cc
+  --scrim-deep: #000000e0
+  --shadow-pop: #000000
+  --shadow-card: #000000
+  --tl-bg: #000000
+  --tl-row: #000000
+  --tl-row-alt: #0a0a0a
+  --tl-lane: #050505
+  --tl-group: #141414
+  --tl-lane-line: #4d4d4d
+  --tl-outside: #000000a6
+  --tl-marker-line: #ffffff80
+  --tl-grid: #ffffff26
+  --tl-end: #ffffff80
+  --tl-head: #000000
+  --tl-head-gutter: #000000
+  --tl-divider: #808080
+  --tl-hover: #1f1f1f
+  --tl-hold: #ffffff33
+  --tl-group-key: #ffffff
+  --tl-quiet: #a6a6a6
+  --tl-handle: #ffffffcc
+  --tl-loop: #ffffff99
+  --tl-selected: #ffd400
+  --tl-beat: #8cc8ff
+  --tl-wave: #8cc8ff26
+  --tl-wave-muted: #ffffff14
+  --tl-picture: #6dffa8
+  --tl-picture-bg: #0d2e1a
+  --tl-audio: #8cc8ff
+  --tl-audio-bg: #0a1f33
+  --tl-audio-muted-bg: #1a1a1a
+  --tl-muted: #ffd84d
+  --tl-mute-button: #000000e6
+  --tl-speaker: #ffffff
+  --tl-speaker-muted: #000000
+  --tl-clip: #ffffff
+  --tl-clip-ink: #000000
+  --tl-clip-dim: #8c8c8c
+  --tl-curves: #ff7a6b #e09bff #5ff0f0 #ff9ccf #c4f07a #a8b4ff #ffc08a #e6e68f
+
+// Paper
+\:root[data-theme="paper"], [data-theme="paper"] .stage .start
+  color-scheme: light
+  --bg: #ebeae7
+  --panel: #f6f5f3
+  --card: #fcfcfb
+  --card-hi: #eeede9
+  --ink: #1e1d1b
+  --dim: #4a4843
+  --faint: #64615b
+  --line: #2a241814
+  --line-strong: #2a241826
+  --control: #fcfcfb
+  --control-hover: #e5e3df
+  --key-animated: #0b7a40
+  --key-keyed: #8f5c00
+  --key-changed: #ad4805
+  --success: #0b7a40
+  --danger: #d92d20
+  --danger-ink: #b42318
+  --meter-ok: #16a34a
+  --accent: #2e5a85
+  --accent-hi: #234a70
+  --accent-ink: #ffffff
+  --tint-05: #2a24180a
+  --tint-06: #2a24180d
+  --tint-07: #2a241812
+  --tint-08: #2a241814
+  --tint-25: #2a241840
+  --tint-30: #2a24184d
+  --focus: #2e5a85a6
+  --danger-wash: #fae6e3
+  --danger-on: #ffffff
+  --slider-fill: #2e5a85
+  --veil: #ebeae7eb
+  --scrim: #1e1d1b59
+  --scrim-deep: #1e1d1b66
+  --shadow-pop: #2a241824
+  --shadow-card: #2a24182e
+  --tl-bg: #fcfcfb
+  --tl-row: #f8f7f5
+  --tl-row-alt: #f2f1ee
+  --tl-lane: #f6f5f3
+  --tl-group: #ebeae7
+  --tl-lane-line: #dddbd6
+  --tl-outside: #2a24180f
+  --tl-marker-line: #2a24184d
+  --tl-grid: #2a24180f
+  --tl-end: #2a241840
+  --tl-head: #f6f5f3
+  --tl-head-gutter: #f1f0ed
+  --tl-divider: #dad8d3
+  --tl-hover: #e9e8e4
+  --tl-hold: #2a24181f
+  --tl-group-key: #3b3934
+  --tl-quiet: #64615b
+  --tl-handle: #1e1d1b99
+  --tl-loop: #1e1d1b66
+  --tl-selected: #2e6bb0
+  --tl-beat: #2e5a85
+  --tl-wave: #2e5a851a
+  --tl-wave-muted: #2a24180a
+  --tl-picture: #2f7a4a
+  --tl-picture-bg: #dcebdf
+  --tl-audio: #2e5a85
+  --tl-audio-bg: #e0e8f0
+  --tl-audio-muted-bg: #e6e5e1
+  --tl-muted: #8f5c00
+  --tl-mute-button: #ffffffd9
+  --tl-speaker: #234a70
+  --tl-speaker-muted: #ffffff
+  --tl-clip: #2d2b28
+  --tl-clip-ink: #ffffff
+  --tl-clip-dim: #bab7b1
   --tl-curves: #d1432f #9b46cc #0e8a8a #c73a83 #5b8a12 #4f5fd6 #a8651e #7d7d26
 
 *
@@ -3468,6 +3926,32 @@ aside.inspector .source .device
     background: var(--control-hover)
 
   .layout-picker .layout-menu .layout-delete:hover
+    color: var(--ink)
+
+// the theme menu: the layouts menu with a colour strip and a check on the theme in use
+.theme-picker .theme-menu
+  min-width: 220px
+
+  .theme-item
+    gap: 10px
+
+  .theme-swatch
+    flex: none
+    display: flex
+    height: 14px
+    box-shadow: 0 0 0 1px var(--line-strong)
+
+    span
+      width: 9px
+      height: 100%
+
+  .theme-name
+    flex: 1
+
+  .theme-check
+    flex: none
+    display: inline-flex
+    width: 14px
     color: var(--ink)
 
 .layout-dialog input
