@@ -35,6 +35,8 @@ type Drag =
 type Original = { channel: NumberKey, time: number, value: number }
 
 const Gutter = 176
+// room left of time 0, so keys there are whole diamonds and easy to click
+const Inset = 8
 // the mute button on the music clip, at its lower left
 const MuteWidth = 22
 const MuteHeight = 18
@@ -78,6 +80,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     let scroll = 0
     let drag: Nullable<Drag> = null
     let mouse = {x: 0, y: 0}
+    // where the button went down, whether it has since moved past a small threshold, and the keys a plain click narrows to
+    let press: { x: number, y: number, moved: boolean, narrow: Nullable<Array<Key>> } = {x: 0, y: 0, moved: false, narrow: null}
     let hoverRow = -1
     let clipboard: ReturnType<typeof animation.copy> = []
     const selection = new Set<number>()
@@ -227,7 +231,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 <dt>D</dt><dd>Dope sheet or graph</dd>
                 <dt>N</dt><dd>Graph: normalized or real values</dd>
                 <dt>Alt + drag</dt><dd>Graph: break a handle, dope sheet: pan</dd>
-                <dt>Wheel</dt><dd>Zoom time around the pointer, Shift pans, Alt or over the names scrolls the rows</dd>
+                <dt>Wheel</dt><dd>Scroll the rows, Ctrl or pinch zooms time around the pointer, Shift pans</dd>
                 <dt>Home</dt><dd>Show everything</dd>
                 <dt>Ruler</dt><dd>Click to scrub, drag the triangles to set the range, double-click to reset it</dd>
             </dl>
@@ -305,9 +309,9 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
 
     const width = () => canvas.clientWidth
     const height = () => canvas.clientHeight
-    const plotWidth = () => Math.max(1, width() - Gutter - 12)
-    const timeToX = (seconds: number) => Gutter + (seconds - viewStart) / (viewEnd - viewStart) * plotWidth()
-    const xToTime = (x: number) => viewStart + (x - Gutter) / plotWidth() * (viewEnd - viewStart)
+    const plotWidth = () => Math.max(1, width() - Gutter - Inset - 12)
+    const timeToX = (seconds: number) => Gutter + Inset + (seconds - viewStart) / (viewEnd - viewStart) * plotWidth()
+    const xToTime = (x: number) => viewStart + (x - Gutter - Inset) / plotWidth() * (viewEnd - viewStart)
     const pixelsPerSecond = () => plotWidth() / (viewEnd - viewStart)
     /** SMPTE timecode, hours:minutes:seconds:frames, like every editor shows it */
     const clock = (seconds: number) => {
@@ -627,10 +631,12 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             const label = frames ? String(animation.frameOf(t))
                 : step >= 1 ? `${Math.round(t)}s` : `${t.toFixed(Math.abs(step * 2 - Math.round(step * 2)) < 1e-9 ? 1 : 2)}s`
             // the playhead's badge sits on the ruler: a label it would cover is left out
+            // labels are centred on their tick, so a click on "2s" lands on 2 s
             const playheadX = timeToX(animation.time)
             const labelWidth = context.measureText(label).width
-            if (x + 3 + labelWidth > playheadX - 30 && x + 3 < playheadX + 30) {continue}
-            context.fillText(label, x + 3, 9)
+            const labelX = x - labelWidth / 2
+            if (labelX < Gutter + 2 || (labelX + labelWidth > playheadX - 30 && labelX < playheadX + 30)) {continue}
+            context.fillText(label, labelX, 9)
         }
         // markers: small flags on the ruler and a faint line through the editor
         for (const marker of studio.markers) {
@@ -1063,10 +1069,16 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 if (Math.abs(x - endX) < 6) {return {kind: "audio", part: "out"}}
                 return x > startX && x < endX ? {kind: "audio", part: "slide"} : {kind: "empty"}
             }
+            // the nearest diamond wins, they crowd together when zoomed out
+            let best: Nullable<Array<Key>> = null, bestDistance = 7
             for (const [frame, keys] of rowFrames(row)) {
-                if (Math.abs(timeToX(frame / animation.fps) - x) <= 7) {return {kind: "keys", keys}}
+                const distance = Math.abs(timeToX(frame / animation.fps) - x)
+                if (distance <= bestDistance) {
+                    best = keys
+                    bestDistance = distance
+                }
             }
-            return {kind: "empty"}
+            return best === null ? {kind: "empty"} : {kind: "keys", keys: best}
         }
         const channels = graphChannels()
         for (const channel of channels) {
@@ -1081,12 +1093,17 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 }
             }
         }
+        let best: Nullable<Key> = null, bestDistance = 7
         for (const channel of channels) {
             for (const key of animation.keys(channel)) {
-                if (Math.hypot(timeToX(key.time) - x, valueToY(channel, key.value) - y) < 7) {return {kind: "keys", keys: [key]}}
+                const distance = Math.hypot(timeToX(key.time) - x, valueToY(channel, key.value) - y)
+                if (distance < bestDistance) {
+                    best = key
+                    bestDistance = distance
+                }
             }
         }
-        return {kind: "empty"}
+        return best === null ? {kind: "empty"} : {kind: "keys", keys: [best]}
     }
 
     const originals = (): Map<number, Original> => {
@@ -1143,6 +1160,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             animation.settle(new Set(drag.originals.keys()))
         }
         drag = null
+        studio.history.hold(false)
         redraw()
     }
 
@@ -1209,6 +1227,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         drag = kind === "move"
             ? {kind, x: mouse.x, y: mouse.y, originals: originals(), modal: true}
             : {kind, x: mouse.x, originals: originals(), modal: true}
+        studio.history.hold(true)
         redraw()
     }
 
@@ -1245,8 +1264,9 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     }
 
     const update = () => {
+        const existing = new Set(animation.allKeys().map(({key}) => key.id))
         for (const id of Array.from(selection)) {
-            if (!animation.allKeys().some(({key}) => key.id === id)) {selection.delete(id)}
+            if (!existing.has(id)) {selection.delete(id)}
         }
         const playing = studio.playing
         play.classList.toggle("playing", playing && studio.speed > 0)
@@ -1272,17 +1292,18 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         keyAll.classList.toggle("dirty", studio.hasUnkeyedChanges)
         interpolation.disabled = selection.size === 0 || studio.isBusy
         remove.disabled = selection.size === 0 || studio.isBusy
-        // key tools show up once there is something selected to use them on
-        interpolation.hidden = selection.size === 0
-        remove.hidden = selection.size === 0
+        // key tools show up once there is something selected to use them on; they keep their space, so the toolbar never jumps
+        interpolation.style.visibility = selection.size === 0 ? "hidden" : ""
+        remove.style.visibility = selection.size === 0 ? "hidden" : ""
         setOn(dope, mode === "dope")
         setOn(graph, mode === "graph")
         undo.disabled = studio.isBusy
         redo.disabled = studio.isBusy
         const ref = selectedRef()
-        inspector.hidden = ref === null
+        inspector.style.visibility = ref === null ? "hidden" : ""
         if (ref !== null) {
             inspectorLabel.textContent = channelLabel(ref.channel)
+            inspectorLabel.title = channelLabel(ref.channel)
             const timeLabel = keyTime.parentElement?.firstChild
             if (timeLabel !== null && timeLabel !== undefined) {timeLabel.textContent = frames ? "Frame" : "Time"}
             keyTime.step = frames ? "1" : String(1 / animation.fps)
@@ -1357,6 +1378,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 return
             }
             if (event.button !== 0) {return}
+            press = {x: point.x, y: point.y, moved: false, narrow: null}
             const hit = hitTest(point.x, point.y)
             canvas.setPointerCapture(event.pointerId)
             switch (hit.kind) {
@@ -1399,6 +1421,9 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                     } else if (!allSelected) {
                         selection.clear()
                         hit.keys.forEach(key => selection.add(key.id))
+                    } else if (selection.size > hit.keys.length) {
+                        // a click without a drag on part of a selection selects just that part
+                        press.narrow = hit.keys
                     }
                     if (selection.size > 0) {drag = {kind: "move", x: point.x, y: point.y, originals: originals(), modal: false}}
                     update()
@@ -1431,6 +1456,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                     drag = {kind: "box", x: point.x, y: point.y, x2: point.x, y2: point.y, add: event.shiftKey}
                     break
             }
+            // one drag is one undo step, however slowly it moves
+            if (drag !== null) {studio.history.hold(true)}
         }),
         Events.subscribe(canvas, "pointermove", event => {
             const point = local(event)
@@ -1447,6 +1474,14 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                     ? (hit.part === "slide" ? "grab" : "ew-resize") : ""
                 canvas.title = hit.kind === "mute" ? (studio.audioSettings.muted ? "Unmute the music" : "Mute the music, also in the render") : ""
                 return
+            }
+            // a click that wobbles a pixel or two must not nudge keys, clips or the music
+            if (!press.moved && !((drag.kind === "move" || drag.kind === "scale") && drag.modal)) {
+                if (Math.hypot(point.x - press.x, point.y - press.y) < 4) {
+                    if (drag.kind === "move" || drag.kind === "clip" || drag.kind === "audio" || drag.kind === "handle" || drag.kind === "range") {return}
+                } else {
+                    press.moved = true
+                }
             }
             switch (drag.kind) {
                 case "scrub":
@@ -1519,6 +1554,17 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         Events.subscribe(canvas, "pointerup", () => {
             if (drag === null) {return}
             if ((drag.kind === "move" || drag.kind === "scale") && drag.modal) {return}
+            const narrow = drag.kind === "move" && !press.moved ? press.narrow : null
+            finishDrag(false)
+            if (narrow !== null) {
+                selection.clear()
+                narrow.forEach(key => selection.add(key.id))
+                update()
+            }
+        }),
+        // a cancelled pointer (a system gesture, a lost window) must not leave a drag stuck to the mouse
+        Events.subscribe(canvas, "lostpointercapture", () => {
+            if (drag === null || ((drag.kind === "move" || drag.kind === "scale") && drag.modal)) {return}
             finishDrag(false)
         }),
         Events.subscribe(canvas, "pointerleave", () => {
@@ -1550,22 +1596,25 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         Events.subscribe(canvas, "wheel", event => {
             event.preventDefault()
             const point = local(event)
-            // the wheel over the tracks zooms time; over the channel names, or with Alt, it scrolls the rows;
-            // Shift or a sideways swipe pans
-            const sideways = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)
-            const rowsScroll = !sideways && (point.x < Gutter || event.altKey)
-            const zoom = !sideways && !rowsScroll
+            // lines or pages (Firefox, some mice) become pixels
+            const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height() : 1
+            const deltaX = event.deltaX * unit, deltaY = event.deltaY * unit
+            // Ctrl or a trackpad pinch zooms time around the pointer; Shift or a sideways swipe pans;
+            // otherwise the wheel scrolls the rows, except over the curves of the graph editor where it zooms
+            const sideways = !event.ctrlKey && !event.metaKey && (event.shiftKey || Math.abs(deltaX) > Math.abs(deltaY))
+            const zoom = !sideways && (event.ctrlKey || event.metaKey || (mode === "graph" && point.x >= Gutter && !event.altKey))
+            const rowsScroll = !sideways && !zoom
             if (rowsScroll) {
-                scroll += event.deltaY
+                scroll = clamp(scroll + deltaY, 0, Math.max(0, contentHeight(rows()) - (height() - Ruler)))
             } else if (zoom) {
-                const at = xToTime(point.x)
-                const factor = Math.exp(event.deltaY * 0.0015)
+                const at = xToTime(Math.max(Gutter, point.x))
+                const factor = Math.exp(deltaY * 0.0015)
                 const span = clamp((viewEnd - viewStart) * factor, 4 / animation.fps, 240)
                 const ratio = (at - viewStart) / (viewEnd - viewStart)
                 viewStart = at - span * ratio
                 viewEnd = viewStart + span
             } else {
-                const shift = (event.shiftKey ? event.deltaY || event.deltaX : event.deltaX) / plotWidth() * (viewEnd - viewStart)
+                const shift = (event.shiftKey ? deltaY || deltaX : deltaX) / plotWidth() * (viewEnd - viewStart)
                 viewStart += shift
                 viewEnd += shift
             }
