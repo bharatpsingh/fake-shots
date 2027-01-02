@@ -9,6 +9,7 @@ import {Icon} from "@/ui/icons"
 import {setOn} from "@/ui/state"
 import {Reveal} from "@/ui/reveal"
 import {confirmAction} from "@/ui/confirm"
+import {ThemeChanged} from "@/theme"
 
 type Construct = { lifecycle: Lifecycle, studio: Studio }
 
@@ -42,17 +43,21 @@ const RowHeight = 22
 // the music gets a lane of its own, tall enough to see the waveform and grab its trims and fades
 const AudioHeight = 40
 const ClipHeight = 28
-// curve colours stay clear of the key states (green animated, yellow keyed, orange changed)
-const Palette = ["#ff7a6b", "#d58cff", "#5fe0e0", "#ff8fc7", "#b7e36b", "#9aa7ff", "#e8b07a", "#c9c98a"]
-// selected keys: an editor blue, apart from the white of plain keys and the key-state colours
-const Selected = "#4da3ff"
-const Accent = "#ececec"
-// the page's colour tokens, read once the stylesheet is in: canvas text and key states match the rest of the interface
-let themeCache: Readonly<{ ink: string, faint: string, keyedWash: string }> | null = null
-const theme = () => themeCache ??= (() => {
+// the page's colour tokens, read once the stylesheet is in and again when the theme changes, so the canvas matches the
+// rest of the interface. Curve colours stay clear of the key states (green animated, yellow keyed, orange changed) and
+// selected keys take an editor blue, apart from plain keys and the key-state colours.
+const TokenNames = ["ink", "faint", "accent", "accent-ink", "tl-bg", "tl-row", "tl-row-alt", "tl-lane", "tl-group", "tl-lane-line",
+    "tl-outside", "tl-marker-line", "tl-grid", "tl-end", "tl-head", "tl-head-gutter", "tl-divider", "tl-hover", "tl-hold",
+    "tl-group-key", "tl-quiet", "tl-handle", "tl-loop", "tl-selected", "tl-beat", "tl-wave", "tl-wave-muted", "tl-picture",
+    "tl-picture-bg", "tl-audio", "tl-audio-bg", "tl-audio-muted-bg", "tl-muted", "tl-mute-button", "tl-speaker",
+    "tl-speaker-muted", "tl-clip", "tl-clip-ink", "tl-clip-dim"] as const
+type TimelineTheme = Readonly<Record<typeof TokenNames[number], string> & { keyedWash: string, curves: ReadonlyArray<string> }>
+let themeCache: TimelineTheme | null = null
+const theme = (): TimelineTheme => themeCache ??= (() => {
     const style = getComputedStyle(document.documentElement)
-    const token = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback
-    return {ink: token("--ink", "#ececec"), faint: token("--faint", "#959595"), keyedWash: `${token("--key-keyed", "#f5c542")}1a`}
+    const token = (name: string) => style.getPropertyValue(`--${name}`).trim() || "#808080"
+    const values = Object.fromEntries(TokenNames.map(name => [name, token(name)])) as Record<typeof TokenNames[number], string>
+    return {...values, keyedWash: `${token("key-keyed")}1a`, curves: token("tl-curves").split(/\s+/)}
 })()
 const StorageKey = "fakeShotsEditorHeight"
 
@@ -324,7 +329,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             if (animated.length === 0) {continue}
             result.push({kind: "group", name, channels: animated.map(([channel]) => channel)})
             for (const [channel, label] of animated) {
-                const row: Row = {kind: "channel", channel, label, color: Palette[color++ % Palette.length]}
+                const row: Row = {kind: "channel", channel, label, color: theme().curves[color++ % theme().curves.length]}
                 if (!collapsed.has(name)) {result.push(row)}
             }
         }
@@ -456,7 +461,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         currentRanges = mode === "graph" ? ranges() : currentRanges
 
         // content background and range shading
-        context.fillStyle = "#0a0a0b"
+        context.fillStyle = theme()["tl-bg"]
         context.fillRect(Gutter, Ruler, w - Gutter, h - Ruler)
         context.save()
         context.beginPath()
@@ -466,12 +471,12 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             list.forEach((row, index) => {
                 const y = rowY(index)
                 if (y + heightOf(row) < Ruler || y > h) {return}
-                context.fillStyle = row.kind === "channel" ? (index % 2 === 0 ? "#101011" : "#0d0d0e")
-                    : row.kind === "audio" || row.kind === "layer" ? "#0e0e0f" : "#161617"
+                context.fillStyle = row.kind === "channel" ? (index % 2 === 0 ? theme()["tl-row"] : theme()["tl-row-alt"])
+                    : row.kind === "audio" || row.kind === "layer" ? theme()["tl-lane"] : theme()["tl-group"]
                 context.fillRect(Gutter, y, w - Gutter, heightOf(row))
                 if (row.kind === "audio" || row.kind === "layer") {
                     // lanes are set apart by a hairline
-                    context.fillStyle = "#1d1d1f"
+                    context.fillStyle = theme()["tl-lane-line"]
                     context.fillRect(Gutter, y + heightOf(row) - 1, w - Gutter, 1)
                 }
             })
@@ -479,14 +484,14 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         drawGrid(h)
         // the dope sheet has the music in its own lane; the graph editor keeps it faintly behind the curves
         if (mode === "graph") {drawWaveform(h)}
-        context.fillStyle = "#00000073"
+        context.fillStyle = theme()["tl-outside"]
         const startX = timeToX(animation.start), endX = timeToX(animation.end)
         context.fillRect(Gutter, Ruler, Math.max(0, startX - Gutter), h - Ruler)
         context.fillRect(endX, Ruler, Math.max(0, w - endX), h - Ruler)
         if (mode === "dope") {drawDope(list, h)} else {drawGraph()}
         if (drag?.kind === "box") {
             context.fillStyle = theme().keyedWash
-            context.strokeStyle = Selected
+            context.strokeStyle = theme()["tl-selected"]
             const x = Math.min(drag.x, drag.x2), y = Math.min(drag.y, drag.y2)
             context.fillRect(x, y, Math.abs(drag.x2 - drag.x), Math.abs(drag.y2 - drag.y))
             context.strokeRect(x + 0.5, y + 0.5, Math.abs(drag.x2 - drag.x), Math.abs(drag.y2 - drag.y))
@@ -495,7 +500,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
 
         drawGutter(list, h)
         drawRuler(w)
-        context.strokeStyle = "#ffffff30"
+        context.strokeStyle = theme()["tl-marker-line"]
         context.setLineDash([2, 3])
         for (const marker of studio.markers) {
             const mx = Math.round(timeToX(marker)) + 0.5
@@ -509,7 +514,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         // playhead
         const x = Math.round(timeToX(animation.time)) + 0.5
         if (x >= Gutter && x <= w) {
-            context.strokeStyle = Accent
+            context.strokeStyle = theme().accent
             context.lineWidth = 1.5
             context.beginPath()
             context.moveTo(x, Ruler - 4)
@@ -517,11 +522,11 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             context.stroke()
             const label = frames ? String(animation.frameOf(animation.time)) : animation.time.toFixed(2)
             const labelWidth = context.measureText(label).width + 10
-            context.fillStyle = Accent
+            context.fillStyle = theme().accent
             context.beginPath()
             context.rect(x - labelWidth / 2, 3, labelWidth, 18)
             context.fill()
-            context.fillStyle = "#121212"
+            context.fillStyle = theme()["accent-ink"]
             context.textAlign = "center"
             context.fillText(label, x, 12.5)
             context.textAlign = "left"
@@ -547,7 +552,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
 
     const drawGrid = (h: number) => {
         const step = tickStep()
-        context.strokeStyle = "#ffffff0d"
+        context.strokeStyle = theme()["tl-grid"]
         context.lineWidth = 1
         for (let t = Math.ceil(viewStart / step) * step; t <= viewEnd; t += step) {
             const x = Math.round(timeToX(t)) + 0.5
@@ -560,7 +565,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         if (pixelsPerSecond() * (studio.audio?.beats?.period ?? 0) > 6) {
             for (const [time, downbeat] of studio.beatsBetween(viewStart, viewEnd)) {
                 const x = Math.round(timeToX(time)) + 0.5
-                context.strokeStyle = downbeat ? "#7ab8ff80" : "#7ab8ff33"
+                context.strokeStyle = downbeat ? `${theme()["tl-beat"]}80` : `${theme()["tl-beat"]}33`
                 context.beginPath()
                 context.moveTo(x, Ruler)
                 context.lineTo(x, h)
@@ -569,7 +574,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         }
         // the scene ends here
         const endX = Math.round(timeToX(animation.duration)) + 0.5
-        context.strokeStyle = "#ffffff26"
+        context.strokeStyle = theme()["tl-end"]
         context.beginPath()
         context.moveTo(endX, Ruler)
         context.lineTo(endX, h)
@@ -584,7 +589,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         const {muted} = settings
         const middle = Ruler + (h - Ruler) / 2
         const scale = (h - Ruler) * 0.42
-        context.fillStyle = muted ? "#ffffff08" : "#7ab8ff14"
+        context.fillStyle = muted ? theme()["tl-wave-muted"] : theme()["tl-wave"]
         context.beginPath()
         context.moveTo(Gutter, middle)
         const points: Array<[number, number]> = []
@@ -600,11 +605,11 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     }
 
     const drawRuler = (w: number) => {
-        context.fillStyle = "#111112"
+        context.fillStyle = theme()["tl-head"]
         context.fillRect(0, 0, w, Ruler)
-        context.fillStyle = "#0f0f10"
+        context.fillStyle = theme()["tl-head-gutter"]
         context.fillRect(0, 0, Gutter, Ruler)
-        context.strokeStyle = "#232325"
+        context.strokeStyle = theme()["tl-divider"]
         context.beginPath()
         context.moveTo(0, Ruler - 0.5)
         context.lineTo(w, Ruler - 0.5)
@@ -628,7 +633,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         for (const marker of studio.markers) {
             const x = Math.round(timeToX(marker)) + 0.5
             if (x < Gutter || x > w) {continue}
-            context.fillStyle = Accent
+            context.fillStyle = theme().accent
             context.beginPath()
             context.moveTo(x - 4, Ruler - 12)
             context.lineTo(x + 4, Ruler - 12)
@@ -667,7 +672,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         context.beginPath()
         context.rect(0, Ruler, Gutter, h - Ruler)
         context.clip()
-        context.fillStyle = "#111112"
+        context.fillStyle = theme()["tl-head"]
         context.fillRect(0, Ruler, Gutter, h - Ruler)
         const showing = new Set(graphChannels())
         list.forEach((row, index) => {
@@ -675,17 +680,17 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             if (y + heightOf(row) < Ruler || y > h) {return}
             const middle = y + (row.kind === "audio" ? 14 : heightOf(row) / 2)
             if (index === hoverRow) {
-                context.fillStyle = "#1c1c1e"
+                context.fillStyle = theme()["tl-hover"]
                 context.fillRect(0, y, Gutter, heightOf(row))
             }
             if (row.kind === "layer") {
                 context.fillStyle = theme().ink
                 context.fillText(fitText(`${row.index + 1}  ${layerName(row.index)}`, Gutter - 20), 12, middle)
             } else if (row.kind === "picture") {
-                context.fillStyle = "#8fd6a0"
+                context.fillStyle = theme()["tl-picture"]
                 context.fillText(fitText(`▶  ${studio.media("plugin")?.name ?? "Picture"}`, Gutter - 20), 12, middle)
             } else if (row.kind === "audio") {
-                context.fillStyle = "#7ab8ff"
+                context.fillStyle = theme()["tl-audio"]
                 context.fillText(fitText(`♪  ${studio.audio?.name ?? "Music"}`, Gutter - 20), 12, middle)
                 const settings = studio.audioSettings
                 context.fillStyle = theme().faint
@@ -693,7 +698,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 context.fillText(`Fades ${settings.fadeIn.toFixed(1)} / ${settings.fadeOut.toFixed(1)} s, ${settings.loop ? "loops" : "once"}`, 12, middle + 16)
                 if (settings.muted) {
                     context.font = "11px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
-                    context.fillStyle = "#e8b44c"
+                    context.fillStyle = theme()["tl-muted"]
                     context.fillText("Muted", Gutter - 8 - context.measureText("Muted").width, middle + 16)
                 }
                 context.font = "12px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
@@ -716,7 +721,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             }
         })
         context.restore()
-        context.fillStyle = "#232325"
+        context.fillStyle = theme()["tl-divider"]
         context.fillRect(Gutter - 1, 0, 1, h)
     }
 
@@ -743,7 +748,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 const keys = animation.keys(row.channel)
                 for (let i = 0; i + 1 < keys.length; i++) {
                     if (keys[i].interp === "constant" || Math.abs(keys[i].value - keys[i + 1].value) < 1e-9) {
-                        context.fillStyle = "#ffffff1f"
+                        context.fillStyle = theme()["tl-hold"]
                         context.fillRect(timeToX(keys[i].time), middle - 3, timeToX(keys[i + 1].time) - timeToX(keys[i].time), 6)
                     }
                 }
@@ -752,8 +757,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                 const x = timeToX(frame / animation.fps)
                 const selected = keys.every(key => selection.has(key.id))
                 const size = row.kind === "channel" ? 5 : 5.5
-                const fill = selected ? Selected : row.kind === "channel" ? theme().ink : row.kind === "group" ? "#c8c8cc" : theme().faint
-                diamond(x, middle, size, fill, "#0a0a0b")
+                const fill = selected ? theme()["tl-selected"] : row.kind === "channel" ? theme().ink : row.kind === "group" ? theme()["tl-group-key"] : theme().faint
+                diamond(x, middle, size, fill, theme()["tl-bg"])
             }
         })
     }
@@ -769,11 +774,11 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         const clipEnd = loop ? viewEnd : offset + length
         const x0 = Math.max(Gutter, timeToX(offset)), x1 = Math.min(width(), timeToX(clipEnd))
         if (x1 <= x0) {return}
-        context.fillStyle = "#1c3324"
+        context.fillStyle = theme()["tl-picture-bg"]
         context.fillRect(x0, y + 2, x1 - x0, RowHeight - 4)
-        context.fillStyle = "#8fd6a0"
+        context.fillStyle = theme()["tl-picture"]
         context.fillRect(x0, y + 2, Math.min(x1 - x0, Math.max(0, timeToX(offset + length) - x0)), 2)
-        context.fillStyle = "#8fd6a066"
+        context.fillStyle = `${theme()["tl-picture"]}66`
         for (let mark = offset + length; loop && mark < viewEnd && length > 0.05; mark += length) {
             context.fillRect(timeToX(mark), y + 4, 1, RowHeight - 8)
         }
@@ -785,7 +790,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     // a small speaker, with a cross when muted
     const drawSpeaker = (cx: number, cy: number, muted: boolean) => {
         context.save()
-        context.fillStyle = muted ? "#1a1408" : "#cfe3ff"
+        context.fillStyle = muted ? theme()["tl-speaker-muted"] : theme()["tl-speaker"]
         context.strokeStyle = context.fillStyle
         context.lineWidth = 1.5
         context.beginPath()
@@ -813,10 +818,10 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         const x1 = Math.min(width(), Number.isFinite(end) ? timeToX(end) : width())
         if (x1 <= x0) {return}
         const top = y + 4, height = AudioHeight - 9
-        context.fillStyle = settings.muted ? "#1d1d20" : "#13202f"
+        context.fillStyle = settings.muted ? theme()["tl-audio-muted-bg"] : theme()["tl-audio-bg"]
         context.fillRect(x0, top, x1 - x0, height)
         // the waveform, with its fades shaped into it
-        context.fillStyle = settings.muted ? "#5c5c61" : "#7ab8ff"
+        context.fillStyle = settings.muted ? theme()["tl-quiet"] : theme()["tl-audio"]
         const middle = top + height / 2
         const clipEnd = Number.isFinite(end) ? end : viewEnd
         for (let x = Math.ceil(x0); x < x1; x++) {
@@ -845,7 +850,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         if (Number.isFinite(fadeOutX) && fadeOutX >= Gutter && fadeOutX <= width()) {context.fillRect(fadeOutX - 4, top - 1, 8, 8)}
         // the mute button on the clip itself, at its lower left where it stays in view
         const [mx, my] = muteBox(x0, top, height)
-        context.fillStyle = settings.muted ? "#e8b44c" : "#0b1520cc"
+        context.fillStyle = settings.muted ? theme()["tl-muted"] : theme()["tl-mute-button"]
         context.fillRect(mx, my, MuteWidth, MuteHeight)
         drawSpeaker(mx + MuteWidth / 2, my + MuteHeight / 2, settings.muted)
         // trim handles on the clip edges
@@ -853,7 +858,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         if (Number.isFinite(end) && timeToX(end) <= width()) {context.fillRect(timeToX(end) - 3, top, 3, height)}
         if (settings.loop) {
             const length = track.trimEnd(settings) - Math.min(settings.trimIn, track.duration)
-            context.fillStyle = "#ededed66"
+            context.fillStyle = theme()["tl-loop"]
             for (let loop = start + length; loop < viewEnd && length > 0.05; loop += length) {
                 context.fillRect(timeToX(loop), top + 2, 1, height - 4)
             }
@@ -905,20 +910,20 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
         for (const clip of clipsOf(index)) {
             const x0 = Math.max(Gutter, timeToX(clip.start)), x1 = Math.min(width(), timeToX(clip.end))
             if (x1 - x0 < 1) {continue}
-            context.fillStyle = "#e6e6e6"
+            context.fillStyle = theme()["tl-clip"]
             context.fillRect(x0, top, x1 - x0, height)
             context.save()
             context.beginPath()
             context.rect(x0 + 6, top, Math.max(0, x1 - x0 - 12), height)
             context.clip()
-            context.fillStyle = "#121212"
+            context.fillStyle = theme()["tl-clip-ink"]
             context.font = "11px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
             const length = `${(clip.end - clip.start).toFixed(1)}s`
             const lengthWidth = context.measureText(length).width
             const room = x1 - x0 - 12
             context.fillText(clip.label, x0 + 6, top + height / 2)
             if (room > lengthWidth + context.measureText(clip.label).width + 12) {
-                context.fillStyle = "#555558"
+                context.fillStyle = theme()["tl-clip-dim"]
                 context.fillText(length, x1 - 6 - lengthWidth, top + height / 2)
             }
             context.restore()
@@ -943,12 +948,12 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
             context.font = "10px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
             for (let v = Math.ceil(low / step) * step; v <= high; v += step) {
                 const y = Math.round(valueToY(channels[0], v)) + 0.5
-                context.strokeStyle = "#ffffff0d"
+                context.strokeStyle = theme()["tl-grid"]
                 context.beginPath()
                 context.moveTo(Gutter, y)
                 context.lineTo(width(), y)
                 context.stroke()
-                context.fillStyle = "#5c5c61"
+                context.fillStyle = theme()["tl-quiet"]
                 context.fillText(String(Math.round(v * 1000) / 1000), Gutter + 4, y - 6)
             }
             context.font = "12px Geist, \"Segoe UI Variable\", system-ui, sans-serif"
@@ -975,7 +980,7 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                         if (!handleVisible(keys, index, side)) {continue}
                         const handle = key[side]
                         const hx = timeToX(key.time + handle.dt), hy = valueToY(channel, key.value + handle.dv)
-                        context.strokeStyle = "#ededed99"
+                        context.strokeStyle = theme()["tl-handle"]
                         context.lineWidth = 1
                         context.beginPath()
                         context.moveTo(x, y)
@@ -987,8 +992,8 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
                         context.fill()
                     }
                 }
-                context.fillStyle = selected ? Selected : "#0a0a0b"
-                context.strokeStyle = selected ? Selected : color
+                context.fillStyle = selected ? theme()["tl-selected"] : theme()["tl-bg"]
+                context.strokeStyle = selected ? theme()["tl-selected"] : color
                 context.lineWidth = 1.5
                 context.beginPath()
                 context.rect(x - 3.5, y - 3.5, 7, 7)
@@ -1716,6 +1721,10 @@ export const Timeline = ({lifecycle, studio}: Construct) => {
     lifecycle.own(Events.subscribe(window, "resize", () => {
         const height = parseFloat(section.style.getPropertyValue("--editor-height")) || 200
         if (height > maxEditor()) {section.style.setProperty("--editor-height", `${maxEditor()}px`)}
+    }))
+    lifecycle.own(Events.subscribeAny(window, ThemeChanged, () => {
+        themeCache = null
+        redraw()
     }))
     const observer = new ResizeObserver(() => redraw())
     observer.observe(view)

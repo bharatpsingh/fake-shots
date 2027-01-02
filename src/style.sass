@@ -15,7 +15,8 @@
 
 // one neutral dark system: layered near-black surfaces, hairline borders, mono for labels and numbers,
 // white for the main actions and a single accent for what matters most (swap --accent to rebrand)
-\:root
+// the picture area stays on the dark tokens in both themes, so a render is always judged against the same dark surround
+\:root, [data-theme="light"] .stage
   color-scheme: dark
   --bg: #121212
   --panel: #1b1b1b
@@ -41,6 +42,59 @@
   --accent: #ececec
   --accent-hi: #ffffff
   --accent-ink: #121212
+  // the ink colour laid over surfaces at set strengths: washes, hairlines and selection rings
+  --tint-05: #ffffff0d
+  --tint-06: #ffffff0f
+  --tint-07: #ffffff12
+  --tint-08: #ffffff14
+  --tint-25: #ffffff40
+  --tint-30: #ffffff4d
+  --focus: #ffffff59
+  --danger-wash: #3a1517
+  --danger-on: #1a0a09
+  --slider-fill: #d4d4d8
+  --veil: #121212e6
+  --scrim: #000000b0
+  --scrim-deep: #050506cc
+  --shadow-pop: #00000080
+  --shadow-card: #00000099
+  // the timeline canvas reads these once and again whenever the theme changes
+  --tl-bg: #0a0a0b
+  --tl-row: #101011
+  --tl-row-alt: #0d0d0e
+  --tl-lane: #0e0e0f
+  --tl-group: #161617
+  --tl-lane-line: #1d1d1f
+  --tl-outside: #00000073
+  --tl-marker-line: #ffffff30
+  --tl-grid: #ffffff0d
+  --tl-end: #ffffff26
+  --tl-head: #111112
+  --tl-head-gutter: #0f0f10
+  --tl-divider: #232325
+  --tl-hover: #1c1c1e
+  --tl-hold: #ffffff1f
+  --tl-group-key: #c8c8cc
+  --tl-quiet: #5c5c61
+  --tl-handle: #ededed99
+  --tl-loop: #ededed66
+  --tl-selected: #4da3ff
+  --tl-beat: #7ab8ff
+  --tl-wave: #7ab8ff14
+  --tl-wave-muted: #ffffff08
+  --tl-picture: #8fd6a0
+  --tl-picture-bg: #1c3324
+  --tl-audio: #7ab8ff
+  --tl-audio-bg: #13202f
+  --tl-audio-muted-bg: #1d1d20
+  --tl-muted: #e8b44c
+  --tl-mute-button: #0b1520cc
+  --tl-speaker: #cfe3ff
+  --tl-speaker-muted: #1a1408
+  --tl-clip: #e6e6e6
+  --tl-clip-ink: #121212
+  --tl-clip-dim: #555558
+  --tl-curves: #ff7a6b #d58cff #5fe0e0 #ff8fc7 #b7e36b #9aa7ff #e8b07a #c9c98a
   --sans: "Geist", "Segoe UI Variable", system-ui, sans-serif
   // numbers line up through tabular figures, no monospace costume
   --mono: var(--sans)
@@ -55,6 +109,83 @@
   // strong ease-out for UI, from Emil Kowalski's design engineering values
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1)
   --radius-card: 14px
+
+// light: cool neutral greys, near-black ink and hairline borders, the same layering as dark.
+// The welcome sits inside the stage but is interface, not picture, so it takes the light tokens back.
+\:root[data-theme="light"], [data-theme="light"] .stage .start
+  color-scheme: light
+  --bg: #eceef1
+  --panel: #f7f8fa
+  --card: #ffffff
+  --card-hi: #eef0f3
+  --ink: #16181d
+  --dim: #454b55
+  --faint: #5d636e
+  --line: #0f172a17
+  --line-strong: #0f172a29
+  --control: #ffffff
+  --control-hover: #e6e9ed
+  --key-animated: #0b7a40
+  --key-keyed: #8f5c00
+  --key-changed: #ad4805
+  --success: #0b7a40
+  --danger: #d92d20
+  --danger-ink: #b42318
+  --meter-ok: #16a34a
+  --accent: #16181d
+  --accent-hi: #000000
+  --accent-ink: #ffffff
+  --tint-05: #0f172a0a
+  --tint-06: #0f172a0d
+  --tint-07: #0f172a12
+  --tint-08: #0f172a14
+  --tint-25: #0f172a40
+  --tint-30: #0f172a4d
+  --focus: #16181d8c
+  --danger-wash: #fde7e5
+  --danger-on: #ffffff
+  --slider-fill: #3a404a
+  --veil: #eceef1eb
+  --scrim: #0f172a59
+  --scrim-deep: #0f172a66
+  --shadow-pop: #0f172a29
+  --shadow-card: #0f172a33
+  --tl-bg: #ffffff
+  --tl-row: #fafbfc
+  --tl-row-alt: #f4f5f7
+  --tl-lane: #f7f8fa
+  --tl-group: #eceef1
+  --tl-lane-line: #dfe2e7
+  --tl-outside: #0f172a0f
+  --tl-marker-line: #0f172a4d
+  --tl-grid: #0f172a0f
+  --tl-end: #0f172a40
+  --tl-head: #f7f8fa
+  --tl-head-gutter: #f2f3f6
+  --tl-divider: #dcdfe4
+  --tl-hover: #eaecf0
+  --tl-hold: #0f172a1f
+  --tl-group-key: #3a404a
+  --tl-quiet: #5d636e
+  --tl-handle: #16181d99
+  --tl-loop: #16181d66
+  --tl-selected: #1f6fd1
+  --tl-beat: #2f6fb8
+  --tl-wave: #2f6fb81a
+  --tl-wave-muted: #0f172a0a
+  --tl-picture: #0b7a40
+  --tl-picture-bg: #d9efe1
+  --tl-audio: #2563b0
+  --tl-audio-bg: #e1ebf7
+  --tl-audio-muted-bg: #e8eaee
+  --tl-muted: #8f5c00
+  --tl-mute-button: #ffffffd9
+  --tl-speaker: #1d4f8f
+  --tl-speaker-muted: #ffffff
+  --tl-clip: #2b3038
+  --tl-clip-ink: #ffffff
+  --tl-clip-dim: #b9bec7
+  --tl-curves: #d1432f #9b46cc #0e8a8a #c73a83 #5b8a12 #4f5fd6 #a8651e #7d7d26
 
 *
   box-sizing: border-box
@@ -161,7 +292,7 @@ button:disabled, select:disabled
   cursor: default
 
 \:focus-visible, .file:focus-within
-  outline: 1.5px solid #ffffff59
+  outline: 1.5px solid var(--focus)
   outline-offset: 2px
 
 .workspace
@@ -309,10 +440,10 @@ button:disabled, select:disabled
       background-color: var(--accent)
 
     .toggle.on
-      background-color: #ffffff0f
+      background-color: var(--tint-06)
 
     .record.on
-      background-color: #3a1517
+      background-color: var(--danger-wash)
 
   .group
     display: flex
@@ -353,7 +484,7 @@ button:disabled, select:disabled
     box-shadow: none
 
     &:hover:enabled
-      background: #fff
+      background: var(--accent-hi)
 
     &::before
       content: ""
@@ -398,12 +529,12 @@ button:disabled, select:disabled
       font: 12px var(--mono)
 
   .toggle.on
-    background: #ffffff0f
-    box-shadow: inset 0 0 0 1px #ffffff40
+    background: var(--tint-06)
+    box-shadow: inset 0 0 0 1px var(--tint-25)
     color: var(--accent-hi)
 
   .record.on
-    background: #3a1517
+    background: var(--danger-wash)
     box-shadow: inset 0 0 0 1.5px var(--danger)
     color: var(--danger-ink)
 
@@ -522,7 +653,7 @@ button:disabled, select:disabled
       touch-action: none
 
   .view:has(canvas:focus-visible)
-    box-shadow: inset 0 0 0 1.5px #ffffff59
+    box-shadow: inset 0 0 0 1.5px var(--focus)
 
 .inspector
   grid-area: inspector
@@ -666,7 +797,7 @@ button:disabled, select:disabled
     font-weight: 600
 
     &:hover
-      background: #fff
+      background: var(--accent-hi)
 
   .source .pair
     display: grid
@@ -688,7 +819,7 @@ button:disabled, select:disabled
       vertical-align: 1px
 
     .record-window.on
-      background: #3a1517
+      background: var(--danger-wash)
       box-shadow: inset 0 0 0 1.5px var(--danger)
       color: var(--danger-ink)
 
@@ -1098,7 +1229,7 @@ button:disabled, select:disabled
       width: 12px
       height: 12px
       margin: -6px 0 0 -6px
-      background: #fff
+      background: var(--accent-hi)
       box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px var(--line-strong)
       pointer-events: none
 
@@ -1145,7 +1276,7 @@ button:disabled, select:disabled
       display: none
 
     &.selected
-      box-shadow: inset 0 0 0 1px #ffffff4d
+      box-shadow: inset 0 0 0 1px var(--tint-30)
 
   .layer-head .order
     width: 26px
@@ -1290,7 +1421,7 @@ button:disabled, select:disabled
     &::-webkit-slider-runnable-track
       height: 3px
       border-radius: 0
-      background: linear-gradient(to right, #d4d4d8 var(--fill, 0%), #ffffff14 var(--fill, 0%))
+      background: linear-gradient(to right, var(--slider-fill) var(--fill, 0%), var(--tint-08) var(--fill, 0%))
 
     &::-webkit-slider-thumb
       appearance: none
@@ -1298,7 +1429,7 @@ button:disabled, select:disabled
       height: 13px
       margin-top: -5px
       border-radius: 0
-      background: #fff
+      background: var(--accent-hi)
       box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--line-strong)
 
     &:focus-visible::-webkit-slider-thumb
@@ -1307,14 +1438,14 @@ button:disabled, select:disabled
     &::-moz-range-track
       height: 3px
       border-radius: 0
-      background: linear-gradient(to right, #d4d4d8 var(--fill, 0%), #ffffff14 var(--fill, 0%))
+      background: linear-gradient(to right, var(--slider-fill) var(--fill, 0%), var(--tint-08) var(--fill, 0%))
 
     &::-moz-range-thumb
       width: 13px
       height: 13px
       border: 0
       border-radius: 0
-      background: #fff
+      background: var(--accent-hi)
       box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--line-strong)
 
   .switch
@@ -1405,7 +1536,7 @@ button:disabled, select:disabled
     &:focus-visible
       background: var(--card)
       color: var(--ink)
-      outline: 1.5px solid #ffffff59
+      outline: 1.5px solid var(--focus)
       outline-offset: 2px
 
   .stats
@@ -1651,7 +1782,7 @@ body.rail-open
 
     &:hover:enabled
       background: var(--card-hi)
-      box-shadow: inset 0 0 0 1px #ffffff40
+      box-shadow: inset 0 0 0 1px var(--tint-25)
 
   .look-text
     display: grid
@@ -1945,7 +2076,7 @@ body.rail-open
     width: 100%
     height: 3px
     border-radius: 0
-    background: #ffffff12
+    background: var(--tint-07)
     overflow: hidden
 
   .meter-fill
@@ -1960,7 +2091,7 @@ body.rail-open
     bottom: 0
     width: 2px
     margin-left: -1px
-    background: #fff
+    background: var(--accent-hi)
 
     &.clip
       background: var(--danger)
@@ -1974,7 +2105,7 @@ dialog
   background: none
 
   &::backdrop
-    background: #050506cc
+    background: var(--scrim-deep)
 
   &[open]
     animation: dialog-in .2s var(--ease-out)
@@ -2036,12 +2167,12 @@ dialog
     background: var(--card)
 
     &.on
-      background: #ffffff0d
-      box-shadow: inset 0 0 0 1px #ffffff59
+      background: var(--tint-05)
+      box-shadow: inset 0 0 0 1px var(--focus)
 
       .target-shape
         border-color: var(--accent)
-        background: #ffffff14
+        background: var(--tint-08)
 
   .target-frame
     height: 32px
@@ -2189,7 +2320,7 @@ dialog
     height: 4px
     margin-top: 16px
     border-radius: 0
-    background: #ffffff12
+    background: var(--tint-07)
     overflow: hidden
 
   .progress-fill
@@ -2308,7 +2439,7 @@ dialog
   padding: 24px
   overflow-y: auto
   place-items: safe center
-  background: #121212e6
+  background: var(--veil)
   transition: opacity .15s var(--ease-out)
 
   &.leaving
@@ -2416,7 +2547,7 @@ dialog
         opacity: .65
 
       &:hover:enabled
-        background: #fff
+        background: var(--accent-hi)
 
   .row-text
     display: grid
@@ -2714,7 +2845,7 @@ dialog
   box-shadow: inset 0 0 0 1px var(--line-strong)
 
   &::backdrop
-    background: #000000b0
+    background: var(--scrim)
 
   header
     margin-bottom: 14px
@@ -3042,7 +3173,7 @@ body.clean
     display: grid
     gap: 2px
     background: var(--panel)
-    box-shadow: inset 0 0 0 1px var(--line-strong), 0 12px 32px #00000080
+    box-shadow: inset 0 0 0 1px var(--line-strong), 0 12px 32px var(--shadow-pop)
 
     &[hidden]
       display: none
@@ -3075,7 +3206,7 @@ body.clean
   box-shadow: inset 0 0 0 1px var(--line-strong)
 
   &::backdrop
-    background: #000000b0
+    background: var(--scrim)
 
   h2
     margin: 0 0 8px
@@ -3096,7 +3227,7 @@ body.clean
 
   .danger
     background: var(--danger)
-    color: #1a0a09
+    color: var(--danger-on)
     box-shadow: none
 
     &:hover:enabled
@@ -3124,7 +3255,7 @@ body.clean
   padding: 18px
   pointer-events: auto
   background: var(--panel)
-  box-shadow: inset 0 0 0 1px var(--line-strong), 0 16px 40px #00000099
+  box-shadow: inset 0 0 0 1px var(--line-strong), 0 16px 40px var(--shadow-card)
 
   h2
     margin: 0 0 6px
