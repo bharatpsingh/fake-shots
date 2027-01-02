@@ -481,6 +481,16 @@ class Builder {
 export const runWorkflow = async (studio: Studio, id: string, input: WorkflowInput): Promise<void> => {
     const workflow = Workflows.find(entry => entry.id === id)
     if (workflow === undefined) {return}
+    // the whole build is one undo step
+    studio.history.hold(true)
+    try {
+        await buildWorkflow(studio, id, workflow, input)
+    } finally {
+        studio.history.hold(false)
+    }
+}
+
+const buildWorkflow = async (studio: Studio, id: string, workflow: Workflow, input: WorkflowInput): Promise<void> => {
     const {aspect, points} = await findDetails(input.picture, 6)
     await studio.newProject()
     studio.projectName = input.name.trim() || "Launch video"
@@ -703,7 +713,6 @@ export const runWorkflow = async (studio: Studio, id: string, input: WorkflowInp
     }
     await build.flush()
     animation.time = 0
-    studio.history.commit()
     // another frame later (the viewport chips or "Every format") lays the same video out again, until you change it
     studio.setWorkflow(ratio => runWorkflow(studio, id, {...input, ratio}))
     studio.showMessage(`${workflow.name} built, ${length.toFixed(1)} s. Change anything, then render.`)

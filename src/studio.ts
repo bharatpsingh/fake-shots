@@ -93,8 +93,12 @@ export class Studio {
     // text layers typing on by words or letters: a canvas each, redrawn when their Reveal changes
     readonly #textCanvases: Array<{ canvas: HTMLCanvasElement, progress: number }> =
         Array.from({length: OverlayCount}, () => ({canvas: document.createElement("canvas"), progress: Number.NaN}))
-    readonly #overlays: Array<{ media: Nullable<Media>, state: OverlayState }> =
-        Array.from({length: OverlayCount}, () => ({media: null, state: {...DefaultOverlay, timing: {...DefaultTiming}}}))
+    readonly #overlays: Array<{ media: Nullable<Media>, state: OverlayState, file: Nullable<string> }> =
+        Array.from({length: OverlayCount}, () => ({media: null, state: {...DefaultOverlay, timing: {...DefaultTiming}}, file: null}))
+    // pictures, videos and music by id, so undo and redo bring back the exact file; only those the history still reaches are kept
+    readonly #files = new Map<string, StoredFile>()
+    readonly #fileIds: Record<Slot | "audio", Nullable<string>> = {plugin: null, background: null, audio: null}
+    #fileCount: number = 0
     #selectedOverlay: number = -1
     #lastScrub: number = 0
     #markers: Array<number> = []
@@ -123,9 +127,11 @@ export class Studio {
         this.history = new History(
             () => JSON.stringify({
                 values: this.params.values, animation: this.animation.toJSON(), timing: this.#timing, audio: this.#audioSettings,
-                overlays: this.#overlays.map(({state}) => state), markers: this.#markers
+                overlays: this.#overlays.map(({state}) => state), markers: this.#markers,
+                files: {...this.#fileIds, overlays: this.#overlays.map(({file}) => file)}
             }),
-            snapshot => this.#restore(JSON.parse(snapshot), true))
+            snapshot => this.#restore(JSON.parse(snapshot), true),
+            steps => this.#keepFiles(steps))
         this.params.catchupAndSubscribe(() => renderer?.restart())
         this.params.subscribe(values => this.#onParams(values))
         // moving the playhead shows the animated look, edits in between stay until the next move
@@ -383,6 +389,7 @@ export class Studio {
         // forgetting the stored file can wait behind a large video still being saved
         this.#media.plugin?.dispose()
         this.#media.plugin = null
+        this.#fileIds.plugin = null
         this.renderer?.clearImage()
         this.renderer?.restart()
         this.#layers.notify(this)
@@ -558,6 +565,8 @@ export class Studio {
             this.#stopAudio()
             this.#audio = track
             MediaStore.save("audio", {blob: file, name: file.name})
+            this.#fileIds.audio = this.#addFile({blob: file, name: file.name})
+            this.history.touch()
             if (!quiet) {this.showMessage("")}
             this.#layers.notify(this)
             this.#state.notify(this)
@@ -612,7 +621,9 @@ export class Studio {
     removeAudio(): void {
         this.#stopAudio()
         this.#audio = null
+        this.#fileIds.audio = null
         MediaStore.remove("audio")
+        this.history.touch()
         this.#layers.notify(this)
         this.#state.notify(this)
     }
@@ -716,10 +727,18 @@ export class Studio {
 
     async #loadOverlay(index: number, blob: Blob, name: string, store: boolean, keepPlacement: boolean = false): Promise<void> {
         try {
-            const media = await Media.fromBlob(blob, name)
             const slot = this.#overlays[index]
+            const {text, shape} = slot.state
+            const media = await Media.fromBlob(blob, name)
+            // an undo or a move while it loaded: the layer is not this one anymore
+            if (this.#overlays[index] !== slot || slot.state.text !== text || slot.state.shape !== shape) {
+                media.dispose()
+                return
+            }
             slot.media?.dispose()
             slot.media = media
+            // text and shapes are drawn again from their settings, pictures and videos are kept by file
+            if (text !== null || shape !== null) {slot.file = null} else if (store) {slot.file = this.#addFile({blob, name})}
             media.timing = slot.state.timing
             if (media.shortened) {this.showMessage(`${name} is too long to keep every frame in memory, it plays the first ${media.duration.toFixed(1)} s.`)}
             if (store) {MediaStore.save(overlaySlot(index), {blob, name})}
@@ -745,6 +764,7 @@ export class Studio {
         const slot = this.#overlays[index]
         slot.media?.dispose()
         slot.media = null
+        slot.file = null
         slot.state = {...slot.state, text: null, shape: null, reveal: "left", blend: "normal"}
         this.renderer?.clearOverlay(index)
         MediaStore.remove(overlaySlot(index))
@@ -915,13 +935,16 @@ export class Studio {
 
     /** A line or a few of text as a layer, in the first free slot */
     async addText(spec: TextSpec): Promise<number> {
-        const index = this.freeOverlay
-        if (index < 0) {
+        if (this.freeOverlay < 0) {
             this.showMessage(`All ${OverlayCount} layers are in use, remove one first.`)
             return -1
         }
+        // drawn before the layer takes its slot, so an undo meanwhile cannot leave half a layer
+        const blob = await renderText(spec)
+        const index = this.freeOverlay
+        if (index < 0) {return -1}
         this.#overlays[index].state = {...this.#overlays[index].state, text: {...spec}, shape: null, placement: "screen"}
-        await this.#loadOverlay(index, await renderText(spec), Studio.#textName(spec), true)
+        await this.#loadOverlay(index, blob, Studio.#textName(spec), true)
         this.history.touch()
         this.#saveSettings()
         return index
@@ -929,13 +952,16 @@ export class Studio {
 
     /** A ring, arrow, underline or box as a layer, in the first free slot; it draws itself on with Reveal */
     async addShape(spec: ShapeSpec): Promise<number> {
-        const index = this.freeOverlay
-        if (index < 0) {
+        if (this.freeOverlay < 0) {
             this.showMessage(`All ${OverlayCount} layers are in use, remove one first.`)
             return -1
         }
+        // drawn before the layer takes its slot, so an undo meanwhile cannot leave half a layer
+        const blob = await renderShape(spec)
+        const index = this.freeOverlay
+        if (index < 0) {return -1}
         this.#overlays[index].state = {...this.#overlays[index].state, text: null, shape: {...spec}, placement: "surface", reveal: "draw"}
-        await this.#loadOverlay(index, await renderShape(spec), Studio.#shapeName(spec), true)
+        await this.#loadOverlay(index, blob, Studio.#shapeName(spec), true)
         this.history.touch()
         this.#saveSettings()
         return index
@@ -1171,8 +1197,10 @@ export class Studio {
     removeBackground(): void {
         this.#media.background?.dispose()
         this.#media.background = null
+        this.#fileIds.background = null
         MediaStore.remove("background")
         this.renderer?.clearBackground()
+        this.history.touch()
         this.#layers.notify(this)
     }
 
@@ -1246,19 +1274,128 @@ export class Studio {
             [MediaStore.load("plugin"), MediaStore.load("background"), MediaStore.load("audio")])
         if (plugin !== null) {
             await this.#load("plugin", () => Media.fromBlob(plugin.blob, plugin.name))
+            if (this.#media.plugin !== null) {this.#fileIds.plugin = this.#addFile(plugin)}
         }
-        if (background !== null) {await this.#load("background", () => Media.fromBlob(background.blob, background.name))}
+        if (background !== null) {
+            await this.#load("background", () => Media.fromBlob(background.blob, background.name))
+            if (this.#media.background !== null) {this.#fileIds.background = this.#addFile(background)}
+        }
         for (let index = 0; index < OverlayCount; index++) {
             const stored = await MediaStore.load(overlaySlot(index))
-            if (stored !== null) {await this.#loadOverlay(index, stored.blob, stored.name, false)}
+            if (stored === null) {continue}
+            await this.#loadOverlay(index, stored.blob, stored.name, false)
+            const slot = this.#overlays[index]
+            if (slot.media !== null && slot.state.text === null && slot.state.shape === null) {slot.file = this.#addFile(stored)}
         }
         if (audio !== null) {
             try {
                 this.#audio = await AudioTrack.fromBlob(audio.blob, audio.name, this.#context())
+                this.#fileIds.audio = this.#addFile(audio)
                 this.#layers.notify(this)
                 this.#state.notify(this)
             } catch (_) {/* the stored file is unreadable, it stays forgotten */}
         }
+        // the files of the last visit are where undo starts, not a step of their own
+        this.history.rebase()
+    }
+
+    #addFile(file: StoredFile): string {
+        const id = `file${++this.#fileCount}`
+        this.#files.set(id, file)
+        return id
+    }
+
+    /** Forgets the files no undo or redo step can bring back */
+    #keepFiles(steps: ReadonlyArray<string>): void {
+        const inUse = new Set([this.#fileIds.plugin, this.#fileIds.background, this.#fileIds.audio, ...this.#overlays.map(({file}) => file)])
+        for (const id of [...this.#files.keys()]) {
+            if (!inUse.has(id) && !steps.some(step => step.includes(`"${id}"`))) {this.#files.delete(id)}
+        }
+    }
+
+    /** After undo or redo: each picture, video and the music go back to the slot their settings belong to */
+    #restoreFiles(files: unknown): void {
+        const ids = (typeof files === "object" && files !== null ? files : {}) as Record<string, unknown>
+        const known = (id: unknown): Nullable<string> => typeof id === "string" && this.#files.has(id) ? id : null
+        for (const slot of ["plugin", "background"] as const) {
+            const id = known(ids[slot])
+            if (id === this.#fileIds[slot]) {continue}
+            this.#fileIds[slot] = id
+            if (id === null) {
+                this.#media[slot]?.dispose()
+                this.#media[slot] = null
+                if (slot === "plugin") {this.renderer?.clearImage()} else {this.renderer?.clearBackground()}
+                void MediaStore.remove(slot)
+            } else {
+                const stored = this.#files.get(id)!
+                void MediaStore.save(slot, stored)
+                void this.#load(slot, () => Media.fromBlob(stored.blob, stored.name))
+            }
+        }
+        const audio = known(ids.audio)
+        if (audio !== this.#fileIds.audio) {
+            this.#fileIds.audio = audio
+            this.#stopAudio()
+            this.#audio = null
+            if (audio === null) {
+                void MediaStore.remove("audio")
+            } else {
+                const stored = this.#files.get(audio)!
+                void MediaStore.save("audio", stored)
+                void AudioTrack.fromBlob(stored.blob, stored.name, this.#context()).then(track => {
+                    if (this.#fileIds.audio !== audio) {return}
+                    this.#audio = track
+                    if (this.playing) {this.#startAudio()}
+                    this.#layers.notify(this)
+                    this.#state.notify(this)
+                }, reason => console.warn(reason))
+            }
+        }
+        // layers: a picture that only moved to another slot is handed over, one that was removed is loaded again
+        const wanted = Array.isArray(ids.overlays) ? ids.overlays.map(known) : []
+        const pool = new Map<string, Media>()
+        const changed = this.#overlays.flatMap((slot, index) => (wanted[index] ?? null) === slot.file ? [] : [index])
+        for (const index of changed) {
+            const slot = this.#overlays[index]
+            if (slot.media !== null) {
+                if (slot.file !== null) {pool.set(slot.file, slot.media)} else {slot.media.dispose()}
+            }
+            slot.media = null
+            slot.file = wanted[index] ?? null
+            this.renderer?.clearOverlay(index)
+        }
+        for (const index of changed) {
+            const slot = this.#overlays[index]
+            const id = slot.file
+            if (id === null) {
+                if (slot.state.text === null && slot.state.shape === null) {
+                    void MediaStore.remove(overlaySlot(index))
+                    if (this.#selectedOverlay === index) {this.#selectedOverlay = -1}
+                }
+                continue
+            }
+            const stored = this.#files.get(id)!
+            void MediaStore.save(overlaySlot(index), stored)
+            const media = pool.get(id)
+            if (media !== undefined) {
+                pool.delete(id)
+                slot.media = media
+                media.timing = slot.state.timing
+                media.invalidate()
+                continue
+            }
+            void Media.fromBlob(stored.blob, stored.name).then(media => {
+                if (this.#overlays[index] !== slot || slot.file !== id || slot.media !== null) {
+                    media.dispose()
+                    return
+                }
+                slot.media = media
+                media.timing = slot.state.timing
+                this.#layers.notify(this)
+                this.renderer?.restart()
+            }, reason => console.warn(reason))
+        }
+        pool.forEach(media => media.dispose())
     }
 
     async #load(slot: Slot, create: () => Promise<Media>, store?: StoredFile): Promise<void> {
@@ -1271,7 +1408,11 @@ export class Studio {
             // a new file starts whole: the crop of the last one does not fit it
             if (store !== undefined) {this.#timing[slot] = {...this.#timing[slot], crop: FullCrop}}
             media.timing = this.#timing[slot]
-            if (store !== undefined) {MediaStore.save(slot, store)}
+            if (store !== undefined) {
+                MediaStore.save(slot, store)
+                this.#fileIds[slot] = this.#addFile(store)
+                this.history.touch()
+            }
             this.showMessage(media.shortened
                 ? `${media.name} is too long to keep every frame in memory, it plays the first ${media.duration.toFixed(1)} s.` : "")
             // a new picture on an untouched straight-on camera shows whole, edge to edge, exactly as it is
@@ -1382,7 +1523,7 @@ export class Studio {
     }
 
     /** redraw: text and shape layers whose words or shape changed are drawn again, for undo and redo */
-    #restore(snapshot: { values: unknown, animation: unknown, timing?: unknown, audio?: unknown, overlays?: unknown, markers?: unknown },
+    #restore(snapshot: { values: unknown, animation: unknown, timing?: unknown, audio?: unknown, overlays?: unknown, markers?: unknown, files?: unknown },
              redraw: boolean = false): void {
         const before = this.#overlays.map(({state}) => state)
         this.#handEdited.clear()
@@ -1409,7 +1550,10 @@ export class Studio {
             this.#applying = false
         }
         this.#apply(this.animation.time)
-        if (redraw) {this.#redrawLayers(before)}
+        if (redraw) {
+            this.#restoreFiles(snapshot.files)
+            this.#redrawLayers(before)
+        }
         // the music follows a change of its placement, trim or volume while it plays
         if (this.playing) {this.#startAudio()}
         this.renderer?.restart()
@@ -1428,7 +1572,7 @@ export class Studio {
                 void renderText(text).then(blob => slot.state.text === text ? this.#loadOverlay(index, blob, Studio.#textName(text), true, true) : undefined)
             } else if (shape !== null) {
                 void renderShape(shape).then(blob => slot.state.shape === shape ? this.#loadOverlay(index, blob, Studio.#shapeName(shape), true, true) : undefined)
-            } else if (slot.media !== null && (old.text !== null || old.shape !== null)) {
+            } else if (slot.media !== null && slot.file === null && (old.text !== null || old.shape !== null)) {
                 slot.media.dispose()
                 slot.media = null
                 this.renderer?.clearOverlay(index)

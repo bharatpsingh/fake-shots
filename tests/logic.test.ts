@@ -5,6 +5,7 @@ import {Defaults, hueColor, isOverlayKey, sanitize, shaken, SliderGroups} from "
 import {modulate, sanitizeModulators} from "@/modulate"
 import {DefaultText, sanitizeText} from "@/text"
 import {measureLoudness, normalizeLoudness} from "@/audio"
+import {History} from "@/history"
 
 const near = (actual: number, expected: number, tolerance = 1e-6) =>
     assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not ${expected}`)
@@ -159,4 +160,42 @@ test("loading a file without keys clears the old keys, and the range is never em
     animation.load({duration: 4, fps: 30, start: 4, end: 4, channels: {zoom: [{time: 1, value: 1e999}]}})
     assert.ok(animation.end - animation.start > 0)
     assert.ok(animation.isEmpty)
+})
+
+test("a held history makes one undo step, however many commits happen inside", () => {
+    let state = "a"
+    const history = new History(() => state, snapshot => state = snapshot)
+    history.hold(true)
+    state = "b"
+    history.commit()
+    state = "c"
+    history.commit()
+    history.hold(false)
+    assert.ok(history.undo())
+    assert.equal(state, "a")
+    assert.ok(!history.canUndo)
+    assert.ok(history.redo())
+    assert.equal(state, "c")
+})
+
+test("history tells which steps it can still reach, and rebase is no step of its own", () => {
+    let state = "a"
+    let reachable: ReadonlyArray<string> = []
+    const history = new History(() => state, snapshot => state = snapshot, steps => reachable = [...steps])
+    state = "b"
+    history.rebase()
+    assert.ok(!history.canUndo)
+    state = "c"
+    history.commit()
+    assert.deepEqual(reachable, ["b", "c"])
+    history.undo()
+    state = "d"
+    history.commit()
+    assert.deepEqual(reachable, ["b", "d"])
+    for (let index = 0; index < History.Limit + 5; index++) {
+        state = `s${index}`
+        history.commit()
+    }
+    assert.equal(reachable.length, History.Limit)
+    assert.ok(!reachable.includes("b"))
 })

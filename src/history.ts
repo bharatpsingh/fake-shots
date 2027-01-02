@@ -12,7 +12,9 @@ export class History {
     #restoring: boolean = false
     #held: boolean = false
 
-    constructor(readonly capture: () => string, readonly restore: (snapshot: string) => void) {
+    /** pushed: told each time a step is added, with every step undo and redo can still reach */
+    constructor(readonly capture: () => string, readonly restore: (snapshot: string) => void,
+                readonly pushed: (steps: ReadonlyArray<string>) => void = () => {}) {
         this.#push(capture())
     }
 
@@ -27,15 +29,17 @@ export class History {
         this.#timeout = setTimeout(() => this.commit(), History.Quiet)
     }
 
-    /** While held (a drag in progress), pauses never take a snapshot; letting go takes one. */
+    /** While held (a drag or a workflow in progress), nothing takes a snapshot; letting go takes one. */
     hold(held: boolean): void {
         if (this.#held === held) {return}
-        this.#held = held
+        this.#held = false
         this.commit()
+        this.#held = held
     }
 
     /** Takes the snapshot now, if anything changed. */
     commit(): void {
+        if (this.#held) {return}
         clearTimeout(this.#timeout)
         this.#timeout = undefined
         const snapshot = this.capture()
@@ -56,11 +60,18 @@ export class History {
         return true
     }
 
+    /** The current step becomes what a capture gives now, for a change that is no step of its own */
+    rebase(): void {
+        clearTimeout(this.#timeout)
+        this.#steps[this.#index] = this.capture()
+    }
+
     #push(snapshot: string): void {
         this.#steps.splice(this.#index + 1)
         this.#steps.push(snapshot)
         if (this.#steps.length > History.Limit) {this.#steps.shift()}
         this.#index = this.#steps.length - 1
+        this.pushed(this.#steps)
     }
 
     #apply(snapshot: string): void {
