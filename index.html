@@ -7,8 +7,11 @@
     <title>Shotmesh by GUIMESH</title>
     <meta name="description" content="Shotmesh by GUIMESH: cinematic product shots of your plugin UI, with real lens blur and light, text and layers, animated to music and rendered to video in the browser."/>
     <script>
-        // the stored theme is set before the first paint, so a light session never flashes dark
-        try {document.documentElement.dataset.theme = localStorage.getItem("shotmeshTheme") === "light" ? "light" : "dark"} catch (error) {document.documentElement.dataset.theme = "dark"}
+        // the stored theme is set before the first paint, so a light session never flashes dark (keep the list in step with src/theme.ts)
+        try {
+            const theme = localStorage.getItem("shotmeshTheme")
+            document.documentElement.dataset.theme = ["dark", "light", "graphite", "midnight", "studio", "nord", "contrast", "paper"].includes(theme) ? theme : "dark"
+        } catch (error) {document.documentElement.dataset.theme = "dark"}
     </script>
     <script type="module" src="./src/main.tsx"></script>
 </head>
