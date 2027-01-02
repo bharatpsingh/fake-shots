@@ -71,12 +71,58 @@ export class Media {
     }
 
     static async #image(blob: Blob, name: string): Promise<Media> {
+        if (blob.type === "image/svg+xml" || /\.svg$/i.test(name)) {return Media.#svg(blob, name)}
         const url = URL.createObjectURL(blob)
         try {
             const image = new Image()
             image.src = url
             await image.decode()
             return new Media(name, image.naturalWidth, image.naturalHeight, 0, {kind: "image", image})
+        } finally {
+            URL.revokeObjectURL(url)
+        }
+    }
+
+    /**
+     * An SVG is drawn into a canvas at a sharp size first: as an image it may have no size of its own,
+     * and the graphics card would only get it at its small default size, or not at all.
+     */
+    static async #svg(blob: Blob, name: string): Promise<Media> {
+        const text = await blob.text()
+        const root = new DOMParser().parseFromString(text, "image/svg+xml").documentElement
+        if (root.nodeName.toLowerCase() !== "svg") {throw new Error("not an SVG file")}
+        const length = (value: string | null) => {
+            const number = parseFloat(value ?? "")
+            return value !== null && !value.trim().endsWith("%") && number > 0 ? number : 0
+        }
+        const box = (root.getAttribute("viewBox") ?? "").split(/[\s,]+/).map(Number)
+        let width = length(root.getAttribute("width")), height = length(root.getAttribute("height"))
+        const boxWidth = box.length === 4 && box[2] > 0 ? box[2] : 0, boxHeight = box.length === 4 && box[3] > 0 ? box[3] : 0
+        if (width === 0 && height === 0) {
+            width = boxWidth || 1024
+            height = boxHeight || width
+        } else if (width === 0) {
+            width = boxWidth && boxHeight ? height * boxWidth / boxHeight : height
+        } else if (height === 0) {
+            height = boxWidth && boxHeight ? width * boxHeight / boxWidth : width
+        }
+        // sharp on a 4K render: the long side is drawn at 4096 pixels
+        const scale = 4096 / Math.max(width, height)
+        const pixelWidth = Math.max(1, Math.round(width * scale)), pixelHeight = Math.max(1, Math.round(height * scale))
+        root.setAttribute("width", String(pixelWidth))
+        root.setAttribute("height", String(pixelHeight))
+        if (!root.hasAttribute("viewBox")) {root.setAttribute("viewBox", `0 0 ${width} ${height}`)}
+        if (!root.hasAttribute("xmlns")) {root.setAttribute("xmlns", "http://www.w3.org/2000/svg")}
+        const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(root)], {type: "image/svg+xml"}))
+        try {
+            const image = new Image()
+            image.src = url
+            await image.decode()
+            const canvas = document.createElement("canvas")
+            canvas.width = pixelWidth
+            canvas.height = pixelHeight
+            canvas.getContext("2d")!.drawImage(image, 0, 0, pixelWidth, pixelHeight)
+            return new Media(name, pixelWidth, pixelHeight, 0, {kind: "image", image: canvas})
         } finally {
             URL.revokeObjectURL(url)
         }
@@ -355,7 +401,7 @@ export class Media {
     }
 }
 
-type ImageSource = { kind: "image", image: HTMLImageElement }
+type ImageSource = { kind: "image", image: HTMLImageElement | HTMLCanvasElement }
 type FramesSource = { kind: "frames", frames: ReadonlyArray<Frame>, canvas: HTMLCanvasElement }
 type VideoSource = { kind: "video", video: HTMLVideoElement, url: string }
 type Source = ImageSource | FramesSource | VideoSource
