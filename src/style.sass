@@ -1146,8 +1146,9 @@ aside.inspector
 
   .inspector-head
     display: flex
+    flex-wrap: wrap
     align-items: center
-    gap: 10px
+    gap: 6px 10px
     min-height: 30px
 
   .reset
@@ -3911,8 +3912,14 @@ aside.inspector .source .device
       padding: 0
       color: var(--dim)
 
+  .layout-caption
+    padding: 8px 12px 4px
+    font-size: 11px
+    font-weight: 500
+    color: var(--faint)
+
   .layout-empty
-    padding: 10px 12px
+    padding: 6px 12px 10px
     font-size: 13px
     color: var(--faint)
 
@@ -4103,6 +4110,7 @@ body.docked
   .rail
     border-left: 0
     overflow-y: auto
+    scrollbar-width: none
 
   .dock-leaf.horizontal .rail
     flex-direction: row
@@ -4184,3 +4192,20 @@ body.resizing-y
 @container (max-width: 640px)
   .stage .hud
     display: none
+
+// the credits live in the shortcuts panel
+.timeline .help .help-credit
+  display: grid
+  gap: 2px
+  margin-top: 14px
+  padding-top: 12px
+  border-top: 1px solid var(--line)
+  font-size: 11px
+  color: var(--faint)
+
+  strong, a
+    color: var(--dim)
+
+  a
+    text-decoration: underline
+    text-underline-offset: 2px
